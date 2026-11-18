@@ -1,0 +1,312 @@
+{
+  "job": 357,
+  "request": {
+    "source": 263,
+    "mask": null,
+    "prompt": "Repair the interrupted single railway track at this rainy rural station. Use the two thin blue-gray rail guides: connect the railheads from behind the left platform post to the existing pair of dark rails entering the bottom foreground. Match both endpoints and their directions, with sleepers spanning the pair and ballast between. Replace only the bushes inside this track corridor. Keep the attendant holding her yellow flag, platform edge, roof, posts, distant hills, dusk light and the outer frame aligned with the reference. Connect the broken overhead wires to their existing segments. Keep the anime illustration style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "capture",
+    "cache": false,
+    "scene_id": "043a09fa311b4727a03b565052278447",
+    "capture_id": "4806dba393c845ca9dc3577f496e0322",
+    "scene_revision": 3,
+    "seam_shift": 0
+  },
+  "sourceScene": "4a293d9cd6784eafb49a6d7521f23c8b",
+  "scene": "043a09fa311b4727a03b565052278447",
+  "capture": "4806dba393c845ca9dc3577f496e0322",
+  "camera": {
+    "yaw": 180,
+    "pitch": -10,
+    "roll": 0,
+    "hfov": 108,
+    "vfov": null,
+    "sampling": "modern",
+    "width": 768,
+    "height": 512
+  },
+  "timings": {
+    "phases": {
+      "model load": 22.572,
+      "text encode": 5.408,
+      "vae encode": 2.35,
+      "sampling": 66.691,
+      "vae decode": 2.495,
+      "tagging": 29.446
+    },
+    "steps": 25,
+    "total": 130.045,
+    "other": 1.083,
+    "peak_vram_gib": 0.65,
+    "memory": {
+      "peak_reserved_gib": 0.74,
+      "resident_allocated_gib": 0.01,
+      "resident_reserved_gib": 0.02
+    }
+  },
+  "edit": 265,
+  "revisionAfter": 3,
+  "errors": [],
+  "source_commit": "a9b65bf451d620fc63cbac61fb7900a0f1fd45d6",
+  "status": "done",
+  "geometry": {
+    "sourceScene": "4a293d9cd6784eafb49a6d7521f23c8b",
+    "scene": "043a09fa311b4727a03b565052278447",
+    "cleanCapture": "a4424a9f819b40388cc86112d58733b9",
+    "cleanImage": 261,
+    "capture": "4806dba393c845ca9dc3577f496e0322",
+    "camera": {
+      "yaw": 180,
+      "pitch": -10,
+      "roll": 0,
+      "hfov": 108,
+      "vfov": null,
+      "sampling": "modern",
+      "width": 768,
+      "height": 512
+    },
+    "revision": 3,
+    "strokes": [
+      {
+        "points": [
+          {
+            "yaw": 163.06774056311883,
+            "pitch": -21.169827602877476
+          },
+          {
+            "yaw": 165.57982431543934,
+            "pitch": -23.50341071704827
+          },
+          {
+            "yaw": 168.14951558632424,
+            "pitch": -26.726755878712865
+          },
+          {
+            "yaw": 171.00713567450492,
+            "pitch": -30.937630530631182
+          },
+          {
+            "yaw": 173.5454778387995,
+            "pitch": -35.06481329285272
+          },
+          {
+            "yaw": 176.63165706219058,
+            "pitch": -40.323022219214096
+          },
+          {
+            "yaw": 179.40817411819307,
+            "pitch": -44.04325398360149
+          },
+          {
+            "yaw": -177.48333747788232,
+            "pitch": -46.47989103109529
+          },
+          {
+            "yaw": -173.12252868048034,
+            "pitch": -48.24159769492573
+          },
+          {
+            "yaw": -167.50878966680847,
+            "pitch": -50.44158270807549
+          }
+        ],
+        "radius": 0.22,
+        "color": "#80939d",
+        "opacity": 1,
+        "target": "paint",
+        "erase": false
+      },
+      {
+        "points": [
+          {
+            "yaw": 164.08426960860152,
+            "pitch": -20.88859935798267
+          },
+          {
+            "yaw": 168.30151850634286,
+            "pitch": -22.971433129641085
+          },
+          {
+            "yaw": 172.24271687422646,
+            "pitch": -26.07573435566212
+          },
+          {
+            "yaw": 175.87919148360146,
+            "pitch": -30.28911084467822
+          },
+          {
+            "yaw": 178.2982286509901,
+            "pitch": -34.71829797725866
+          },
+          {
+            "yaw": 179.60792949412132,
+            "pitch": -39.290068069306926
+          },
+          {
+            "yaw": -178.47467071231048,
+            "pitch": -42.308719446163366
+          },
+          {
+            "yaw": -176.81188995059173,
+            "pitch": -43.71749303836634
+          },
+          {
+            "yaw": -171.60180603631653,
+            "pitch": -44.986011467357685
+          },
+          {
+            "yaw": -166.4192804015509,
+            "pitch": -46.35438582920793
+          }
+        ],
+        "radius": 0.22,
+        "color": "#80939d",
+        "opacity": 1,
+        "target": "paint",
+        "erase": false
+      }
+    ]
+  },
+  "guide_anchors": [
+    [
+      [
+        303,
+        315
+      ],
+      [
+        316,
+        326
+      ],
+      [
+        329,
+        342
+      ],
+      [
+        343,
+        364
+      ],
+      [
+        355,
+        387
+      ],
+      [
+        369,
+        419
+      ],
+      [
+        381,
+        444
+      ],
+      [
+        394,
+        462
+      ],
+      [
+        412,
+        477
+      ],
+      [
+        435,
+        499
+      ]
+    ],
+    [
+      [
+        308,
+        313
+      ],
+      [
+        329,
+        322
+      ],
+      [
+        348,
+        337
+      ],
+      [
+        365,
+        359
+      ],
+      [
+        376,
+        384
+      ],
+      [
+        383,
+        412
+      ],
+      [
+        390,
+        432
+      ],
+      [
+        397,
+        442
+      ],
+      [
+        419,
+        453
+      ],
+      [
+        441,
+        467
+      ]
+    ]
+  ],
+  "preview_hfov": 126,
+  "available_at_submit_gib": 30.029224395751953,
+  "watchdog_floor_gib": 8,
+  "backend_peak_rss_gib": 17.481460571289062,
+  "rss_peak_phase": "vae encode",
+  "min_available_gib": 13.392620086669922,
+  "min_available_phase": "vae encode",
+  "pixels": {
+    "guide_changed_pixels": 1178,
+    "guide_bounds_inclusive": [
+      302,
+      312,
+      442,
+      500
+    ],
+    "rendered_preview_changed_pixels": 193303,
+    "rendered_preview_bounds_inclusive": [
+      115,
+      76,
+      652,
+      435
+    ],
+    "camera_perimeter_mean_absolute_rgb_difference": 9.974700052164842,
+    "camera_perimeter_pixels": 2556
+  },
+  "lab_problems": [],
+  "sha256": {
+    "clean.png": "36a20cee385e83eef3c1c6cedf43f42bc61f68d3e8ed3eaa401c13c9100ed268",
+    "guided.png": "8e964bf192739c0556f109e2384526b79b956356a596dca8c497e7436ea0b985",
+    "edit.png": "ac5136932c75b707edd65e368fb16193d00f59f3623a68d32aa081a7b41b4755",
+    "surround-original.png": "7715986b3d906a659611500bb24e93ab73410b07dbfcad1f1459098365063268",
+    "surround-return.png": "97249f83bbb5aca8d1606f8c06e5dee3f44c198423c9b4e39c35df160cec2929",
+    "phases.jsonl": "baaea47f03ea0c86fb6bf5deee86246181ba5c4db374cefc4698e0dff43fbd86",
+    "panorama-station-guided-wide.webp": "f124dc37b1f138e6bc6a8d77fef47dcf6ba096468171a4367cb3b6fe1eaccd09",
+    "panorama-station-guided-wide-input.webp": "aa56de4a5edd4d9fc1a5f8493db90e4a81f61f57f89a7ed095eeb734d3a7b9a7"
+  },
+  "visual_acceptance": {
+    "passed": false,
+    "saved_return": false,
+    "observations": [
+      "Rails, sleepers and ballast extend through the former bush in the 108-degree edit. The attendant and yellow flag are visible.",
+      "The 126-degree Studio preview shows both generated railheads stopping at the lower camera boundary. The visible original foreground rail lies between them. Overhead lines and shelter edges also change.",
+      "The result is available as a generated camera image. The original station has no saved changes from this trial."
+    ]
+  },
+  "junction_detail": {
+    "crop_on_126_degree_preview": [
+      385,
+      404,
+      510,
+      467
+    ],
+    "last_row_with_generated_pixels": 435,
+    "enlargement": 3
+  }
+}

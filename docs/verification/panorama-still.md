@@ -1092,3 +1092,38 @@ panorama's visual acceptance remain open. [Request, trace summary and pixel comp
 
 The same two focused pytest selectors used for job 348 passed 3 cases in 4.29 s.
 Server-owned final verification remains pending.
+
+### Guided 108° station edit
+
+Job 357 drew rails, sleepers and ballast through the foliage, but the rails still stop at the
+bottom of the return. A 126° preview on the clean station shows the existing foreground rail
+between the two generated railheads. The sky wires and the shelter also change. The agent
+retained artifact 265 as a camera image and left the return unsaved. [The rail junction enlarged 3×](panorama-station-guided-wide-join.png) · [Original and temporary return at 126°](panorama-station-guided-wide-return.jpg)
+
+In Studio the agent duplicated the clean station scene with background 250, set the camera
+to 108° at yaw 180°, pitch −10° and roll 0°, and saved a 768 × 512 capture (261). It matched
+the same view rendered from the preceding 4 MP export across all RGBA pixels. Two painted
+blue-gray strokes on the duplicate traced the shelter-side track toward the foreground
+steel. The guided capture (263) differs from the clean one in 1,178 pixels, all within
+the railway area. The receipt retains both the intended anchors in camera pixels and the
+actual strokes saved by Studio. [Original, guides and result](panorama-station-guided-wide-camera.jpg) · [Lossless model input](panorama-station-guided-wide-input.webp) · [Lossless model output](panorama-station-guided-wide.webp)
+
+The agent submitted one unmasked Qwen camera edit through the browser with seed 123,
+25 steps and condition caching off. The browser reopened the result with zero page
+errors. Two temporary Studio previews used the same clean 126° view, first on its own,
+then with the generated image projected using the saved 108° camera. The projection
+affected rows 76–435 in the 768 × 512 preview. The crop above shows the discontinuity
+where row 435 meets the original scene below. The saved scene and its layers matched
+before and after the preview.
+
+The run took 130.05 s, including 66.69 s sampling. It started with 30.03 GiB available
+RAM. VAE encoding had both the highest sampled backend RSS (17.48 GiB) and lowest
+available RAM (13.39 GiB). Peak PyTorch allocation and reservation were 0.65 and
+0.74 GiB. The lab's image-count, size and nonblank checks passed. The camera output
+and the open panorama fidelity failure are recorded separately. [Request, measurements and guide coordinates](../lab/results/20261118-station-guided-wide.json)
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama.py::test_capture_geometry_reinserts_each_pixel_at_its_original_ray backend/tests/test_panorama.py::test_sparse_brush_segments_join_across_seam_and_pole -q --tb=short
+```
+
+The focused checks passed 7 cases in 5.84 s. Server-owned final verification remains pending.
