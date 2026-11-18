@@ -373,3 +373,30 @@ in the scratch store. The focused command
 `python -m pytest backend/tests/test_step_cache.py -q --tb=short` in the repository's
 conda environment passed 13 checks. The test audit retained the distinct CFG pass,
 new-image reset, idle redraw, skip schedule, compile and hook removal checks.
+
+## Character artwork used in the editor
+
+Studio generated three 1024 × 1024 MOSS Base originals at 50 steps. In the gallery,
+the agent opened each result, clicked Redraw, entered the artist tag and scene tags,
+and submitted Anima at 30 steps and strength 0.6. Each saved redraw names the original
+as its parent. The largest allocated GPU peak among the six successful jobs was 6.08 GiB.
+
+| Scene | MOSS job / artifact | Anima job / artifact | Observed result |
+| --- | --- | --- | --- |
+| Rain at the station | 94 / 92 | 98 / 95 | The woman keeps her teal coat and umbrella beside the train. Both images show an open umbrella. |
+| At the pottery wheel | 95 / 93 | 99 / 96 | The potter keeps both hands on the clay. The redraw gives the bowl a shallower rim and the hands less clay. |
+| Lanterns on the river | 96 / 94 | 100 / 97 | The kneeling pose, violet yukata and glowing lantern remain visible. The far bank and bridge change. |
+
+Each final illustration became the managed background of its own 180° scene. The editor
+captured the station character, the potter's hands and the lantern on the water. The
+first festival detail included the edge of the half-sphere. Narrowing the view to 60°
+kept the final detail inside the artwork. Each unfolded export matched its Anima image
+pixel for pixel. These framing checks use square illustrations. The 360° generation
+failure recorded above remains open.
+
+The six full-resolution WebP images in `assets/panorama/characters/` were decoded and
+compared with the original RGBA pixels. The accompanying `provenance.json` records
+the requests, seeds, source links, timings and hashes. The top row below shows MOSS
+and the bottom row shows Anima.
+
+![Three MOSS originals paired with their Anima redraws](panorama-characters.jpg)

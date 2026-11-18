@@ -1,0 +1,382 @@
+{
+  "scenes": [
+    {
+      "name": "station",
+      "scene_id": "0d18d72ac223489f9e51f5f435c149b0",
+      "camera": {
+        "yaw": -28.0,
+        "pitch": 12.0,
+        "roll": 0.0,
+        "hfov": 82.0,
+        "vfov": null,
+        "sampling": "modern",
+        "width": 768,
+        "height": 576
+      },
+      "stages": [
+        {
+          "pipeline": "t2i.moss",
+          "job": 94,
+          "artifact": 92,
+          "parent": null,
+          "seed": 1591976368,
+          "size": [
+            1024,
+            1024
+          ],
+          "request": {
+            "characters": [],
+            "cast": [],
+            "prompt": "A Japanese animation film still, medium-wide shot on a small open-air railway platform after summer rain. A young adult woman with a chin-length chestnut bob and a red hair clip closes her clear umbrella as a cream train arrives. She wears a teal raincoat over a mustard skirt and looks sideways toward the headlights. Her face and hand are readable in three-quarter view. Rails curve behind her, wet platform tiles reflect the warm lamps and electric wires cross the pale evening sky. A coherent single scene filling the image, no writing, no panels.",
+            "negative_prompt": "",
+            "variant": "base",
+            "ratios": [
+              "1:1"
+            ],
+            "megapixels": 1,
+            "steps": 50,
+            "cfg": 3,
+            "shift": 5,
+            "uncond_skip_layer": 22,
+            "seed": 1591976368,
+            "batch": 1,
+            "reference": null,
+            "reference_strength": 1,
+            "init": null,
+            "strength": 1
+          },
+          "timings": {
+            "phases": {
+              "model load": 892.064,
+              "text encode": 27.818,
+              "sampling": 85.849,
+              "VAE decode": 6.369,
+              "tagging": 52.674
+            },
+            "steps": 50,
+            "total": 1066.716,
+            "other": 1.943,
+            "peak_vram_gib": 6.0,
+            "memory": {
+              "peak_reserved_gib": 6.16,
+              "resident_allocated_gib": 0.92,
+              "resident_reserved_gib": 1.08
+            }
+          },
+          "file": "station-moss.webp",
+          "sha256": "116bb76e1502fd3f735015b2a048510d326ac03ab29c743e2885ae5c38595990"
+        },
+        {
+          "pipeline": "i2i.anima",
+          "job": 98,
+          "artifact": 95,
+          "parent": 92,
+          "seed": 2754623611,
+          "size": [
+            1024,
+            1024
+          ],
+          "request": {
+            "characters": [],
+            "cast": [],
+            "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, brown hair, short hair, red hairclip, teal raincoat, yellow skirt, transparent umbrella, closing umbrella, three-quarter view, looking to the side, train station, train arriving, wet platform, rails, reflection, dusk, medium wide shot",
+            "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+            "loras": [],
+            "controls": [],
+            "steps": 30,
+            "cfg": 4.5,
+            "cfg_end": 0.6,
+            "sampler": "euler",
+            "scheduler": "sgm_uniform",
+            "shift": 3,
+            "seed": 2754623611,
+            "batch": 1,
+            "expand": null,
+            "origin": null,
+            "engine": 2,
+            "source": 92,
+            "megapixels": null,
+            "strength": 0.6,
+            "detail_faces": null
+          },
+          "timings": {
+            "phases": {
+              "model load": 298.256,
+              "VAE encode": 2.297,
+              "text encode": 0.73,
+              "sampling": 58.848,
+              "VAE decode": 3.652,
+              "tagging": 19.092
+            },
+            "steps": 30,
+            "total": 383.749,
+            "other": 0.874,
+            "peak_vram_gib": 6.02,
+            "memory": {
+              "peak_reserved_gib": 6.05,
+              "resident_allocated_gib": 0.97,
+              "resident_reserved_gib": 1.14
+            }
+          },
+          "file": "station-anima.webp",
+          "sha256": "1aede6052cb3a764d60f5b692002c5dd7b781ff4bddab8878822310a610568d8"
+        }
+      ]
+    },
+    {
+      "name": "pottery",
+      "scene_id": "450b58483b8f413fb4aa7608eb76aecc",
+      "camera": {
+        "yaw": 0.0,
+        "pitch": -48.0,
+        "roll": 0.0,
+        "hfov": 82.0,
+        "vfov": null,
+        "sampling": "modern",
+        "width": 768,
+        "height": 576
+      },
+      "stages": [
+        {
+          "pipeline": "t2i.moss",
+          "job": 95,
+          "artifact": 93,
+          "parent": null,
+          "seed": 2224251206,
+          "size": [
+            1024,
+            1024
+          ],
+          "request": {
+            "characters": [],
+            "cast": [],
+            "prompt": "A Japanese animation film still in a sunlit working pottery studio. A young adult woman with dark hair tied in a high bun, sleeves rolled up and an indigo linen apron leans forward, both clay-covered hands cupped around a terracotta bowl spinning on her wheel. She smiles down at the uneven rim. Three-quarter view from across her workbench, her face, bowl and hands in the same shot. Timber shelves of handmade cups and a bright courtyard window fill the background. Single detailed illustration, no panel borders, no writing.",
+            "negative_prompt": "",
+            "variant": "base",
+            "ratios": [
+              "1:1"
+            ],
+            "megapixels": 1,
+            "steps": 50,
+            "cfg": 3,
+            "shift": 5,
+            "uncond_skip_layer": 22,
+            "seed": 2224251206,
+            "batch": 1,
+            "reference": null,
+            "reference_strength": 1,
+            "init": null,
+            "strength": 1
+          },
+          "timings": {
+            "phases": {
+              "model move": 1.658,
+              "text encode": 3.82,
+              "sampling": 87.323,
+              "VAE decode": 0.868,
+              "tagging": 7.582
+            },
+            "steps": 50,
+            "total": 101.822,
+            "other": 0.57,
+            "peak_vram_gib": 6.0,
+            "memory": {
+              "peak_reserved_gib": 6.16,
+              "resident_allocated_gib": 0.93,
+              "resident_reserved_gib": 1.1
+            }
+          },
+          "file": "pottery-moss.webp",
+          "sha256": "bb0bf9e302b290abdfc1dc2d2da5da707f42a7b2ded03c599c4f8ad479344beb"
+        },
+        {
+          "pipeline": "i2i.anima",
+          "job": 99,
+          "artifact": 96,
+          "parent": 93,
+          "seed": 2146225464,
+          "size": [
+            1024,
+            1024
+          ],
+          "request": {
+            "characters": [],
+            "cast": [],
+            "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, black hair, hair bun, indigo apron, rolled-up sleeves, seated, leaning forward, hand building pottery, both hands on clay bowl, pottery wheel, looking down, smile, ceramic shelves, warm sunbeam, workshop, three-quarter view",
+            "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+            "loras": [],
+            "controls": [],
+            "steps": 30,
+            "cfg": 4.5,
+            "cfg_end": 0.6,
+            "sampler": "euler",
+            "scheduler": "sgm_uniform",
+            "shift": 3,
+            "seed": 2146225464,
+            "batch": 1,
+            "expand": null,
+            "origin": null,
+            "engine": 2,
+            "source": 93,
+            "megapixels": null,
+            "strength": 0.6,
+            "detail_faces": null
+          },
+          "timings": {
+            "phases": {
+              "model move": 2.712,
+              "VAE encode": 0.986,
+              "text encode": 0.8,
+              "sampling": 53.619,
+              "VAE decode": 2.311,
+              "tagging": 4.495
+            },
+            "steps": 30,
+            "total": 65.511,
+            "other": 0.588,
+            "peak_vram_gib": 6.07,
+            "memory": {
+              "peak_reserved_gib": 6.12,
+              "resident_allocated_gib": 0.99,
+              "resident_reserved_gib": 1.16
+            }
+          },
+          "file": "pottery-anima.webp",
+          "sha256": "bca49ccd2f9f7f74fe38b9381c21e493a6829eed4e2c2626086494aae080b4b8"
+        }
+      ]
+    },
+    {
+      "name": "festival",
+      "scene_id": "b6d60c59c5b041d19dbad42c45eaeb4f",
+      "camera": {
+        "yaw": -34.0,
+        "pitch": -40.0,
+        "roll": 0.0,
+        "hfov": 60.0,
+        "vfov": null,
+        "sampling": "modern",
+        "width": 768,
+        "height": 576
+      },
+      "stages": [
+        {
+          "pipeline": "t2i.moss",
+          "job": 96,
+          "artifact": 94,
+          "parent": null,
+          "seed": 2762021801,
+          "size": [
+            1024,
+            1024
+          ],
+          "request": {
+            "characters": [],
+            "cast": [],
+            "prompt": "A Japanese animation film still at a summer riverside lantern festival. A young adult woman with long dark hair in a loose side braid and a white flower ornament wears a pale violet yukata with wave designs and an amber obi. She kneels at the water edge releasing one glowing paper lantern with both hands. She watches its reflection, face in profile. A wooden footbridge, a row of festival stalls and a few distant people fill the far bank under deep blue twilight. Medium-wide composition with clear foreground, character and horizon. Single illustration with no lettering.",
+            "negative_prompt": "",
+            "variant": "base",
+            "ratios": [
+              "1:1"
+            ],
+            "megapixels": 1,
+            "steps": 50,
+            "cfg": 3,
+            "shift": 5,
+            "uncond_skip_layer": 22,
+            "seed": 2762021801,
+            "batch": 1,
+            "reference": null,
+            "reference_strength": 1,
+            "init": null,
+            "strength": 1
+          },
+          "timings": {
+            "phases": {
+              "model move": 1.345,
+              "text encode": 4.228,
+              "sampling": 83.034,
+              "VAE decode": 0.74,
+              "tagging": 4.638
+            },
+            "steps": 50,
+            "total": 94.531,
+            "other": 0.547,
+            "peak_vram_gib": 6.02,
+            "memory": {
+              "peak_reserved_gib": 6.18,
+              "resident_allocated_gib": 0.94,
+              "resident_reserved_gib": 1.12
+            }
+          },
+          "file": "festival-moss.webp",
+          "sha256": "ba58808eadf3e8d6b685d01e391b641c2c9c1476b388f5af0e01f3d452a00886"
+        },
+        {
+          "pipeline": "i2i.anima",
+          "job": 100,
+          "artifact": 97,
+          "parent": 94,
+          "seed": 3314873502,
+          "size": [
+            1024,
+            1024
+          ],
+          "request": {
+            "characters": [],
+            "cast": [],
+            "prompt": "@wagashi \\(dagashiya\\), 1girl, solo focus, adult woman, long hair, side braid, white flower hair ornament, purple yukata, yellow obi, kneeling, holding paper lantern, riverbank, lantern floating on water, glowing reflection, wooden bridge, night festival, blue hour, profile, medium wide shot",
+            "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+            "loras": [],
+            "controls": [],
+            "steps": 30,
+            "cfg": 4.5,
+            "cfg_end": 0.6,
+            "sampler": "euler",
+            "scheduler": "sgm_uniform",
+            "shift": 3,
+            "seed": 3314873502,
+            "batch": 1,
+            "expand": null,
+            "origin": null,
+            "engine": 2,
+            "source": 94,
+            "megapixels": null,
+            "strength": 0.6,
+            "detail_faces": null
+          },
+          "timings": {
+            "phases": {
+              "model move": 2.505,
+              "VAE encode": 0.825,
+              "text encode": 0.618,
+              "sampling": 49.916,
+              "VAE decode": 1.697,
+              "tagging": 5.446
+            },
+            "steps": 30,
+            "total": 61.92,
+            "other": 0.913,
+            "peak_vram_gib": 6.08,
+            "memory": {
+              "peak_reserved_gib": 6.13,
+              "resident_allocated_gib": 0.99,
+              "resident_reserved_gib": 1.16
+            }
+          },
+          "file": "festival-anima.webp",
+          "sha256": "fdd8bfec53b2b72d093f0e978d9ad792d7856763bdc38df65be8d514a2793d8f"
+        }
+      ]
+    }
+  ],
+  "failed_attempts": [
+    {
+      "job": 97,
+      "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, brown hair, short hair, red hairclip, teal raincoat, yellow skirt, transparent umbrella, closing umbrella, three-quarter view, looking to the side, train station, train arriving, wet platform, rails, reflection, dusk, medium wide shot",
+      "parent": 92,
+      "key": "station-i2i.anima",
+      "error": "AttributeError(\"'HookRegistry' object has no attribute '_set_context'\")"
+    }
+  ]
+}
