@@ -54,8 +54,15 @@ try {
   }
   await click('새 파노라마')
   await saved()
-  await fill('파노라마 이름', 'Synthetic panorama round trip')
-  await page.getByLabel('배경 불러오기', { exact: true }).setInputFiles(path.join(assets, 'village.png'))
+  await fill('파노라마 이름', 'Coastal station at dusk')
+  const original = path.resolve('assets/panorama/samples/coastal-station.png')
+  const [upload] = await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/panoramas/assets' && r.request().method() === 'POST'),
+    page.getByLabel('배경 불러오기', { exact: true }).setInputFiles(original),
+  ])
+  assert.equal(upload.status(), 200)
+  const background = (await upload.json()).id
+  const sampleHash = createHash('sha256').update(await fs.readFile(original)).digest('hex')
   await page.getByRole('status').filter({ hasText: '저장 안 됨' }).waitFor()
   await fill('카메라 좌우', 179)
   await fill('카메라 회전', 20)
@@ -76,6 +83,7 @@ try {
   await page.getByAltText('저장된 캡처').waitFor({ timeout: 120000 })
   const id = await page.getByLabel('파노라마 선택').inputValue()
   const before = await (await fetch(`${host}/panoramas/${id}`)).json()
+  assert.equal(before.scene.background, background)
   const shots = await (await fetch(`${host}/panoramas/${id}/captures`)).json()
   assert.equal(shots.length, 1)
   await page.reload()
@@ -143,7 +151,7 @@ try {
   assert.deepEqual(errors, [])
   await fs.writeFile(path.join(out, registered ? 'editor.json' : 'receipt.json'), JSON.stringify({
     head:buildHead, bundle, environment:process.env.WIKI_VERIFICATION_ENVIRONMENT ?? null,
-    browser:browser.version(), desktop, host, scene:id, linkedScene:child, capture:shots[0], widths, actions, requests, errors
+    browser:browser.version(), desktop, host, scene:id, linkedScene:child, capture:shots[0], background, sampleHash, widths, actions, requests, errors
   }, null, 2))
   console.log(JSON.stringify({ status: 'passed', scene: id, actions: actions.length, widths, errors }))
 } finally { await browser.close() }

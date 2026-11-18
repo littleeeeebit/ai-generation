@@ -1380,6 +1380,10 @@ regressions alongside the capture, geometry, legacy import and lab checks.
 
 ## Inspecting the Panorama review runs
 
+On November 19 at 07:05 KST, Studio finished generating a 1024 × 512 coastal station from text with MOSS Base. The original shows a woman in a yellow raincoat beside a wet platform and tracks curving along the sea. Its PNG embeds the prompt and seed 219574. Both editors import that file. Each host compares the imported pixels with the original and checks that the saved camera capture lists the same background among its inputs. [Original PNG](../../assets/panorama/samples/coastal-station.png) · [Generation record](../../assets/panorama/samples/generation.json)
+
+The rainy-station memory comparison uses its original frozen input so its before and after trials remain comparable.
+
 Both registered editor runs start with an empty store and exercise recovery from missing models. Each then attaches just the public files needed for the camera edit, captures a 384 × 256 view, turns the camera, runs 25 native editing steps and exports the returned image. The receipts identify the build the editor loaded and the backend process that answered. The generated job, its input, its result and the returned sticker can be followed by ID.
 
 | Owner execution | Observations retained in Git |

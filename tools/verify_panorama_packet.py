@@ -8,7 +8,7 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from verify_panorama_local import verify_edit
+from verify_panorama_local import SAMPLES, verify_edit, verify_sample
 
 REPO = Path(__file__).resolve().parents[1]
 PACKET = "docs/verification/evidence/panorama"
@@ -63,6 +63,7 @@ def check(candidate):
         assert all(o["pass"] is True and o["actual"] for o in receipt["observations"])
         identity = next(o["actual"] for o in receipt["observations"] if o["id"] == "identity")
         assert edit["bundle"] in identity and head in identity
+        verify_sample(blob(f"{SAMPLES}/coastal-station.png"), report(f"{SAMPLES}/generation.json"), edit["sample"])
         verify_edit(edit, dict(head=head, bundle=edit["bundle"], scene=edit["scene"], host=edit["host"],
                                desktop=host == "desktop", environment=receipt["environment_id"]))
         assert hashlib.sha256(blob(f"{path}/native-roundtrip.png")).hexdigest() == edit["export_sha256"]
@@ -74,7 +75,7 @@ def check(candidate):
     cases = {t.attrib["name"].split("[")[0] for t in suite.findall("testcase")}
     assert {"test_receipt_requires_observed_build_host_and_actions", "test_native_edit_requires_one_generated_return",
             "test_station_comparison_requires_measured_head_and_matching_controls", "test_reviewed_tree_allows_only_retained_observations",
-            "test_rejected_generation_preserves_storage"} <= cases
+            "test_rejected_generation_preserves_storage", "test_capture_uses_original_text_to_image_pixels"} <= cases
     print(f"Station ({station['host']['gpu']['name']}), baseline {pair['before_head']}: "
           f"{pair['before']['host']['backend_rss_peak_gib']:.2f} GiB RSS. "
           f"Measured {head}: " + ", ".join(

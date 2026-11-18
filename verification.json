@@ -17,6 +17,7 @@
         "frontend/index.html",
         "frontend/vite.config.*",
         "tools/verify_panorama*",
+        "assets/panorama/samples/*",
         "tools/panorama_fixture.py",
         "tools/verify_dialogue_local.py",
         "verification.json",
@@ -30,7 +31,7 @@
       "assertions": [
         {
           "id": "generation",
-          "expected": "A native edit returns a generated asset to its saved capture geometry and exports it"
+          "expected": "A camera capture of the retained Studio text-to-image sample returns from native editing at its saved geometry and exports successfully"
         },
         {
           "id": "geometry",
@@ -68,6 +69,7 @@
         "frontend/index.html",
         "frontend/vite.config.*",
         "tools/verify_panorama*",
+        "assets/panorama/samples/*",
         "tools/panorama_fixture.py",
         "tools/verify_dialogue_local.py",
         "verification.json",
@@ -81,7 +83,7 @@
       "assertions": [
         {
           "id": "generation",
-          "expected": "A native edit returns a generated asset to its saved capture geometry and exports it"
+          "expected": "A camera capture of the retained Studio text-to-image sample returns from native editing at its saved geometry and exports successfully"
         },
         {
           "id": "geometry",

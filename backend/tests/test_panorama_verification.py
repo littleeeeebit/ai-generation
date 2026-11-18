@@ -5,6 +5,37 @@ import pytest
 
 
 @pytest.mark.parametrize("field,value", [
+    ("pipeline", "panorama.edit"), ("parents", [1]), ("init", 1), ("reference", 1),
+    ("sha256", "0" * 64), ("uploaded_rgba_sha256", "0" * 64), ("capture_parents", [2]),
+])
+def test_capture_uses_original_text_to_image_pixels(monkeypatch, field, value):
+    import hashlib
+    import json
+    from PIL import Image
+
+    repo = Path(__file__).resolve().parents[2]
+    monkeypatch.syspath_prepend(str(repo / "tools"))
+    from verify_panorama_local import SAMPLES, verify_sample
+
+    path = repo / SAMPLES / "coastal-station.png"
+    generation = json.loads((path.parent / "generation.json").read_bytes())
+    original = path.read_bytes()
+    with Image.open(path) as image:
+        pixels = hashlib.sha256(image.convert("RGBA").tobytes()).hexdigest()
+    sample = dict(sha256=hashlib.sha256(original).hexdigest(), uploaded_rgba_sha256=pixels,
+                  background=1, capture_parents=[1, 3])
+    verify_sample(original, generation, sample)
+    if field in sample:
+        sample[field] = value
+    elif field in ("init", "reference"):
+        generation["request"][field] = value
+    else:
+        generation[field] = value
+    with pytest.raises(ValueError, match="original text-to-image"):
+        verify_sample(original, generation, sample)
+
+
+@pytest.mark.parametrize("field,value", [
     ("head", "prior"), ("bundle", "older-bundle"), ("environment", "another"),
     ("desktop", False), ("errors", ["page error"]), ("actions", []), ("requests", []),
 ])

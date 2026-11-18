@@ -1,6 +1,7 @@
 """Isolated local API and editor acceptance for the registered browser and native flows."""
 
 import hashlib
+import io
 import json
 import os
 import platform
@@ -15,6 +16,25 @@ from urllib.parse import urlsplit
 
 import psutil
 import httpx
+from PIL import Image
+
+
+SAMPLES = "assets/panorama/samples"
+
+
+def verify_sample(original, generation, sample):
+    with Image.open(io.BytesIO(original)) as image:
+        metadata = json.loads(image.text["studio"])
+        pixels = hashlib.sha256(image.convert("RGBA").tobytes()).hexdigest()
+        assert image.size == (generation["width"], generation["height"])
+    request = generation["request"]
+    if not (metadata == {"pipeline": "t2i.moss", "request": request} and generation["pipeline"] == "t2i.moss"
+            and request["prompt"]
+            and request["init"] is None and request["reference"] is None and generation["parents"] == []
+            and generation["finished_at"] and generation["job"] and generation["artifact"]
+            and sample["sha256"] == generation["sha256"] == hashlib.sha256(original).hexdigest()
+            and pixels == sample["uploaded_rgba_sha256"] and sample["background"] in sample["capture_parents"]):
+        raise ValueError("The panorama capture must use the original text-to-image job's pixels")
 
 
 def verify_stage(stage, head, bundle, environment, desktop):
@@ -40,7 +60,7 @@ def check_rejections(root, stage):
             for mode in ("seam", "outpaint"):
                 for use_mask in (False, True):
                     r = api.post(endpoint + "/generate", json=dict(revision=revision, mode=mode, use_mask=use_mask,
-                                                                   prompt="Continue the synthetic village"))
+                                                                   prompt="Continue the coastal station"))
                     assert r.status_code == 422 and "Missing pinned Qwen models" in r.text
                     stage["requests"].append(dict(method="POST", url=endpoint + "/generate", status=r.status_code))
                     assert snapshot(db) == before
@@ -163,6 +183,15 @@ def run(shared, surface):
         runtime.command([node, "tools/verify_panorama_edit.mjs", *(["--desktop"] if desktop else [])], timeout=1800)
         edit = json.loads((root / "native-edit.json").read_text(encoding="utf-8"))
         verify_edit(edit, stage)
+        sample = edit["sample"]
+        with httpx.Client(base_url=stage["host"], trust_env=False) as api:
+            uploaded = api.get(f"/artifacts/{sample['background']}/file")
+            uploaded.raise_for_status()
+            with Image.open(io.BytesIO(uploaded.content)) as image:
+                sample["uploaded_rgba_sha256"] = hashlib.sha256(image.convert("RGBA").tobytes()).hexdigest()
+        generation = json.loads((repo / SAMPLES / "generation.json").read_bytes())
+        verify_sample((repo / SAMPLES / "coastal-station.png").read_bytes(), generation, sample)
+        (root / "native-edit.json").write_text(json.dumps(edit, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         stage["requests"].extend(edit["requests"])
         stage["actions"].extend(edit["actions"])
     finally:
@@ -173,7 +202,7 @@ def run(shared, surface):
     flow_id = "panorama-still-" + surface
     flow = next(f for f in json.loads((repo / "verification.json").read_text())["flows"] if f["id"] == flow_id)
     actuals = {"geometry": f"Reloaded capture at 179° yaw and 20° roll, moved to 50°, verified returned camera, mask strokes, PNG export and seam masks; {stage['widths']}",
-               "generation": f"Capture {edit['capture']['image']} edited by native job {edit['job']['id']} in {edit['job']['timings']['total']}s; generated asset {edit['artifact']['id']} returned at saved camera; export SHA256 {edit['export_sha256']}",
+               "generation": f"MOSS text-to-image job {generation['job']} at {generation['finished_at']} UTC, seed {generation['request']['seed']}, PNG {sample['sha256']} imported as background {sample['background']}. Capture {edit['capture']['image']} edited by native job {edit['job']['id']} in {edit['job']['timings']['total']}s; generated asset {edit['artifact']['id']} returned at saved camera; export SHA256 {edit['export_sha256']}",
                "rejections": rejected,
                "ownership": "Create, select and legacy import each kept their chosen scene and history after all three older GET responses arrived",
                "identity": f"{surface} {stage['browser']}, {platform.platform()}, Python {platform.python_version()}, API port {url.port}, PID {listener}, build {head}, JS SHA256 {bundle}, native SHA256 {native_digest}",

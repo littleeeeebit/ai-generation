@@ -61,7 +61,11 @@ try {
     assert.equal(capture.scene_id, previous.scene)
   }
   await fill('카메라 좌우', 50); await click('저장'); await saved()
-  await fill('수정 프롬프트', 'Change the red roofs to blue. Preserve the village and the flat illustration style.')
+  const source = await get('/artifacts/' + capture.image)
+  const background = JSON.parse(source.request_json).resolved_scene.background
+  assert.equal(background, previous.background)
+  assert.ok(JSON.parse(source.parent_ids).includes(background))
+  await fill('수정 프롬프트', 'Change the coastal station lighting from cool blue dusk to warm amber evening light. Preserve the platform, tracks and horizon.')
   await fill('단계', 25)
   job = await post('/generate', '수정 생성')
   const deadline = Date.now() + 25 * 60 * 1000
@@ -91,6 +95,7 @@ try {
   assert.deepEqual(errors, [])
   const evidence = {head, bundle, environment:process.env.WIKI_VERIFICATION_ENVIRONMENT, desktop, host:previous.host,
     scene:scene.id, capture, job, artifact:artifacts[0], sticker, editor_yaw:scene.scene.camera.yaw, source_sha256:sourceHash,
+    sample:{sha256:previous.sampleHash, background, capture_parents:JSON.parse(source.parent_ids)},
     result_sha256:resultHash, export_sha256:hash(png), actions, requests, errors}
   await fs.writeFile(path.join(out, 'native-edit.json'), JSON.stringify(evidence, null, 2))
   if (!registered) {
