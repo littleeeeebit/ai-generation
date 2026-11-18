@@ -1059,3 +1059,36 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 ```
 
 The focused checks passed 3 cases in 1.61 s. Server-owned final verification remains pending.
+
+### Full camera edit with the same station input
+
+Job 352 shows two continuous rails and sleepers running from beside the shelter to the
+lower-right foreground. The wires extend beyond the former brush strokes. Applying the
+saved mask to this full edit reproduced job 348 exactly in all 393,216 RGBA pixels.
+The rounded cut through the ballast came from clipping the edit to that mask.
+[Original capture, masked edit and full edit](panorama-station-full-camera-comparison.jpg) · [Lossless full camera](panorama-station-full-camera.webp)
+
+The browser reopened scene revision 3 and selected the **original capture** (artifact 254).
+The source and old mask matched their previous SHA256 hashes. The browser disabled masked
+editing and submitted the same prompt, seed 123 and 25 steps. The change from revision 2
+records the preceding reinsertion. Both jobs used the same 768 × 512 model input. Studio
+saved artifact 260 with artifact 254 as its only parent. The browser reopened the result
+with zero page errors.
+
+The Studio preview API projected artifact 260 with the saved 78° camera geometry and
+viewed the result at 108°, alongside the saved scene at the same wider angle. The rails
+stop against the rectangular return boundary and miss the rails below it. The shelter
+and sky also show the frame edge. The full edit changed 337,034 of the 337,293 pixels
+outside the old mask. Both previews were temporary. The scene retained its previous
+revision and sticker after inspection. The full return fails panorama continuity.
+[108° projection comparison](panorama-station-full-camera-wide.jpg)
+
+This single cold-backend run started with 30.004 GiB available RAM and took 202.68 s,
+including 92.20 s of sampling and 56.83 s of tagging. The phase trace observed peak backend
+RSS of 10.70 GiB and minimum available RAM of 20.04 GiB during text encoding. PyTorch
+recorded 0.65 GiB allocated and 0.74 GiB reserved at peak. The output passed the lab's
+image-count, size and nonblank checks. Repeated-job memory reliability and the 4 MP
+panorama's visual acceptance remain open. [Request, trace summary and pixel comparison](../lab/results/20261118-station-full-camera.json)
+
+The same two focused pytest selectors used for job 348 passed 3 cases in 4.29 s.
+Server-owned final verification remains pending.
