@@ -1007,3 +1007,55 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 
 The focused check passed 22 cases in 27.46 s, including a feathered mask across the wrap,
 a changed background and an unchanged gallery image.
+
+### Traced native camera retry on the station
+
+Job 348 completed, but the station still fails visual inspection. The camera now shows a
+foreground rail, sleepers and ballast. They meet the foliage at the rounded brush edge and
+do not join the track beside the shelter. The new overhead lines still end in the sky and
+hillside. The attendant and yellow flag are intact. These defects are already visible in
+the native masked result before reinsertion. [Camera before, mask, edit and reopened view](panorama-station-camera-edit.jpg) · [Lossless 2880 × 1440 export](panorama-station-camera-edit.webp)
+
+The browser reopened the saved scene and capture. The SHA256 of both the input and mask
+matched job 347, as did every queue request field, including seed 123, the prompt and 25
+steps. Only one new job reached the queue. The RTX 3080 run started with 30.34 GiB of
+available system RAM. It completed in 164.57 s with 73.05 s in sampling and 49.03 s in
+tagging. Peak PyTorch allocation and reservation were 0.65 and 0.74 GiB respectively.
+
+| Phase | Highest observed backend RSS (GiB) | Lowest observed available system RAM (GiB) |
+| --- | ---: | ---: |
+| Load VAE and pipeline | 1.59 | 28.38 |
+| Load text encoder | 9.78 | 20.03 |
+| Text encoding | 10.70 | 18.70 |
+| Load transformer | 13.72 | 15.48 |
+| VAE encoding | 13.87 | 15.32 |
+| Sampling | 9.48 | 19.85 |
+| VAE decoding | 9.50 | 20.53 |
+| Tagging | 9.52 | 20.11 |
+
+The backend recorded phase transitions and sampled memory at a nominal 250 ms interval.
+The smallest observed RAM headroom was during VAE encoding. At queue completion, backend
+RSS was 4.60 GiB and available system RAM was 24.68 GiB. Job 347 had no phase trace. This
+one successful retry leaves the cause of that interruption and repeated-job reliability open.
+
+Studio reinserted artifact 256 with the saved camera at yaw 180°, pitch −10° and horizontal
+field of view 78°. The browser reloaded the scene, recaptured it as artifact 257 and exported
+artifact 259. All 337,293 pixels outside the original camera mask and all 4,100,141 pixels
+outside its projected export mask matched their originals across RGBA. Inside the export
+mask, 46,936 of 47,059 pixels changed. Comparing the reopened camera directly with the
+native result, all opaque pixels matched. The differences were confined to 666 partially
+transparent pixels composited over the background, with at most two RGB levels of change.
+The lab size and wrap checks passed, and the browser recorded zero page errors.
+[Request, phase measurements and pixel checks](../lab/results/20261118-station-camera-edit.json)
+
+The pinned cutout graph connects the full decoded image (node 8) to the second Studio
+node (103) along with the capture geometry (node 105). Job 348 used Studio's optional
+mask to composite the decoded image with the original capture. Only that composite was
+saved, so this retry cannot show whether a continuous rail existed outside the selected
+area in the full decoded image. [Pinned cutout graph](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/example_workflows/qwen-image-2.1-panorama-cutout.json)
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama_api.py::test_reopened_masked_return_only_covers_selected_pixels backend/tests/test_panorama_generation.py::test_native_mask_and_alignment_keep_geometry_and_processing_receipt -q --tb=short
+```
+
+The focused checks passed 3 cases in 1.61 s. Server-owned final verification remains pending.
