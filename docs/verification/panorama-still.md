@@ -1127,3 +1127,42 @@ conda run --no-capture-output -n ai-generation python -m pytest backend/tests/te
 ```
 
 The focused checks passed 7 cases in 5.84 s. Server-owned final verification remains pending.
+
+### Fitting the saved track to the original foreground
+
+The fitted track reaches both foreground rails in the 126° station view. The full generated
+return had cut off at the bottom of the camera rectangle. The local fit instead joins the
+rails higher up, where the clean capture shows both railheads. The sleepers look narrow
+in the middle of the bend and the overhead wires still break against the sky.
+[Original, full generated return and fitted track at the same camera angle](panorama-station-fitted-track-comparison.png)
+
+The experiment reused artifact 265. In the 768 × 512 capture, manually marked pairs of
+railheads locate the source and destination track on successive rows. Shape-preserving
+cubic interpolation connects those marks and maps the source rows to the destination rows.
+The rail spacing sets the horizontal scale on each row. The layer uses a feathered edge
+along the ballast and a shadow colour sampled from both ends of the original track.
+The saved transparent PNG can be reinserted directly at the recorded camera pose.
+[Return layer](panorama-station-fitted-track-layer.png) · [Control points and measurements](../lab/results/20261118-station-fitted-track.json)
+
+In the clean station duplicate the agent captured the 108° view, uploaded that layer
+through the returned-image control, reloaded, recaptured the view, and exported the
+2880 × 1440 panorama. Layer 268 retained the geometry of capture 266. The original
+scene and its revision matched before and after. The browser recorded zero errors,
+the duplicate had zero generation jobs, and both owned servers stopped.
+[Lossless Studio export, artifact 271](panorama-station-fitted-track.webp)
+
+| Observation | Measurement |
+| --- | --- |
+| Foreground rail alignment in the 108° capture | Before fitting, the left rail missed by 3–6 px on three sampled rows and the right by 42–47 px on four. After fitting, both were within 1 px. The check locates the brightest smoothed pixel within 5 px of each marked railhead before feathering. It measures these fitted overlaps. |
+| Shape of the sleepers | Four crosswise edges between the rails retained 42–53% of their original length. Their maximum measured departure from straight was 0.022 px under the coordinate transform. Compression is visible in the enlarged comparison. |
+| 126° recapture, artifact 272 | 4,806 pixels changed, all within the projected layer in rows 299–409. The original foreground at the old rectangular boundary (row 435) and below matched exactly. |
+| Full panorama | 22,703 of 4,147,200 pixels changed. Every pixel outside the projected alpha matched the original export. The lab's count, size, nonblank and wrap checks passed. |
+
+This establishes a local geometric repair using existing generated pixels. The native 4 MP
+outpaint fidelity failure and the repeated-job RAM failure remain open. The capture, alpha
+and reopening tests cover distinct behavior and all seven cases passed in 41.59 s.
+Server-owned final verification is pending.
+
+```powershell
+conda run --no-capture-output -n ai-generation python -m pytest backend/tests/test_panorama.py::test_capture_geometry_reinserts_each_pixel_at_its_original_ray backend/tests/test_panorama.py::test_transparent_edges_and_sticker_order_preserve_alpha_compositing backend/tests/test_panorama_api.py::test_capture_reopen_reinsert_preserves_saved_geometry_and_history -q --tb=short
+```
