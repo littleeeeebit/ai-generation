@@ -62,7 +62,7 @@ def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch
     path.write_bytes(b"changed")
     with pytest.raises(ValueError, match="changed"):
         lab.fixture_bytes(fixture)
-    with pytest.raises(ValueError, match="synthetic fixtures"):
+    with pytest.raises(ValueError, match="fixture directory"):
         lab.fixture_bytes({**fixture, "path": "outside.png"})
 
 

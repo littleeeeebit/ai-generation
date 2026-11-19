@@ -1,5 +1,5 @@
 {
- "about": "Static Panorama World on the RTX 3080 with the MOSS T2I red bicycle (20261117-gpu1, artifact 6). Prepare inputs with tools/panorama_world_fixture.py artifacts/panorama/fixtures/world.",
+ "about": "Static World benchmarks on three fresh MOSS character scenes and their Anima redraws.",
  "baseline_env": {
   "STUDIO_COMPILE": "0"
  },
@@ -8,19 +8,25 @@
    "pipeline": "panorama.render",
    "panorama": {
     "assets": {
+     "original": {
+      "generated": "image",
+      "size": [
+       512,
+       512
+      ]
+     },
      "grid": {
-      "kind": "geometry",
-      "path": "artifacts/panorama/fixtures/world/bicycle.npz",
-      "sha256": "168597a033e9cce0dfc22e9a4c3543575512b13a571a5def2b8bd63b1ee42ed2"
+      "reconstruct": "original",
+      "resolution_level": 0
      },
      "mesh": {
       "kind": "geometry",
-      "path": "artifacts/panorama/fixtures/world/triangle.obj",
+      "path": "assets/panorama/world-fixtures/triangle.obj",
       "sha256": "a9ff99284815eb08cb1b1d03a153a946457b044c30e1669e022bc2728607c85f"
      },
      "splat": {
       "kind": "geometry",
-      "path": "artifacts/panorama/fixtures/world/amber.splat",
+      "path": "assets/panorama/world-fixtures/amber.splat",
       "sha256": "158da89ec90d061b279f40ed317ba4871261bf6c1d413c7f81f4f45a85a6a607"
      }
     },
@@ -62,19 +68,27 @@
     ]
    },
    "requires": {
-    "files": []
+    "files": [
+     "depth/moge3",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
    },
    "explicit_offload": true,
    "max_s": 2400,
-   "stall_s": 600
+   "stall_s": 600,
+   "image_input": "original"
   },
   "world-reconstruct": {
    "pipeline": "panorama.reconstruct",
    "panorama": {
     "assets": {
      "original": {
-      "path": "artifacts/panorama/fixtures/world/bicycle.png",
-      "sha256": "39252cf0383506f63a1b35db4fc0f6b754fecabc60ac6722b4e76b9ca24c7ecf"
+      "generated": "image",
+      "size": [
+       512,
+       512
+      ]
      }
     },
     "scene": {}
@@ -104,20 +118,23 @@
    },
    "explicit_offload": true,
    "max_s": 2400,
-   "stall_s": 600
+   "stall_s": 600,
+   "image_input": "original"
   },
   "world-anyangle": {
    "pipeline": "panorama.edit",
    "panorama": {
     "assets": {
      "original": {
-      "path": "artifacts/panorama/fixtures/world/bicycle.png",
-      "sha256": "39252cf0383506f63a1b35db4fc0f6b754fecabc60ac6722b4e76b9ca24c7ecf"
+      "generated": "image",
+      "size": [
+       512,
+       512
+      ]
      },
      "grid": {
-      "kind": "geometry",
-      "path": "artifacts/panorama/fixtures/world/bicycle.npz",
-      "sha256": "168597a033e9cce0dfc22e9a4c3543575512b13a571a5def2b8bd63b1ee42ed2"
+      "reconstruct": "original",
+      "resolution_level": 0
      }
     },
     "scene": {
@@ -134,7 +151,7 @@
      },
      "world": [
       {
-       "id": "bicycle",
+       "id": "surface",
        "geometry": "grid"
       }
      ]
@@ -162,12 +179,14 @@
     "files": [
      "diffusion_models/qwen-image-2.1",
      "taggers/pixai-tagger-v1.0",
-     "taggers/gelbooru.csv"
+     "taggers/gelbooru.csv",
+     "depth/moge3"
     ]
    },
    "explicit_offload": true,
    "max_s": 2400,
-   "stall_s": 600
+   "stall_s": 600,
+   "image_input": "original"
   }
  },
  "cases": [

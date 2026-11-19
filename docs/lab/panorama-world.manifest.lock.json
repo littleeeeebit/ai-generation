@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "43f57f73928b0e6a84b39f026b462e477a231da6b1c8f1f94f826f51c7777aa5",
- "frozen_at": "2026-11-19T10:31:44+00:00",
+ "manifest_sha256": "2aa59da9833c605ed963ce6bea55a6b026439f4a4ccdd88a903695ad4bf9bda7",
+ "frozen_at": "2026-11-19T10:56:35+00:00",
  "identity": {
   "models": {
    "depth/moge3": "tree:48f6e4d538e51c6e73b549265264b20430a6bcc8c94eb5205c842032d393d7ba",
@@ -28,8 +28,8 @@
   }
  },
  "trials": {
-  "world-render-4c3d2c1eca2f-r0": "4c3d2c1eca2f",
-  "world-reconstruct-eeba87db4bb8-r0": "eeba87db4bb8",
-  "world-anyangle-d337d8793a92-r0": "d337d8793a92"
+  "world-render-318591848dca-r0": "318591848dca",
+  "world-reconstruct-9a63b78333df-r0": "9a63b78333df",
+  "world-anyangle-0edcca68079c-r0": "0edcca68079c"
  }
 }

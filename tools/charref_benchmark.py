@@ -3,8 +3,7 @@
 Through the running app (a scratch data dir: agent-written sheets, prompts and images only), for
 three synthetic characters whose sheets differ in hair colour, hair length and eye colour:
 
-    1. each character's reference: an Anima render of its sheet's tags on a plain background,
-       which becomes the sheet's first (only) reference;
+    1. three fresh MOSS Base character scenes, each redrawn through Anima and bound to its sheet;
     2. four scenes at one fixed seed, each rendered twice with the character's chip on:
        MOSS Base, where the chip lends the reference to CharRef (prompt = prefix, scene, the
        sheet's tags), and Anima with the sheet's tags and LoRAs (the same scene and tags, no picture).
@@ -21,6 +20,8 @@ and the tag matches written in).
 """
 
 import argparse
+import hashlib
+import uuid
 import io
 import json
 import re
@@ -33,6 +34,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 from staging_benchmark import Vram, call, font, wait
+from image_benchmark import ROOT, prepare
 
 CHARACTER = 4  # studio/engine/tags.py: PixAI's character category
 SEED = 20261029
@@ -43,8 +45,11 @@ CHARACTERS = {
     "Kaito": "1boy, solo, black hair, short hair, red eyes, black jacket, white shirt, silver necklace",
     "Lena": "1girl, solo, blonde hair, medium hair, blue eyes, hair ribbon, green dress, white cardigan",
 }
-# The card's advice for a reference: clean, large, full body or bust, plain background.
-REFERENCE = "full body, standing, looking at viewer, simple background, white background"
+REFERENCE_SCENES = {
+    "Hina": "tying a blue ribbon to a parcel at a post office counter, shelves behind her",
+    "Kaito": "sorting sheet music beside a piano in a sunlit rehearsal room",
+    "Lena": "carrying a basket of pears past the open shutters of a fruit shop",
+}
 SCENES = {
     "library": "sitting at a desk in a library, reading a book, bookshelves, indoors, warm lighting, upper body",
     "rooftop": "standing on a rooftop at sunset, wind, city skyline, orange sky, cowboy shot",
@@ -96,17 +101,38 @@ def job(api: str, pipeline: str, request: dict) -> tuple[int, float]:
     return art["id"], round(took.total_seconds(), 1)
 
 
-def setup(api: str, state: dict, save) -> None:
-    """The sheets, and each one's reference rendered by Anima and set as its first reference."""
+def setup(api: str, state: dict, out: Path, save) -> None:
+    """Generate three references in the scratch Studio and bind each to its character."""
+    settings = call(api, "GET", "/settings")
+    data = Path(next(s["running"] for s in settings if s["name"] == "STUDIO_DATA_DIR")).resolve()
+    if not data.is_relative_to((ROOT / "artifacts").resolve()):
+        raise ValueError("CharRef benchmarks require a scratch Studio under artifacts")
+    if state["characters"] and "source_run" not in state:
+        raise ValueError("This output contains a historical benchmark. Choose a new output directory.")
+    state.setdefault("source_run", "charref-" + uuid.uuid4().hex)
+    save()
+    recipes = []
     for name, tags in CHARACTERS.items():
+        scene = REFERENCE_SCENES[name]
+        recipes.append({"name": name.lower(), "prompt": f"A medium-wide anime film still of {tags}. The character is {scene}.",
+                        "tags": f"{tags}, {scene}, medium wide shot"})
+    recipe_file = out / "reference-scenes.json"
+    recipe_file.write_text(json.dumps(recipes, indent=2), encoding="utf-8")
+    folder, rows = prepare(state["source_run"], recipe_file, api, data)
+    jobs = json.loads((folder / "jobs.json").read_bytes())
+    for (name, tags), row in zip(CHARACTERS.items(), rows, strict=True):
+        reference = row["anima"]["artifact"]
+        with urllib.request.urlopen(f"{api}/artifacts/{reference}/file", timeout=30) as response:
+            if hashlib.sha256(response.read()).hexdigest() != row["anima"]["sha256"]:
+                raise ValueError("The reference artifact changed in this scratch Studio")
         c = state["characters"].setdefault(name, {})
         if "id" not in c:
             c["id"] = call(api, "POST", "/characters", {"name": name, "tags": tags})["id"]
             save()
         if "reference" not in c:
-            c["reference"], c["seconds"] = job(api, "t2i.anima", {"prompt": f"{tags}, {REFERENCE}", "ratios": [RATIO],
-                                                                 "megapixels": MEGAPIXELS, "seed": SEED})  # fmt: skip
-            call(api, "PATCH", f"/characters/{c['id']}", {"references": [c["reference"]]})
+            call(api, "PATCH", f"/characters/{c['id']}", {"references": [reference]})
+            c["reference"] = reference
+            c["seconds"] = sum(jobs[f"{row['name']}-{stage}"]["timings"]["total"] for stage in ("t2i.moss", "i2i.anima"))
             print(f"{name}: reference #{c['reference']} in {c['seconds']} s", flush=True)
             save()
 
@@ -212,7 +238,7 @@ def main() -> None:
 
     vram = Vram()
     began = time.monotonic()
-    setup(a.api, state, save)
+    setup(a.api, state, a.out, save)
     for engine in ENGINES:  # one family at a time: MOSS and Anima never wait beside each other
         render(a.api, state, engine, save)
     vram.stop.set()

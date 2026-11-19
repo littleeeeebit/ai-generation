@@ -77,6 +77,11 @@ def test_mesh_and_gaussian_are_drawn_at_their_world_depth_and_survive_reopen(
         r = client.post("/panoramas/world-assets", files={"file": (filename, data)})
         assert r.status_code == 200, r.text
         objects.append({"id": filename, **r.json()})
+        stored = settings.data_dir / "panorama-world" / r.json()["geometry"]
+        stamp = stored.stat().st_mtime_ns
+        with stored.open("rb") as reader:
+            repeat = client.post("/panoramas/world-assets", files={"file": (filename, reader)})
+            assert repeat.json() == r.json() and stored.stat().st_mtime_ns == stamp
     camera = {"width": 96, "height": 64}
     saved = client.post("/panoramas", json={"camera": camera, "world": objects}).json()
     base = "/panoramas/" + saved["id"]

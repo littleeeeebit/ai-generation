@@ -6,3 +6,5 @@ assets/comic/layouts/* -text
 assets/comic/choice/* -text
 # Pinned by hash (studio/comic/pose_benchmark.py PROMPTS): never convert line endings.
 assets/comic/pose/* -text
+# Geometry fixture hashes are part of the frozen Panorama programme.
+assets/panorama/world-fixtures/* -text

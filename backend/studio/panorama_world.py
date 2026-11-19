@@ -37,6 +37,8 @@ def store_asset(root, suffix, data):
     folder = root / "panorama-world"
     folder.mkdir(parents=True, exist_ok=True)
     name = hashlib.sha256(data).hexdigest() + suffix
+    if (folder / name).is_file():
+        return name
     with tempfile.NamedTemporaryFile(dir=folder, delete=False) as handle:
         tmp = Path(handle.name)
         try:
