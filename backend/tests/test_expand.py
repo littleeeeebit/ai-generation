@@ -767,6 +767,7 @@ def test_env_example_lists_every_variable_the_code_reads():
     listed = set(re.findall(r"^(?:# )?(\w+)=$", example, re.MULTILINE))
     editable = set(re.findall(r"^(\w+)=", example, re.MULTILINE))
     host = {"WIKI_VERIFICATION_" + name for name in ("HEAD", "ENVIRONMENT", "SCOPE", "BROWSER", "ARTIFACTS")}
+    host.add("STUDIO_WORLD_COHORT")
     read = set()
     for folder in ("backend/studio", "tools"):
         for f in (REPO / folder).rglob("*.py"):

@@ -106,9 +106,11 @@ def check(candidate, packet=None):
     for surface in ("browser", "desktop"):
         r = json.loads(files[surface + ".json"])
         verify_host(r, surface)
-        equivalent(r["head"], ["backend", "tools", "frontend", "assets", "requirements.txt", ".gitattributes",
-                                "verification.json", "docs/lab", ":(exclude)tools/verify_world_packet.py",
-                                ":(exclude)backend/tests/test_world_evidence.py"])
+        # The registered hosts execute the app and fixtures. Pytest cases run separately on the candidate.
+        equivalent(r["head"], ["backend", "tools", "frontend", "assets",
+                                "requirements.txt", ".gitattributes", "verification.json", "docs/lab",
+                                ":(exclude,glob)backend/tests/test_*.py",
+                                ":(exclude)tools/verify_world_packet.py"])
         if sources is not None:
             assert sources == r["sources"]
         sources = r["sources"]

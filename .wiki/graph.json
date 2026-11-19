@@ -699,9 +699,20 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/panorama-world.md",
+   "b": "AGENTS.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/romcom-snapref-comparison.md",
    "b": "docs/verification/moss-readiness.md",
    "kind": "link"
+  },
+  {
+   "a": ".wiki/drive-the-frontend",
+   "b": "AGENTS.md",
+   "kind": "reads",
+   "cross": true
   },
   {
    "a": ".wiki/env-secrets",
@@ -793,13 +804,14 @@
   "docs/verification/dialogue-action-roles.md",
   "docs/verification/episode-style-layer.md",
   "docs/verification/panorama-still.md",
+  "docs/verification/panorama-world.md",
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 82,
+  "docs": 84,
   "linked": 50,
-  "read": 9,
-  "orphans": 23,
+  "read": 10,
+  "orphans": 24,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11
