@@ -14,7 +14,9 @@ Studio imports static World geometry, places objects and captures a translated v
 
 The benchmark reproduces the generation sequence in `artifacts/panorama/character-scenes`. The first three jobs generated new 1024 × 1024 MOSS Base originals at 50 steps. Studio's Redraw action used each original as the source of an Anima job at 30 steps and strength 0.6. Each redraw received the same artist tag followed by its own character, action and setting. The originals, redraws, seeds, prompts and parent artifact IDs are under `artifacts/panorama/character-scenes/results/world-scenes/`. [Scene recipes](../lab/character-scenes.json)
 
-| Scene | MOSS → Anima job | What the camera reveals | Missing pixels in the 512 × 512 browser capture |
+The first check used MoGe resolution level 0, a dark background and masked completion. It tested whether the model preserved known pixels but missed the incorrect sampling of their color during camera movement. These are the historical numbers for that check.
+
+| Scene | MOSS → Anima job | What the camera reveals | Missing pixels in the first 512 × 512 browser capture |
 | --- | --- | --- | ---: |
 | Greenhouse florist | 33 → 36 | The watering can and bouquet cross the workbench and greenhouse aisle. | 85,836 (32.7%) |
 | Observatory astronomer | 34 → 37 | The telescope overlaps the dome and mountain skyline. Reconstruction also masks much of the night sky. | 142,650 (54.4%) |
@@ -24,12 +26,47 @@ In each browser scene the operator placed the reconstructed surface, captured it
 
 The visual comparison has six columns covering the original, redraw, reconstructed view, translated capture, highlighted missing region and completed frame. The run retains the full images, screenshots, job parameters, pixel counts and per-scene verdicts beside the comparison. Generate the browser or desktop sheet from its saved frames with `python tools/panorama_world_results.py world-scenes browser` or `desktop`.
 
+## Color and coverage when the camera turns
+
+The pinned renderer samples the unlit source texture in linear light. Studio previously interpolated vertex colors, split depth quads along the other diagonal and normalized geometry around its bounding box for intersection tests. Distant geometry could then cause missed hits near the camera. On the original 512-pixel observatory view, the old renderer marked 33.96% of pixels missing where upstream marked 31.35%. Across the original three reconstructions the largest mean absolute difference on visible RGB channels was 4.08 on an 8-bit scale. The corrected path samples the original texture, follows the upstream mesh and performs intersections in local optical coordinates. [Upstream renderer at the pinned revision](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/comfyui_pano_suite/core/mesh_render.py)
+
+The second check used level 9, the example workflow's gray background and full-frame AnyAngle. For each scene, the browser saved the original pose, a pure 12° yaw and a translation of 0.35 along X. The comparator ran the pinned standalone renderer on the same point map and camera. The table counts pixels where only one renderer reported a surface, out of 262,144 pixels per capture. The maximum mean color error on overlapping surfaces was 0.00091 on the 8-bit scale. The gray night sky and the areas revealed behind the characters appear in both renderers. Each pair is visible in `browser-upstream/upstream-comparison.jpg` under the run directory. [Comparison script](../../tools/compare_panorama_world.py)
+
+| Scene | Original | Yaw | Translation |
+| --- | ---: | ---: | ---: |
+| Greenhouse florist | 0 | 0 | 0 |
+| Observatory astronomer | 1 | 0 | 4 |
+| Ferry courier | 2 | 0 | 13 |
+
+The upstream example supplies the original photo as reference 1 and the camera capture as reference 2. Studio passes both references in that order at their aligned sizes. It encodes each reference as one spatial field. The example uses a full-frame edit, 25 Euler steps, CFG 1, seed 1234, adapter strength 1 and reference resolution 0. The mask-only control remains available for an edit that must preserve visible pixels exactly. [Pinned AnyAngle workflow](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/example_workflows/qwen-image-2.1-moge3-anyangle.json)
+
+The lab also replayed the example's saved camera position and rotation at 1888 × 1056, horizontal FOV 86.9° and lens curve 0.23. The pose belongs to the example's original reconstruction. On the new greenhouse scene, the camera saw zero textured pixels. AnyAngle generated a recognizable florist from the original reference alone. On the observatory and ferry it saw 1,268,470 and 180,939 non-gray pixels respectively out of 1,993,728. A generated frame from an empty capture cannot establish that the requested viewpoint was preserved.
+
+The pinned renderer independently returned 0, 1,268,471 and 180,938 visible pixels for those same full-resolution cameras. The coverage masks differed at a total of two pixels across all three frames. The reference replay used the original point maps and the saved camera position, yaw, pitch, roll, field of view and curve. The gray areas show the scene's chosen background color. A new Studio scene starts with dark gray; the upstream example selects `#949494` in its background control.
+
+In the native desktop app, the preview stayed visible while the angle changed. For each subject the newly displayed 12° yaw frame matched the saved capture pixel for pixel. The desktop then kept the subjects in view by moving 0.35 along X and looking back with yaw −8° and pitch 3°, keeping the 1888 × 1056 lens settings. The visible surface covered 54.8% of the florist frame, 38.8% of the astronomer and 37.0% of the courier. Coverage differed from the pinned renderer by zero, one and zero pixels respectively. Each scene reopened with its camera, mesh, splat and depth assets.
+
+The three full-frame completions show the florist at the bench, the astronomer at the telescope and the courier holding the map, with the gaps filled. The faint second silhouette seen behind the florist in the earlier 512-pixel browser result is absent in the 2 MP desktop result. The model redrew details including the watering can and flowers. `desktop-upstream/comparison.jpg` shows the original generations, the camera captures, their missing regions and the completions. `desktop-upstream/upstream-comparison.jpg` pairs the four raw camera poses with the pinned renderer.
+
+## RTX 3080 lab measurements
+
+All nine trials ran on a 10 GiB RTX 3080 using the three redraws. Device use is a system-wide sample. Backend RSS measures host RAM. The capture-only measurement includes resident model and application memory and has no PyTorch allocation trace. The other two workloads have per-job allocation measurements.
+
+| Workload on all three scenes | Elapsed | Device memory peak | Backend RSS peak | PyTorch allocation peak |
+| --- | ---: | ---: | ---: | ---: |
+| 1888 × 1056 mixed World capture | 4.19–6.41 s for capture | 6.17–6.19 GiB | 4.00–4.17 GiB | Unmeasured |
+| MoGe level 9, 512 × 512 source | 43.0–98.2 s per trial | 6.50–6.56 GiB | 4.08 GiB | 3.64 GiB |
+| AnyAngle 25 steps, 1024 × 1024 reference, 1888 × 1056 capture | 471.2–631.9 s per trial | 6.17–6.40 GiB | 12.46–18.96 GiB | 2.41–2.42 GiB |
+
+The reconstruction and AnyAngle trials reported no suspected spill. The lab leaves spill classification unknown for capture-only trials. The per-trial times, memory and output identities are in `artifacts/lab/runs/world-scenes/results/world-scenes.json`. The actual camera conditioning beside each generated frame is in `anyangle-2mp.jpg` under the image benchmark run.
+
 ## Reproducing the benchmark
 
 New repository image benchmarks generate a fresh three-scene set through `tools/image_benchmark.py`. The same run ID binds every candidate to the same three source hashes. The autonomous lab expands each image case into three trials and pins the resulting manifest, model identity and source revision. [Repository benchmark instructions](../../AGENTS.md)
 
 ```text
-python tools/image_benchmark.py --run <id> --case browser --side 512 -- node tools/verify_panorama_world.mjs
+python tools/image_benchmark.py --run <id> --case browser-upstream --side 512 -- node tools/verify_panorama_world.mjs
+python tools/compare_panorama_world.py <id> browser-upstream --data artifacts/lab/data
 python tools/lab.py --manifest docs/lab/panorama-world.manifest.json run --run <id>
 ```
 
