@@ -150,6 +150,10 @@ not copy their code into this repository.
 | Weights on GPU | aimdo VBAR, faulted per block | budget 0.4–1.2 GB, async | diffusers group offload, 1 block + prefetch |
 | Past the card | aimdo evicts; OOM otherwise | sliding windows | silent sysmem spill (now the user's no-fallback setting) |
 
+## Block streaming for the Panorama walking run
+
+In the 2026-11-20 Panorama walking run, mapping the entire H3 transformer still crossed the lab's 8 GiB free-RAM floor during the first sampling step. With `STUDIO_H3_PIN_ARENA=0`, Studio reads each block's original INT8 weights when that block runs and releases them afterwards. Platform job 43 generated all 124 frames at 640 × 640 and 24 fps, with audio, from Anima redraw 24. Studio recorded 248.4 s for sampling, 440.3 s overall and 6.13 GiB peak reserved VRAM. This measurement covers that clip and run configuration.
+
 ## What we measured and changed (2026-09-26, through the app)
 
 FL2VA, 0.4 MP × 5 s, the synthetic LoRA, the same seed each time. Each line is one app run,

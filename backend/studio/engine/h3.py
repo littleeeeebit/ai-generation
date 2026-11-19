@@ -24,6 +24,7 @@ H3 conditions on.
 
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -323,18 +324,42 @@ def transformer_names(header: dict, model) -> dict[str, str]:
     return {to_model(k): k for k in header if k not in COMPUTED}
 
 
+def _stream_block_weights(block, path, weights):
+    """Read immutable INT8 weights for one block. LoRA factors stay on their modules."""
+    from safetensors import safe_open
+
+    for layer, _ in weights:
+        layer.weight = None
+    forward = block.forward
+
+    def streamed(*args, **kwargs):
+        try:
+            with safe_open(str(path), framework="pt", device="cpu", backend="pread") as checkpoint:
+                for layer, key in weights:
+                    layer.weight = nn.Parameter(checkpoint.get_tensor(key).to(layer.scale.device), requires_grad=False)
+            return forward(*args, **kwargs)
+        finally:
+            for layer, _ in weights:
+                layer.weight = None
+
+    block.forward = streamed
+
+
 def load_transformer(path: Path, config: dict, *, offload: bool = True):
     header, _ = read_header(path)
     if "adaln_t_table" not in header:
         raise H3LoadError(f"{path.name}: no adaln_t_table; only the curve-form (pruned) checkpoint is supported")
     model = build_transformer(config, tuple(header["adaln_t_table"]["shape"]))
     names = transformer_names(header, model)
-    model.studio_arena = fill(model, path, names, keep_fp32=KEEP_FP32)
+    pin_arena = os.environ.get("STUDIO_H3_PIN_ARENA", "1") != "0"
+    # Without an arena, keep native weights file-backed until their block runs.
+    model.studio_arena = fill(model, path, names, keep_fp32=KEEP_FP32, contiguous=pin_arena,
+                              read_backend="pread" if pin_arena else "mmap")
     model.norm_out.norm.to(torch.bfloat16)  # BF16 in the file; KEEP_FP32 names only its linear
     if "rope.inv_freq" in header:
         from safetensors import safe_open
 
-        with safe_open(str(path), framework="pt", device="cpu") as f:
+        with safe_open(str(path), framework="pt", device="cpu", backend="pread") as f:
             stored = f.get_tensor("rope.inv_freq")
         if not torch.allclose(stored.float(), model.rope.inv_freq, rtol=1e-6, atol=0):
             raise H3LoadError(f"{path.name}: rope.inv_freq differs from the config's rope_theta")
@@ -342,7 +367,12 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
     if offload:
         from diffusers.hooks import apply_group_offloading
 
-        model.studio_arena.pin()  # before: group offloading keeps a pinned copy of every tensor
+        if not pin_arena:
+            for index, block in enumerate(model.transformer_blocks):
+                weights = [(layer, names[f"transformer_blocks.{index}.{name}.weight"])
+                           for name, layer in block.named_modules()
+                           if isinstance(layer, quant.QuantLinear) and layer.format == quant.INT8]
+                _stream_block_weights(block, path, weights)
         # The refiner's two blocks (1.5 GiB) stream too rather than sit on the GPU through the
         # whole forward. Offloaded on its own: diffusers' `block_modules` nests two lazy
         # prefetch hooks that both register a `layer_execution_tracker` and fail.
@@ -356,10 +386,11 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
                 offload_type="block_level",
                 num_blocks_per_group=1,
                 use_stream=True,
+                low_cpu_mem_usage=True,
             )
         model.token_refiner = refiner
-        model.studio_arena.unpin()  # pinned again by the hook below when a forward runs
-        model.register_forward_pre_hook(lambda module, args: module.studio_arena.pin())
+        if pin_arena:
+            model.register_forward_pre_hook(lambda module, args: module.studio_arena.pin())
     return model
 
 
@@ -700,7 +731,8 @@ class H3Models:
 
     def release(self) -> None:
         offload_all(self.transformer)
-        self.transformer.studio_arena.unpin()
+        if self.transformer.studio_arena is not None:
+            self.transformer.studio_arena.unpin()
 
 
 def offload_all(model) -> None:
@@ -740,7 +772,7 @@ def load(folder: Path, *, sage: bool = True) -> H3Models:
     transformer = load_transformer(folder / CHECKPOINT, config)
     attention.select(transformer, sage=sage)
     # fp32 on disk; kept in fp16, the dtype its decode autocasts to anyway.
-    vae = AutoencoderKLMiniMaxH3.from_pretrained(folder / "vae").to(torch.float16).eval().requires_grad_(False)
+    vae = AutoencoderKLMiniMaxH3.from_pretrained(folder / "vae", torch_dtype=torch.float16).eval().requires_grad_(False)
     audio_vae = AutoencoderKLMiniMaxH3Audio.from_pretrained(folder / "audio_vae").eval().requires_grad_(False)
     # weight_norm's pre-hook sets each conv's `weight` as a plain attribute computed on the GPU, which
     # on_gpu cannot move back: 0.26 GiB stayed on the card after every job. Folded once, it is a parameter.
@@ -757,6 +789,6 @@ def load(folder: Path, *, sage: bool = True) -> H3Models:
     log.info(
         "h3 loaded in %.0f s: %.1f GiB in system RAM",
         time.monotonic() - start,
-        (transformer.studio_arena.buffer.numel() + ram_bytes(vae, audio_vae)) / 1024**3,
+        ram_bytes(transformer, vae, audio_vae) / 1024**3,
     )
     return models
