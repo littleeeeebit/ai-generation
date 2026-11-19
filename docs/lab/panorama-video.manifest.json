@@ -1,5 +1,5 @@
 {
- "about": "Compare bounded strip sizes throughout the same camera turn across a 360° seam and its final hold.",
+ "about": "Compare strip sizes on each full H3 walking clip as a camera turn crosses the 360° join.",
  "baseline_env": {
   "STUDIO_COMPILE": "0"
  },
@@ -10,20 +10,16 @@
    "panorama": {
     "assets": {
      "subject": {
-      "generated": "image",
-      "size": [
-       512,
-       512
-      ]
+      "generated": "video"
      }
     },
     "scene": {
-     "width": 512,
+     "width": 1280,
      "camera": {
       "projection": "erp",
       "erp_range": 360,
-      "width": 512,
-      "height": 256
+      "width": 1280,
+      "height": 640
      },
      "stickers": [
       {
@@ -32,14 +28,14 @@
        "camera": {
         "yaw": 179,
         "hfov": 70,
-        "width": 512,
-        "height": 512
+        "width": 640,
+        "height": 640
        }
       }
      ],
      "timeline": {
-      "fps": 12,
-      "length": 16,
+      "fps": 24,
+      "length": 124,
       "tracks": {
        "camera": {
         "lanes": {
@@ -54,7 +50,7 @@
            "easing": "auto"
           },
           {
-           "frame": 12,
+           "frame": 123,
            "value": {
             "yaw_deg": 8,
             "pitch_deg": 0,
@@ -73,14 +69,13 @@
     "kind": "video",
     "count": 1,
     "size": [
-     512,
-     256
+     1280,
+     640
     ],
-    "fps": 12,
-    "frames": 16,
+    "fps": 24,
+    "frames": 124,
     "audio": false,
-    "continuous_wrap": true,
-    "hold_from": 12
+    "continuous_wrap": true
    },
    "requires": {
     "files": [

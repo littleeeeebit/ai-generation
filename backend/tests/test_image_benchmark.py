@@ -88,6 +88,16 @@ def test_each_case_runs_on_every_image_after_a_failure(bench, tmp_path):
     assert all(r["source"] != r["input"] for r in results["cases"])
 
 
+def test_panorama_video_refuses_a_different_subject_before_generation(bench, tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, "RESULTS", tmp_path)
+    recipes = json.loads(bench.VIDEO_SCENES.read_bytes())
+    recipes[0]["motion"] = "A different subject"
+    changed = tmp_path / "recipes.json"
+    changed.write_text(json.dumps(recipes), encoding="utf-8")
+    with pytest.raises(ValueError, match="approved walking women"):
+        bench.prepare("wrong-subject", changed, video=True)
+
+
 def test_lab_compares_the_same_three_images_for_each_candidate(
     bench, tmp_path, monkeypatch
 ):

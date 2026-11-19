@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "43bd0b72e5075bc4f76cbb33f4d7bafd2f4c5f412ccbe4e179c6f3eb6ad5c196",
- "frozen_at": "2026-11-19T21:50:07+00:00",
+ "manifest_sha256": "e6a70afbced0a780c810641b85b07f7de4581e2eae85ce234cb529312a7e3624",
+ "frozen_at": "2026-11-19T22:40:00+00:00",
  "identity": {
   "models": {
    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
@@ -21,7 +21,7 @@
   }
  },
  "trials": {
-  "video-strips-64-5d9a749b0782-r0": "5d9a749b0782",
-  "video-strips-16-e024e95fc847-r0": "e024e95fc847"
+  "video-strips-64-0fa64421206b-r0": "0fa64421206b",
+  "video-strips-16-bb812896d492-r0": "bb812896d492"
  }
 }

@@ -63,7 +63,7 @@ CONTROLLED = ("STUDIO_SAGE", "STUDIO_COMPILE", "STUDIO_STEP_CACHE", "STUDIO_ANIM
 # Read by the process, not a studio setting: a case may cap the allocator to force a real OOM
 # (this card's Windows driver spills to system memory instead of raising one). The server's own
 # default is expandable_segments:True, so a case setting it keeps that.
-PROCESS = ("PYTORCH_CUDA_ALLOC_CONF",)
+PROCESS = ("PYTORCH_CUDA_ALLOC_CONF", "STUDIO_H3_PIN_ARENA")
 GIB = 2**30
 SHARED_FLOOR_GIB = 0.08  # Windows' shared GPU usage of a backend that never spilled, on this machine
 
@@ -240,8 +240,8 @@ def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache
         for fixture in assets.values():
             if "path" in fixture:
                 fixture_bytes(fixture)
-            elif fixture.get("generated") != "image" and fixture.get("reconstruct") not in assets:
-                raise ValueError("Expected an image source, reconstruction or pinned fixture")
+            elif fixture.get("generated") not in ("image", "video") and fixture.get("reconstruct") not in assets:
+                raise ValueError("Expected generated media, reconstruction or a pinned fixture")
     ident = identity(m, models_dir, cache_path)
     data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
             "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
@@ -653,13 +653,17 @@ def upload_fixture(fixture: dict):
     boundary = "studio-panorama-lab"
     suffix = Path(fixture["path"]).suffix.lower()
     geometry = fixture.get("kind") == "geometry"
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic{suffix}"\r\n'
-            'Content-Type: application/octet-stream\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
-    path = "/panoramas/world-assets" if geometry else "/panoramas/assets"
+    video = fixture.get("kind") == "video"
+    fields = f'--{boundary}\r\nContent-Disposition: form-data; name="kind"\r\n\r\nvideo\r\n' if video else ""
+    media_type = "video/mp4" if video else "application/octet-stream"
+    body = (fields + f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="source{suffix}"\r\n'
+            f'Content-Type: {media_type}\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    path = "/uploads" if video else "/panoramas/world-assets" if geometry else "/panoramas/assets"
     req = urllib.request.Request(API + path, data=body,
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     with urllib.request.urlopen(req, timeout=60) as response:
-        return json.loads(response.read())["geometry" if geometry else "id"]
+        result = json.loads(response.read())
+        return result["artifact"]["id"] if video else result["geometry" if geometry else "id"]
 
 
 def submit_panorama(cfg: dict) -> dict:
@@ -1732,7 +1736,10 @@ def main() -> None:
             template = check_frozen(m, lock_path)
             if differences := check_identity(m, template, ROOT / "models"):
                 raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
-            folder, rows = prepare(args.run, args.scenes or SCENES)
+            video = any(asset.get("generated") == "video" for w in m["workloads"].values()
+                        for asset in w.get("panorama", {}).get("assets", {}).values())
+            recipes = args.scenes or (DOCS / "video-character-scenes.json" if video else SCENES)
+            folder, rows = prepare(args.run, recipes, video=video)
             m = expand_lab(m, folder, rows)
             lock_path = folder / f"lab-{template['manifest_sha256'][:12]}.lock.json"
             if not lock_path.exists():
