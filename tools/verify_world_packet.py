@@ -1,15 +1,21 @@
 """Validate retained World observations against the measured and proposed Git trees."""
 
+import argparse
 import hashlib
+import io
 import json
+import os
 import re
 import subprocess
-import sys
+import zipfile
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-PACKET = "docs/verification/evidence/panorama-world"
+REVIEW_ARCHIVE = Path("results/panorama-world/world-round2/world-round2.zip")
+PACKET = Path("artifacts/review") / REVIEW_ARCHIVE
+REPORT = "docs/verification/panorama-world.md"
+FORMER_PACKET = "docs/verification/evidence/panorama-world"
 FOCUSED = [f"backend/tests/test_{name}.py" for name in (
     "panorama_rollback", "panorama_world", "panorama_api", "panorama_generation",
     "image_benchmark", "world_evidence",
@@ -19,7 +25,7 @@ PATTERNS = ("backend/studio/*panorama*", "backend/studio/api/panorama.py", "back
             "assets/panorama/world-fixtures/*", "docs/lab/panorama-world*", "docs/lab/character-scenes.json",
             "tools/*world*", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs",
             "frontend/src/Panorama*", "verification.json", "tools/verify_round.py", "tools/verify_dialogue_local.py",
-            PACKET + "/*", "docs/verification/panorama-world.md")
+            FORMER_PACKET + "/*", PACKET.parent.as_posix() + "/*", REPORT)
 DIGEST = re.compile("[0-9a-f]{64}")
 
 
@@ -60,12 +66,17 @@ def verify_host(receipt, surface):
         assert 0 <= p["overlap_rgb_mae"] <= .05 and 0 <= p["overlap_rgb_p99"] <= 1
 
 
-def check(candidate):
+def read_packet(path, expected):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError(f"World review archive checksum differs at {path}")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
+def check(candidate, packet=None):
     def git(*args):
         return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=REPO)
-
-    def blob(name):
-        return git("show", f"{candidate}:{PACKET}/{name}")
 
     def equivalent(head, paths):
         assert re.fullmatch("[0-9a-f]{40}", head)
@@ -75,13 +86,29 @@ def check(candidate):
             raise ValueError(f"Measured inputs changed since {head}: {changed}")
 
     candidate = git("rev-parse", "--verify", candidate + "^{commit}").decode().strip()
+    tracked = git("ls-tree", "-r", "--name-only", candidate, "--", FORMER_PACKET, PACKET.parent.as_posix())
+    if tracked:
+        raise ValueError(f"World run output is tracked in {candidate}: {tracked.decode().strip()}")
+    if packet is None and os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
+        packet = Path(os.environ["WIKI_VERIFICATION_ARTIFACTS"]) / REVIEW_ARCHIVE
+    if packet is None:
+        # A linked verification checkout shares the main worktree's ignored results.
+        main = git("worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0].removeprefix(b"worktree ")
+        packet = REPO / PACKET
+        if not packet.is_file():
+            packet = Path(main.decode()) / PACKET
+    report = git("show", f"{candidate}:{REPORT}").decode()
+    expected, = re.findall(r"^Review archive SHA-256 `([0-9a-f]{64})`\.$", report, re.MULTILINE)
+    files = read_packet(packet, expected)
+    print(f"World review archive: {len(files)} files, SHA-256 {expected}")
     catalog = {f["id"]: f for f in json.loads(git("show", f"{candidate}:verification.json"))["flows"]}
     sources = None
     for surface in ("browser", "desktop"):
-        r = json.loads(blob(surface + ".json"))
+        r = json.loads(files[surface + ".json"])
         verify_host(r, surface)
         equivalent(r["head"], ["backend", "tools", "frontend", "assets", "requirements.txt", ".gitattributes",
-                                "verification.json", "docs/lab"])
+                                "verification.json", "docs/lab", ":(exclude)tools/verify_world_packet.py",
+                                ":(exclude)backend/tests/test_world_evidence.py"])
         if sources is not None:
             assert sources == r["sources"]
         sources = r["sources"]
@@ -90,9 +117,9 @@ def check(candidate):
         assert [{k: v for k, v in o.items() if k in ("id", "expected")} for o in r["observations"]] == flow["assertions"]
         assert all(o["pass"] is True and json.loads(o["actual"]) == r["measurements"][o["id"]] for o in r["observations"])
         for image in ("comparison", "upstream-comparison"):
-            assert hashlib.sha256(blob(f"{surface}-{image}.jpg")).hexdigest() == r["exhibits"][image]
+            assert hashlib.sha256(files[f"{surface}-{image}.jpg"]).hexdigest() == r["exhibits"][image]
         print(f"{r['flow']} at {r['head']}: {len(r['requests'])} API observations, {len(r['measurements']['camera'])} camera comparisons")
-    lab = json.loads(blob("lab.json"))
+    lab = json.loads(files["lab.json"])
     assert not lab["source"]["dirty"] and not lab["reported_by"]["dirty"]
     equivalent(lab["reported_by"]["head"], ["tools/lab.py"])
     for identity in (lab["source"], lab["reported_by"]):
@@ -106,10 +133,10 @@ def check(candidate):
     for t in lab["trials"]:
         m = t["metrics"]
         assert t["status"] == "passed" and 0 < m["device_peak_used_gib"] <= 10 and m["artifacts"] and m["job"]
-    manifest = json.loads(blob("inputs.json"))
+    manifest = json.loads(files["inputs.json"])
     from lab import digest
     assert manifest["sources"] == sources and digest(manifest["programme"]) == lab["manifest_sha256"]
-    assert hashlib.sha256(blob("lab-comparison.jpg")).hexdigest() == manifest["comparison_sha256"]
+    assert hashlib.sha256(files["lab-comparison.jpg"]).hexdigest() == manifest["comparison_sha256"]
     for trial in lab["trials"]:
         sample = manifest["outputs"][trial["case"]]
         assert [sample["artifact"]] == trial["metrics"]["artifacts"] and DIGEST.fullmatch(sample["sha256"])
@@ -118,7 +145,7 @@ def check(candidate):
     for s in sources:
         name = s["name"]
         for surface in ("browser", "desktop"):
-            case = next(c for c in json.loads(blob(surface + ".json"))["scenes"] if c["name"] == name)
+            case = next(c for c in json.loads(files[surface + ".json"])["scenes"] if c["name"] == name)
             for work in ("render", "reconstruct"):
                 assert workloads[f"world-{work}-{name}"]["panorama"]["assets"]["original"]["sha256"] == case["hashes"]["input"]
         moss, redraw = [manifest["jobs"][s["name"] + "-" + pipeline] for pipeline in ("t2i.moss", "i2i.anima")]
@@ -129,4 +156,8 @@ def check(candidate):
 
 
 if __name__ == "__main__":
-    check(sys.argv[1] if len(sys.argv) == 2 else "HEAD")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("candidate", nargs="?", default="HEAD")
+    parser.add_argument("--packet", type=Path, help="World review archive supplied by the execution owner")
+    args = parser.parse_args()
+    check(args.candidate, args.packet)
