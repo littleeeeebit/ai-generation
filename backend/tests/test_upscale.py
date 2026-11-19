@@ -78,6 +78,7 @@ def upscale(client, **request) -> dict:
 def test_video_metadata_round_trips(tmp_path):
     src = clip(tmp_path / "a.mp4")
     meta = {"pipeline": "x", "request": {"prompt": 'a=b; #c \\ "é"\n', "seed": 7}}
+    meta["request"]["geometry"] = ["a" * 64] * 512
     out, poster = storage.finish_video(src, meta)
     assert storage.read_meta(out) == meta
     assert storage.probe(out)["audio_codec"] == "aac"
@@ -104,7 +105,8 @@ def test_h264_upload_is_remuxed(app_client, settings, tmp_path):
     assert json.loads(art["request_json"])["video"] == {"fps": 16.0, "duration": 2.0, "audio": True}
     path = settings.data_dir / art["path"]
     assert video_md5(path) == video_md5(src)
-    assert storage.read_meta(path) == {"pipeline": "upload", "request": {"filename": "clip.mp4", "kind": "video"}}
+    assert storage.read_meta(path) == {"pipeline": "upload", "request": {
+        "filename": "clip.mp4", "kind": "video", "source_frames": 32, "source_fps": 16.0}}
     assert app_client.get(f"/artifacts/{art['id']}/file").headers["content-type"] == "video/mp4"
     assert app_client.get(f"/artifacts/{art['id']}/poster").headers["content-type"] == "image/jpeg"
     assert [a["id"] for a in app_client.get("/artifacts").json()["items"]] == [art["id"]]

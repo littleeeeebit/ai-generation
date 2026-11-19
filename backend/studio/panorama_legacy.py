@@ -183,6 +183,7 @@ class Import(pano.Model):
     state: dict
     bindings: dict[str, int] = pano.Field(default_factory=dict)
     geometry_bindings: dict[str, str] = pano.Field(default_factory=dict, max_length=64)
+    depth_bindings: dict[str, list[str]] = pano.Field(default_factory=dict, max_length=64)
     background: int | None = pano.Field(None, gt=0)
     coverage: int = pano.Field(360)
     width: int = pano.Field(2048, ge=32, le=8192)
@@ -194,7 +195,7 @@ def import_scene(body, sizes=None):
     state = body.state
     validate_document(state)
     if state.get('version') == 2:
-        return import_static_world(body)
+        return import_studio_scene(body)
     if state.get('version', 1) != 1:
         raise ValueError("This importer requires a legacy version 1 still-image state")
     if state.get('projection_model', 'pinhole_rectilinear') != 'pinhole_rectilinear':
@@ -288,14 +289,25 @@ def import_scene(body, sizes=None):
                       camera=shots[0] if shots else pano.Camera())
 
 
-def import_static_world(body):
+def import_studio_scene(body):
     state = body.state
+    tracks = {}
+
+    def import_track(target, item, names):
+        lanes = {}
+        for name in names:
+            lane_data = item.get(name) or {}
+            keys = lane_data.get("keyframes") if isinstance(lane_data, dict) else None
+            if keys:
+                lanes[name] = [pano.Keyframe.model_validate(key) for key in keys]
+        clip = item.get("clip") or {}
+        if lanes or any(clip.get(k) for k in ("start", "in", "duration")):
+            tracks[target] = pano.Track(lanes=lanes, clip=pano.Clip(start=clip.get("start", 0),
+                                        trim=clip.get("in", 0), duration=clip.get("duration")))
 
     def lane(item, key, default):
         track = item.get(key) or {}
         keys = track.get("keyframes", [])
-        if keys and (len(keys) != 1 or keys[0].get("frame") != 0):
-            raise ValueError("Animated tracks require the timeline workflow")
         return keys[0]["value"] if keys else track.get("value", default)
 
     def rotation(item, field="rotation"):
@@ -303,6 +315,8 @@ def import_static_world(body):
         return tuple((angles.get(k, 0) + 180) % 360 - 180 for k in ("yaw_deg", "pitch_deg", "roll_deg"))
 
     cam = state.get("camera") or {}
+    import_track("camera", cam, ("position", "rotation", "fov", "curve"))
+    import_track("background", state.get("background") or {}, ())
     projection = cam.get("projection", "perspective" if cam else "erp")
     erp_range = cam.get("erp_range", 360)
     aspect = erp_range / 180 if projection == "erp" else number(cam.get("aspect"), 1, 1/2048, 2048)
@@ -322,12 +336,19 @@ def import_static_world(body):
         common = dict(id=key, visible=item.get("visible", True), opacity=lane(item, "opacity", 1),
                       crop=pano.Crop.model_validate(item.get("crop") or {}))
         if item.get("placement") == "world":
+            import_track("world:" + key, item, ("position", "rotation", "scale", "opacity", "lens"))
             lens = item.get("lens")
+            if lens and ("keyframes" in lens or "value" in lens):
+                lens = lane(item, "lens", None)
+            animation = item.get("animation") or {}
             world.append(pano.WorldObject(**common, position=lane(item, "position", [0,0,0]), rotation=rotation(item),
                                           scale=lane(item, "scale", 1), geometry=body.geometry_bindings.get(key),
+                                          depth_frames=body.depth_bindings.get(key, []),
                                           image=body.bindings.get(key),
+                                          animation_clip=animation.get("clip"), animation_speed=animation.get("speed", 1),
                                           lens=pano.Lens(hfov=lens["hFOV_deg"], curve=lens["curve"]) if lens else None))
         else:
+            import_track("sky:" + key, item, ("direction", "size", "roll", "curve", "opacity"))
             angles = rotation(item, "direction")
             size = lane(item, "size", {})
             sticker = pano.Camera(yaw=angles[0], pitch=angles[1], roll=lane(item, "roll", 0),
@@ -335,8 +356,16 @@ def import_static_world(body):
             sky.append(pano.Sticker(**common, asset=body.bindings[key], camera=sticker, order=item.get("z_index", 0)))
     paint = state.get("painting") if state.get("painting_visible", True) else None
     layers = {k.removeprefix("painting:"): v for k, v in body.bindings.items() if k.startswith("painting:")}
+    timing = state.get("timeline") or {}
+    ends = [1]
+    for track in tracks.values():
+        offset = track.clip.start - track.clip.trim
+        ends.extend(offset + key.frame + 1 for keys in track.lanes.values() for key in keys)
+        if track.clip.duration:
+            ends.append(track.clip.start + track.clip.duration)
+    timeline = pano.Timeline(fps=timing.get("fps", 24), length=timing.get("length") or max(ends), tracks=tracks)
     return pano.Scene(title=body.title, coverage=body.coverage, width=body.width, background=body.background,
-                      camera=camera, stickers=sorted(sky, key=lambda s: s.order), world=world,
+                      camera=camera, stickers=sorted(sky, key=lambda s: s.order), world=world, timeline=timeline,
                       legacy=pano.Legacy(source=state, painting=paint or {}, layers=layers) if paint or layers else None)
 
 

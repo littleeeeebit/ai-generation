@@ -194,9 +194,15 @@ def finish_video(src: Path, meta: dict) -> tuple[Path, Path]:
     """The slow half of saving a house MP4 (needs no artifact id): the parameters written in and
     the moov moved first, as `<src>.final.mp4`, and its poster as `<src>.poster.jpg`."""
     out, poster = src.with_suffix(".final.mp4"), src.with_suffix(".poster.jpg")
-    # ASCII-escaped JSON: one line, so ffmetadata reads it back whole
-    ffmpeg("-y", "-i", src, "-map", "0", "-c", "copy", "-metadata", f"comment={json.dumps(meta)}",
-           "-movflags", "+faststart", out)  # fmt: skip
+    # A timeline with per-frame geometry hashes can exceed the Windows command-line limit.
+    metadata = src.with_suffix(".ffmetadata")
+    comment = re.sub(r"([\\=;#])", r"\\\1", json.dumps(meta))
+    metadata.write_text(f";FFMETADATA1\ncomment={comment}\n", encoding="utf-8")
+    try:
+        ffmpeg("-y", "-i", src, "-f", "ffmetadata", "-i", metadata, "-map", "0", "-c", "copy",
+               "-map_metadata", "1", "-movflags", "+faststart", out)
+    finally:
+        metadata.unlink(missing_ok=True)
     side = POSTER_SIDE
     ffmpeg("-y", "-i", out, "-frames:v", "1", "-q:v", "3",
            "-vf", f"scale={side}:{side}:force_original_aspect_ratio=decrease", poster)  # fmt: skip
@@ -231,4 +237,13 @@ def read_video_upload(src: Path, dst: Path) -> dict:
         encode_video(src, dst)
     except RuntimeError as e:
         raise ValueError(str(e)) from None
-    return probe(dst)
+    result = probe(dst)
+    import cv2
+    reader = cv2.VideoCapture(str(dst), cv2.CAP_FFMPEG, [cv2.CAP_PROP_N_THREADS, 1])
+    try:
+        result.update(frames=round(reader.get(cv2.CAP_PROP_FRAME_COUNT)), fps=reader.get(cv2.CAP_PROP_FPS))
+        if result["frames"] < 1 or not result["fps"] > 0:
+            raise ValueError("Could not determine video frame count and rate")
+    finally:
+        reader.release()
+    return result

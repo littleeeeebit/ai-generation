@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from './components/ui/button'
+import { uploadFile } from './api'
 
 const field = 'h-8 rounded-md border bg-background px-2 text-sm'
 
@@ -8,6 +9,7 @@ export function PanoramaImport({ host, disabled, beginImport }: { host: string; 
   const [keys, setKeys] = useState<string[]>([])
   const [bindings, setBindings] = useState<Record<string, number>>({})
   const [geometry, setGeometry] = useState<Record<string, string>>({})
+  const [depth, setDepth] = useState<Record<string, string[]>>({})
   const [background, setBackground] = useState<number | null>(null)
   const [coverage, setCoverage] = useState(360)
   const [width, setWidth] = useState(2048)
@@ -24,14 +26,16 @@ export function PanoramaImport({ host, disabled, beginImport }: { host: string; 
     try {
       const body = new FormData(); body.append('file', file)
       const isGeometry = state?.version === 2 && key !== null && /\.(glb|gltf|obj|stl|ply|splat|ksplat|spz|npz)$/i.test(file.name)
-      const response = await fetch(`${host}/panoramas/${isGeometry ? 'world-assets' : 'assets'}`, { method: 'POST', body })
-      const art = await response.json()
-      if (!response.ok) throw new Error(art.detail)
+      const video = state?.version === 2 && /\.(mp4|mov|webm)$/i.test(file.name)
+      const response = video ? null : await fetch(`${host}/panoramas/${isGeometry ? 'world-assets' : 'assets'}`, { method: 'POST', body })
+      const art = response ? await response.json() : (await uploadFile(file,file.name,'video')).artifact
+      if (response && !response.ok) throw new Error(art.detail)
       if (ticket !== epoch.current) return
       if (key === null) setBackground(art.id)
       else {
         setBindings((old) => { const next = { ...old }; if (isGeometry) delete next[key]; else next[key] = art.id; return next })
         setGeometry((old) => { const next = { ...old }; if (isGeometry) next[key] = art.geometry; else delete next[key]; return next })
+        setDepth(old => ({...old, [key]:art.depth_frames ?? []}))
       }
     } catch (e) { if (ticket === epoch.current) setError(String(e)) }
     finally { if (ticket === epoch.current) setBusy(false) }
@@ -39,7 +43,7 @@ export function PanoramaImport({ host, disabled, beginImport }: { host: string; 
 
   const picker = (key: string | null) => <label className="flex flex-wrap items-center gap-2 text-sm wrap-anywhere">
     {key === null ? '배경 이미지' : key}
-    <input aria-label={key === null ? '레거시 배경 이미지' : `레거시 소재 ${key}`} type="file" accept={state?.version === 2 && key !== null ? '.png,.jpeg,.jpg,.webp,.glb,.gltf,.obj,.stl,.ply,.splat,.ksplat,.spz,.npz' : 'image/png,image/jpeg,image/webp'} disabled={busy || disabled}
+    <input aria-label={key === null ? '레거시 배경 이미지' : `레거시 소재 ${key}`} type="file" accept={state?.version === 2 ? '.png,.jpeg,.jpg,.webp,.mp4,.mov,.webm'+(key===null?'':',.glb,.gltf,.obj,.stl,.ply,.splat,.ksplat,.spz,.npz') : 'image/png,image/jpeg,image/webp'} disabled={busy || disabled}
       className="max-w-full text-xs" onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file, key); e.target.value = '' }} />
     {(key === null ? background : bindings[key] || geometry[key]) && <span>연결됨</span>}
   </label>
@@ -51,7 +55,7 @@ export function PanoramaImport({ host, disabled, beginImport }: { host: string; 
         const file = e.target.files?.[0]; e.target.value = ''
         if (!file) return
         const ticket = ++epoch.current
-        setBusy(true); setError(''); setState(null); setBindings({}); setGeometry({}); setBackground(null)
+        setBusy(true); setError(''); setState(null); setBindings({}); setGeometry({}); setDepth({}); setBackground(null)
         try {
           if (file.size > 8_388_608) throw new Error('상태 파일은 8 MiB 이하여야 합니다')
           const parsed = JSON.parse(await file.text())
@@ -83,7 +87,7 @@ export function PanoramaImport({ host, disabled, beginImport }: { host: string; 
         setBusy(true); setError('')
         try {
           const response = await fetch(`${host}/panoramas/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ state, bindings, geometry_bindings: geometry, background, coverage, width, megapixels, title }) })
+            body: JSON.stringify({ state, bindings, geometry_bindings: geometry, depth_bindings: depth, background, coverage, width, megapixels, title }) })
           const result = await response.json()
           if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : JSON.stringify(result.detail))
           if (ticket === epoch.current) { setState(null); onImported(result.id) }

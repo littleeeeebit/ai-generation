@@ -258,7 +258,9 @@ def test_static_v2_rebinds_geometry_and_curved_crop_without_following_source_pat
     )
     assert image.getpixel((image.width // 2, image.height // 2))[:3] == (255, 0, 0)
     state["camera"]["position"]["keyframes"] = [{"frame": 5, "value": [0, 0, 0]}]
-    assert client.post("/panoramas/import", json=body).status_code == 422
+    animated = client.post("/panoramas/import", json=body)
+    assert animated.status_code == 200, animated.text
+    assert animated.json()["scene"]["timeline"]["tracks"]["camera"]["lanes"]["position"][0]["frame"] == 5
 
 
 def test_multiview_depth_aligns_extrinsics_and_filters_sky_confidence():

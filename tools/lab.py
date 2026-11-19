@@ -31,6 +31,7 @@ resumes by reattaching to that job.
 """
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -578,6 +579,23 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                 problems.append(f"{p.name}: {v['frames']} frames, contract {contract['frames']}")
             if "audio" in contract and v["audio"] != contract["audio"]:
                 problems.append(f"{p.name}: audio {v['audio']}, contract {contract['audio']}")
+            if contract.get("continuous_wrap") or "hold_from" in contract:
+                import imageio_ffmpeg
+                with contextlib.closing(imageio_ffmpeg.read_frames(str(p))) as reader:
+                    width, height = next(reader)["size"]
+                    held = None
+                    for i, data in enumerate(reader):
+                        rgb = np.frombuffer(data, np.uint8).reshape(height, width, 3).astype(np.int16)
+                        if contract.get("continuous_wrap"):
+                            jump = np.abs(rgb[:, -1] - rgb[:, 0]).mean()
+                            if jump > np.abs(np.diff(rgb, axis=1)).mean(axis=(0, 2)).max() + 1:
+                                problems.append(f"{p.name}: visible wrap on frame {i}")
+                                break
+                        if i == contract.get("hold_from"):
+                            held = rgb
+                        elif held is not None and np.abs(rgb - held).mean() > 1:
+                            problems.append(f"{p.name}: held pose changed on frame {i}")
+                            break
             arr = np.stack(video_frames(p, 4)).astype(np.float32)
         if "size" in contract and list(size) != contract["size"]:
             problems.append(f"{p.name}: {size[0]}x{size[1]}, contract {contract['size'][0]}x{contract['size'][1]}")
@@ -676,6 +694,9 @@ def submit_panorama(cfg: dict) -> dict:
     saved = http("/panoramas", scene)
     base = f"/panoramas/{saved['id']}"
     payload = {**cfg["request"], "revision": saved["revision"]}
+    if cfg["pipeline"] == "panorama.video":
+        return http("/jobs", {"pipeline": cfg["pipeline"], "request": {
+            **payload, "scene_id": saved["id"], "scene": saved["scene"]}})
     if cfg["pipeline"] == "panorama.reconstruct":
         return http("/jobs", {"pipeline": cfg["pipeline"], "request": {
             **cfg["request"], "scene_id": saved["id"], "source": assets[cfg["request"]["source"]]}})

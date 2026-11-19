@@ -1,6 +1,7 @@
 """Reconstruct one managed photograph into an immutable metric World surface."""
 
 import io
+from contextlib import ExitStack
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,7 @@ from pydantic import Field, PrivateAttr, ValidationInfo, model_validator
 
 from studio.engine import moge3
 from studio.panorama import Model
+from studio.panorama_media import VideoReader
 from studio.panorama_world import store_asset
 from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
@@ -28,7 +30,7 @@ class ReconstructRequest(Model):
 
     @model_validator(mode="after")
     def inputs(self, info: ValidationInfo):
-        self._source = artifact(info, self.source, "image", "source")
+        self._source = artifact(info, self.source, ("image", "video"), "source")
         if self._source.width * self._source.height > 4_194_304:
             raise ValueError("MoGe World inputs are limited to 4 megapixels")
         models = Path(info.context["models_dir"])
@@ -44,13 +46,41 @@ class PanoramaReconstruct:
     @torch.inference_mode()
     def run(self, req, ctx):
         ctx.check_cancel()
-        with Image.open(req._source.path) as image:
-            rgb = np.array(image.convert("RGB"))
         model = ctx.engine.get(moge3.NAME)
+        with ExitStack() as stack:
+            if req._source.kind == "image":
+                with Image.open(req._source.path) as image:
+                    rgb = np.array(image.convert("RGB"))
+                asset, hfov, valid = self.surface(model, rgb, req, ctx)
+                sequence = {}
+            else:
+                from studio.storage import probe
+                reader = VideoReader(req._source.path, stack)
+                duration = probe(req._source.path)["duration"]
+                item, names, times = reader.following, [], []
+                while item is not None:
+                    ctx.check_cancel()
+                    timestamp, image = item
+                    grid, angle, count = self.surface(model, np.asarray(image), req, ctx)
+                    if not names:
+                        rgb, hfov, valid = np.asarray(image), angle, count
+                    names.append(grid)
+                    times.append(timestamp)
+                    if len(names) > 10_001:
+                        raise ValueError("Depth sequence exceeds 10001 frames")
+                    ctx.progress(min(.99, timestamp / duration))
+                    item = reader.read()
+                asset = names[0]
+                sequence = {"depth_frames": names[1:], "depth_times": times, "depth_fps": reader.rate}
+        return [Output(image=Image.fromarray(rgb), parents=[req.source], seed=None,
+                       params={**req.model_dump(), "geometry": asset, "hfov": hfov, "valid_pixels": valid, **sequence})]
+
+    @staticmethod
+    def surface(model, rgb, req, ctx):
+        ctx.check_cancel()
         source = (
             torch.from_numpy(rgb).permute(2, 0, 1).to("cuda", dtype=torch.float32) / 255
         )
-        ctx.progress(0.1)
         with torch.autocast("cuda", dtype=torch.float16):
             geometry = model.infer(
                 source,
@@ -70,16 +100,4 @@ class PanoramaReconstruct:
         buffer = io.BytesIO()
         np.savez(buffer, points=points, intrinsics=k, mask=valid, image=rgb)
         asset = store_asset(req._root, ".npz", buffer.getvalue())
-        return [
-            Output(
-                image=Image.fromarray(rgb),
-                parents=[req.source],
-                seed=None,
-                params={
-                    **req.model_dump(),
-                    "geometry": asset,
-                    "hfov": hfov,
-                    "valid_pixels": int(valid.sum()),
-                },
-            )
-        ]
+        return asset, hfov, int(valid.sum())

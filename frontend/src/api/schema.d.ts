@@ -1320,6 +1320,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/panoramas/{id}/video": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Video */
+        post: operations["video_panoramas__id__video_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/panoramas/{id}/seam": {
         parameters: {
             query?: never;
@@ -2387,6 +2404,21 @@ export interface components {
             /** Why */
             why: string | null;
         };
+        /** Clip */
+        Clip: {
+            /**
+             * Start
+             * @default 0
+             */
+            start: number;
+            /**
+             * Trim
+             * @default 0
+             */
+            trim: number;
+            /** Duration */
+            duration?: number | null;
+        };
         /** ColourRun */
         ColourRun: {
             /** Id */
@@ -3443,6 +3475,10 @@ export interface components {
             geometry_bindings?: {
                 [key: string]: string;
             };
+            /** Depth Bindings */
+            depth_bindings?: {
+                [key: string]: string[];
+            };
             /** Background */
             background?: number | null;
             /**
@@ -3547,6 +3583,42 @@ export interface components {
             expected_revision: number;
             /** Candidate Index */
             candidate_index: number;
+        };
+        /** Keyframe */
+        Keyframe: {
+            /** Frame */
+            frame: number;
+            /** Value */
+            value: number | [
+                number,
+                number,
+                number
+            ] | {
+                [key: string]: number;
+            };
+            /**
+             * Easing
+             * @default [
+             *       0.42,
+             *       0,
+             *       0.58,
+             *       1
+             *     ]
+             */
+            easing: ("auto" | "hold") | [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Handles */
+            handles?: {
+                [key: string]: [
+                    number,
+                    number,
+                    number
+                ];
+            };
         };
         /** LayoutAcceptItem */
         LayoutAcceptItem: {
@@ -5522,6 +5594,7 @@ export interface components {
             seam?: components["schemas"]["SeamSettings"];
             upstream?: components["schemas"]["SceneInput"] | null;
             legacy?: components["schemas"]["Legacy"] | null;
+            timeline?: components["schemas"]["Timeline"];
         };
         /**
          * SceneColour
@@ -6036,6 +6109,36 @@ export interface components {
             /** Head Count */
             head_count: number;
         };
+        /** Timeline */
+        Timeline: {
+            /**
+             * Fps
+             * @default 24
+             */
+            fps: number;
+            /**
+             * Length
+             * @default 1
+             */
+            length: number;
+            /**
+             * Frame
+             * @default 0
+             */
+            frame: number;
+            /** Tracks */
+            tracks?: {
+                [key: string]: components["schemas"]["Track"];
+            };
+        };
+        /** Track */
+        Track: {
+            clip?: components["schemas"]["Clip"];
+            /** Lanes */
+            lanes?: {
+                [key: string]: components["schemas"]["Keyframe"][];
+            };
+        };
         /**
          * UnifyRun
          * @description The episode's latest unifying run and where it is.
@@ -6173,6 +6276,19 @@ export interface components {
             image?: number | null;
             /** Geometry */
             geometry?: string | null;
+            /** Depth Frames */
+            depth_frames?: string[];
+            /** Depth Times */
+            depth_times?: number[];
+            /** Depth Fps */
+            depth_fps?: number | null;
+            /** Animation Clip */
+            animation_clip?: string | null;
+            /**
+             * Animation Speed
+             * @default 1
+             */
+            animation_speed: number;
             /**
              * Position
              * @default [
@@ -6324,6 +6440,7 @@ export interface components {
             seam?: components["schemas"]["SeamSettings"];
             upstream?: components["schemas"]["SceneInput"] | null;
             legacy?: components["schemas"]["Legacy"] | null;
+            timeline?: components["schemas"]["Timeline"];
         };
     };
     responses: never;
@@ -8893,6 +9010,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    video_panoramas__id__video_post: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Validation Error */
