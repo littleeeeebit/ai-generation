@@ -1,0 +1,71 @@
+{
+ "version": 1,
+ "owner": "implementation agent on the local Windows host",
+ "certification": "Executed owner receipts; independent server certification is not claimed",
+ "text_hash_format": "UTF-8 with LF line endings",
+ "head": "d456cde550e09362714be7e19e77cc504dbda44c",
+ "runtime_inputs": {
+  "backend/studio": "1ac72014088418260f86006655847d92b4edab2e",
+  "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+  "frontend": "7b41ae642999388762aa49743de5875ef3ff7eb4",
+  "tools": "d252a53bf509eecd62bcaebbce772fc542483fa7",
+  "assets": "88c735cad2917c9ea8b36aaa56eb4e1c1e62559f",
+  "requirements.txt": "3ba5f479be6fa89d885b0c8af2e8747ffcb7e9e6",
+  "verification.json": "94b08ffaba9d707b4f5e0195d970b1d3eca35e6b"
+ },
+ "packets": [
+  {
+   "flow": "comic-boundary-editor",
+   "files": {
+    "receipt.json": "e5e4720d4bf00a499a57cda9394565ae892005de13b906df595429d87d7e36e9",
+    "browser-boundaries.json": "5ec2a8c80285d7c5fcedf05860e74f90af6e91364d67270a18cd2db82e6993b7",
+    "measurements.json": "71430f874541f3d8e646eafb3581be429c134b1b7315fdd8aa43928dd263a9d9",
+    "engine-calls.json": "4f3def565ee8062fb99ea115e35204f4323c4765538c3f773b7f159765049774",
+    "composition-editor.png": "b4318ede2e6611d179f37cd01c217504edf5b545a7cc494ccb03dc58ebdb5ed8",
+    "composition-preview.png": "30dc0f1a92f597517ad7793640788e6e6badd79aa5b1dc94978a97dec1272107",
+    "composition.png": "01f1ae3f2aafc5995cb52b891828fa48bd823cc8b91d20a6a393c9a7b8e07290",
+    "composition.svg": "17c169f35f59f4c3a09e5f3600485af73e828bb5131a0493dfffc3af9a6fe3ae",
+    "frame-redraw-editor.png": "bf8c3b5c45e910f751d082a83bffbe40caddb65a417353943821d75679c84a26",
+    "frame-redraw-preview.png": "314ff02ba2eb31406d5d7271c77da82adcc86b37737ee55e3f71a2f3a3451d49",
+    "frame-redraw.png": "ce422d6fb5a2b1d33d58022b1dc5765e9208ffec665a71d9dc19f1dca13db219",
+    "frame-redraw.svg": "8875d1ebbfe6910a5252f43b5097567ee53009b755b825011594e77fc6760333",
+    "assembled-editor.png": "cc819a605e494fad33e78881517c7d7719599f40e5b534c07d8fa6e88e611fab",
+    "assembled-preview.png": "0984f906d0f26af5bb283dbf2d8d1c33b973f809e91f62054e4b13a7f3c409a6",
+    "assembled.png": "239deab8c2a1ef47f7b314f3de44d503080a690a1148fa92a8033a6d666e3320",
+    "assembled.svg": "5bbe5ec87561930ff449d18cdccb33efffc33126edbafdd49ba4cf661658a141"
+   }
+  },
+  {
+   "flow": "comic-clothing-editor",
+   "files": {
+    "receipt.json": "d495eba3074f81ead389d4953b8e0dc6bd49c87dcdd8b5ee0408a61ac989588d",
+    "browser-clothing.json": "de96a643b6ac4a61d4a386040a0febd2ed21737687c020b5388ac4ed708ff2f3",
+    "clothing-editor.png": "a193aab25182cbe737527a10836e9fcd3baaf996d5088af3ed6e12c482db25b3",
+    "wardrobe.png": "3ad97c8955e9884b9ba0e763ba4e86b30204387f49f4534c109a07087632de14",
+    "wardrobe-layered.zip": "09bdcfda2cf46712b0f7f0a41aae71842c8fbd6e7730277124da60dfff22f0bc"
+   }
+  },
+  {
+   "flow": "comic-dialogue-editor",
+   "files": {
+    "receipt.json": "fdee6ca6e5ed6cb05c51b030a2551217f06fbb4ab020c36b3ff8492b69412eb3",
+    "export-readback.json": "445e08d5dd8134983ca4b4579e405a1c96e9b7815f0e7a323cb8cd1b3e5e44ef",
+    "serve-calls.json": "3c403739a7a32faddb3d2f0be5347d69593789a3ca9a8fcd147885dac9b4c528",
+    "episode-reopened.json": "d44f98e149924ef8676107d144a56a1e9bd2ad09caf9a67538122e84dd0816c0",
+    "dialogue-lettered.png": "85baa89be7af6c3faf4bdaad6090101e4470c6883bcbe973ab765d7c12f8c4de",
+    "dialogue-lettered.svg": "9871fd8bf9dfe3616fa2652b8501ecaf8683bfc7c6ffb20065dd3e1fb3678aba",
+    "browser-generate.json": "c5a794c99ead26fa43f1c90dfb03235f6ade1bea967ee2e3206ca53103577b39",
+    "browser-generate.png": "879da433687aed1f2f5ea16ad3db2b562e3d06fe9af2645eeffc71ed4c14e672",
+    "browser-accept.json": "3bffed82b6c9d202a98ec0e23b3a394783999f90188904c4f145d0fcd158c253",
+    "browser-accept.png": "956fa1906d84b4d02e042239a4445469d188c0335fedd4ccda44b22457d8a4d3",
+    "browser-export.json": "2ab8a6fe0ff079195c530cb62ffa1877a798d1a24ac17f8adea2bef8e3e2295f",
+    "browser-export.png": "8738a00017ed7340f54d06ca5cf27e89c3d9d6f5eb5b4621f9269fe7ba7055ef"
+   }
+  }
+ ],
+ "offline_files": {
+  "offline.txt": "499d2feafdf959963b0e7647482722ab35c5394b5cf6eb6d00772b1734bf77da",
+  "offline.xml": "a6f4a8dabe4712df377c1ceb42d6007b577a3efb04bc03ee64107b38237d029c",
+  "offline.json": "407064ec76acc32beda28250146be625e5c1aaf9c3b4af908bfa6ad15f0f4576"
+ }
+}

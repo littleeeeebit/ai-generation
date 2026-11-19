@@ -1,0 +1,251 @@
+{
+  "buildHead": "d456cde550e09362714be7e19e77cc504dbda44c",
+  "browser_version": "149.0.7827.55",
+  "clicks": [
+    "Comics",
+    "Open owned episode",
+    "Select imported panel",
+    "Inspect scoped correction prompt",
+    "Save lighting edit",
+    "Comics",
+    "Open owned episode",
+    "Select imported panel",
+    "Inspect scoped correction prompt",
+    "This page",
+    "Advanced",
+    "Export final PNG"
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "method": "GET",
+      "url": "/comics",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/uploads",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/characters",
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "url": "/comics",
+      "status": 201
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/imports",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/preview",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/exports",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/exports/3fa35515-cf03-4a03-aeee-6b2eeb79b749",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/comics/89e9d8e6-71ab-4f4f-822a-78b6f99c5b4b/exports/3fa35515-cf03-4a03-aeee-6b2eeb79b749",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/comics/import",
+      "status": 201
+    },
+    {
+      "method": "GET",
+      "url": "/comics/a6908a0f-cbae-474f-96c2-b5b63393f156",
+      "status": 200
+    }
+  ],
+  "checks": [
+    {
+      "whole": false,
+      "mode": "omitted",
+      "expected": "red jacket",
+      "hash": "c1f024972c92683f0205a108bdbf99739e35b125f1e72ffa5fb5f395c38b68b9"
+    },
+    {
+      "whole": false,
+      "mode": "replacement",
+      "expected": "green cardigan",
+      "hash": "c8ea0577ec8b91ebf450154b2802f3f2e17468cf0ed49784b6b396de430a1778"
+    },
+    {
+      "whole": false,
+      "mode": "cleared",
+      "expected": "blue sweater",
+      "hash": "b9d4cb8a3b26eef4d8fbc022bd941313b283df95d325fe49e998e6f84f575eb4"
+    },
+    {
+      "whole": true,
+      "mode": "omitted",
+      "expected": "red jacket",
+      "hash": "c1f024972c92683f0205a108bdbf99739e35b125f1e72ffa5fb5f395c38b68b9"
+    },
+    {
+      "whole": true,
+      "mode": "replacement",
+      "expected": "green cardigan",
+      "hash": "c8ea0577ec8b91ebf450154b2802f3f2e17468cf0ed49784b6b396de430a1778"
+    },
+    {
+      "whole": true,
+      "mode": "cleared",
+      "expected": "blue sweater",
+      "hash": "b9d4cb8a3b26eef4d8fbc022bd941313b283df95d325fe49e998e6f84f575eb4"
+    }
+  ],
+  "export_sha256": "3ad97c8955e9884b9ba0e763ba4e86b30204387f49f4534c109a07087632de14",
+  "observations": {
+    "preview-save": "All six omitted/replacement/clear cases matched preview and saved prompts and hashes",
+    "saved-readback": "Lighting edit saved and reopened in the production editor with red jacket retained",
+    "versioned-export": "Version-2 layered archive imported with wardrobe intact; editor PNG download completed"
+  },
+  "fixture": "synthetic imported art; no provider or generation calls"
+}

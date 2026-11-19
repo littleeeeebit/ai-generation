@@ -1,0 +1,154 @@
+{
+  "clicks": [
+    "Comics",
+    "Open scratch episode",
+    "Script tab",
+    "Panel script stage",
+    "Advanced",
+    "Export PNG"
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/artifacts?limit=60&tags=&exclude=",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/llm",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/artifacts/1/poster",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32/download?file=0",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    }
+  ],
+  "buildHead": "d456cde550e09362714be7e19e77cc504dbda44c"
+}

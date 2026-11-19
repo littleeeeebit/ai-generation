@@ -1,0 +1,515 @@
+{
+  "head": "d456cde550e09362714be7e19e77cc504dbda44c",
+  "flow": "comic-dialogue-editor",
+  "environment_id": "windows-local-ai-generation-py312",
+  "test_scope": "synthetic-editor-verification",
+  "browser_tool": "playwright-chromium",
+  "build_head": "d456cde550e09362714be7e19e77cc504dbda44c",
+  "observations": [
+    {
+      "id": "rewrite-rules",
+      "expected": "Safe Korean reductions are stored and an ambiguous object-particle deletion retains its source",
+      "actual": "Four safe reductions stored; the fifth candidate retained its original recipient boundary",
+      "pass": true
+    },
+    {
+      "id": "identity-and-limits",
+      "expected": "Speaker, line order, punctuation and line limits survive the rewrite",
+      "actual": "All five speakers, line positions, punctuation and 40-character limits matched",
+      "pass": true
+    },
+    {
+      "id": "saved-readback",
+      "expected": "Accepting and reopening the script preserves all validated page lines",
+      "actual": "Accept, reload and reopen preserved the validated script and page lines",
+      "pass": true
+    },
+    {
+      "id": "lettered-export",
+      "expected": "The editor exports a current lettered PNG whose SVG text equals the saved dialogue",
+      "actual": "PNG export was current and canonical SVG text matched all five saved lines",
+      "pass": true
+    },
+    {
+      "id": "served-build",
+      "expected": "The browser loads the frontend built from the requested commit without browser or HTTP errors",
+      "actual": "Three browser stages loaded build d456cde550e09362714be7e19e77cc504dbda44c; backend imports used the same reviewed checkout; no page or HTTP errors",
+      "pass": true
+    },
+    {
+      "id": "isolated-cleanup",
+      "expected": "Only disposable scratch data is used and every server started by the flow is stopped",
+      "actual": "Disposable scratch store used; both owned server processes exited and their handles closed",
+      "pass": true
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/artifacts?limit=60&tags=&exclude=",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/llm",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/llm",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/runs",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/artifacts?limit=60&tags=&exclude=",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/llm",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stages/panels/accept",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/llm",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/artifacts?limit=60&tags=&exclude=",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/pipelines",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-poses",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/llm",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/locations",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/loras",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/preflight",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comic-dependencies",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/run-to-end/preflight",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports",
+      "status": 202
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/models",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/artifacts/1/poster",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/exports/e1f4fc8f-292a-4013-8dad-40db87d43c32/download?file=0",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771/stamp",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "http://127.0.0.1:10765/comics/928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+      "status": 200
+    }
+  ],
+  "actions": [
+    {
+      "action": "Comics / Open scratch episode / Script tab / Panel script stage / Choose provider / Gemini / Choose model / gemini-3.5-flash-lite / Generate panel script with approved model",
+      "expected": "Four safe reductions stored; the fifth candidate retained its original recipient boundary",
+      "actual": "Four safe reductions stored; the fifth candidate retained its original recipient boundary"
+    },
+    {
+      "action": "Comics / Open scratch episode / Script tab / Panel script stage / Accept generated panel script / Comics after reload / Reopen saved episode / Script after reload / Panel script after reload",
+      "expected": "Accept, reload and reopen preserved the validated script and page lines",
+      "actual": "Accept, reload and reopen preserved the validated script and page lines"
+    },
+    {
+      "action": "Comics / Open scratch episode / Script tab / Panel script stage / Advanced / Export PNG",
+      "expected": "PNG export was current and canonical SVG text matched all five saved lines",
+      "actual": "PNG export was current and canonical SVG text matched all five saved lines"
+    }
+  ]
+}
