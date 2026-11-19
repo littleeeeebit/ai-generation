@@ -89,17 +89,13 @@ def router(settings: Settings):
             raise HTTPException(422, json.loads(error.json(include_url=False))) from None
 
     def read_scene(request, row, id):
-        fields = store(request).panorama_fields(id, row.revision)
-        document = json.loads(row.document)
-        return pano.Scene.model_validate(pano.restore_scene(document, fields) if fields else document)
+        return store(request).read_panorama(row, id)
 
     def read_capture(request, capture):
         fields = store(request).panorama_fields("capture:" + capture.id, capture.revision)
-        if fields:
-            camera = json.loads(capture.camera)
-            pano.restore_camera(camera, fields)
-            return capture.model_copy(update={"camera": json.dumps(camera)})
-        return capture
+        camera = json.loads(capture.camera)
+        pano.restore_camera(camera, fields)
+        return capture.model_copy(update={"camera": pano.Camera.model_validate(camera).model_dump_json()})
 
     def saved(request, row):
         return Saved(id=row.id, revision=row.revision,

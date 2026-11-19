@@ -338,6 +338,13 @@ class Store:
             s.commit()
             return row
 
+    def read_panorama(self, row, id: str):
+        from studio.panorama import Scene, restore_scene
+
+        fields = self.panorama_fields(id, row.revision)
+        document = json.loads(row.document)
+        return Scene.model_validate(restore_scene(document, fields) if fields else document)
+
     def panorama_history(self, id: str) -> list[PanoramaRevision]:
         with Session(self._engine) as s:
             return list(s.exec(select(PanoramaRevision).where(PanoramaRevision.scene_id == id)
