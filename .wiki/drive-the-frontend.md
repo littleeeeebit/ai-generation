@@ -32,6 +32,10 @@ Never create or use mock videos, including in tests, benchmarks, previews and ap
 
 The Panorama timeline check previously used a generated clock pattern and a tone. A camera pan over a single illustration also leaves the subject stationary. Neither exercises motion in the source video. Withdraw results that depend on such stand-ins and rerun them with genuine footage. When the source is missing, record the check as pending.
 
+P0. The video must come from the female character's artist-tagged i2i redraw. Generate her with MOSS Base, redraw the resulting image with Anima at 30 steps and strength 0.6 using `@wagashi \(dagashiya\)`, then animate that exact redraw. Check the submitted i2i prompt, its source ID and the video job's source ID. A missing redraw or a mismatch invalidates every result obtained with that video.
+
+The footage must show the subject performing the requested action. Reusing an older H3 clip of a paper boat for a walking-person task violated this rule. For Panorama, generate the three walking women specified in `docs/lab/video-character-scenes.json` and inspect each woman's gait in the resulting video. A generation failure leaves the corresponding check pending. Changing subjects requires the person's explicit decision.
+
 ## Benchmarks that use images
 
 Image-input benchmarks start with a new three-scene set for each run. Use the repository's
