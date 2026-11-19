@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { PreviewFrame } from './PanoramaPreview'
 import { api, baseUrl, errorText, fileUrl, uploadFile, type Artifact } from './api'
 import type { components } from './api/schema'
 import { Button } from './components/ui/button'
@@ -34,7 +35,10 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
+  const playbackStart = useRef(0)
   const [frame, setFrame] = useState('')
+  const displayedFrame = useRef(0)
+  const [previewPort, setPreviewPort] = useState<BroadcastChannel | null>(null)
   const [erp, setErp] = useState('')
   const [mask, setMask] = useState('')
   const previewUrls = useRef(new Map<string, string>())
@@ -63,6 +67,46 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [poll, setPoll] = useState(0)
   const gesture = useRef<{ x: number; y: number; before: Scene; stroke?: Stroke } | null>(null)
   const dirty = !!scene && JSON.stringify(scene) !== JSON.stringify(saved?.scene)
+
+  useEffect(() => {
+    if (!previewPort) return
+    return () => { previewPort.postMessage('close'); previewPort.close() }
+  }, [previewPort])
+
+  useEffect(() => {
+    if (!previewPort || !scene || !frame || displayedFrame.current !== scene.timeline.frame) return
+    const state: PreviewFrame = {image:frame, index:scene.timeline.frame, length:scene.timeline.length,
+      yaw:scene.camera.yaw, pitch:scene.camera.pitch}
+    previewPort.onmessage = ({data}) => {
+      if (data === 'ready') previewPort.postMessage(state)
+      else if (data === 'closed') setPreviewPort(null)
+      else if (Number.isFinite(data?.value)) {
+        const {key,value} = data
+        setPlaying(false)
+        if (key === 'index' && Number.isInteger(value) && value >= 0 && value < scene.timeline.length) {
+          setScene({...scene,timeline:{...scene.timeline,frame:value}})
+        } else if ((key === 'yaw' && Math.abs(value)<=180) || (key === 'pitch' && Math.abs(value)<=90)) {
+          change({...scene,camera:{...scene.camera,[key]:value}})
+        }
+      }
+    }
+    previewPort.postMessage(state)
+    return () => { previewPort.onmessage = null }
+  }, [previewPort, scene, frame])
+
+  async function openPreview() {
+    const channel = crypto.randomUUID()
+    const port = new BroadcastChannel(channel)
+    try {
+      if ('__TAURI_INTERNALS__' in window) {
+        const {invoke} = await import('@tauri-apps/api/core')
+        await invoke('panorama_preview',{channel})
+      } else if (!window.open('?panorama-preview='+channel,'_blank','popup,width=800,height=600')) {
+        throw new Error('미리보기 창을 열 수 없습니다. 팝업을 허용하세요.')
+      }
+      setPreviewPort(port)
+    } catch (e) { port.close(); setError(String(e)) }
+  }
 
   async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
     const response = await fetch(`${host}/panoramas${path}`, {
@@ -174,9 +218,10 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     const render = async () => {
-      const started = performance.now()
       const queries = ['frame=true','frame=false', ...(['mask','erase-mask'].includes(tool) ? ['frame=false&mask=true'] : [])]
-      const index = playing ? Math.min(scene.timeline.frame+1, scene.timeline.length-1) : scene.timeline.frame
+      const {frame: current, fps, length} = scene.timeline
+      const elapsed = Math.floor((performance.now() - playbackStart.current) * fps / 1000)
+      const index = playing ? Math.min(length-1, Math.max(current+1, elapsed)) : current
       const draft = {...scene, timeline:{...scene.timeline, frame:index}}
       try {
         const blobs = await Promise.all(queries.map(async query => {
@@ -189,6 +234,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
         }))
         const show = () => {
           if (controller.signal.aborted) return
+          displayedFrame.current = index
           blobs.forEach((blob,i) => {
             const key=queries[i], old=previewUrls.current.get(key), url=URL.createObjectURL(blob)
             previewUrls.current.set(key,url); [setFrame,setErp,setMask][i](url)
@@ -199,7 +245,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             if (index === scene.timeline.length-1) setPlaying(false)
           }
         }
-        if (playing && !controller.signal.aborted) timer = setTimeout(show, Math.max(0, 1000/scene.timeline.fps-(performance.now()-started)))
+        if (playing && !controller.signal.aborted) timer = setTimeout(show, Math.max(0, playbackStart.current + index * 1000/fps - performance.now()))
         else show()
       } catch (e) { if (!controller.signal.aborted) { setPlaying(false); setError(String(e)) } }
     }
@@ -339,6 +385,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     {!scene || !saved ? <p className="text-sm text-muted-foreground">파노라마를 만들거나 선택하세요.</p> : <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_352px]">
       <section className="min-w-0 space-y-4" aria-label="파노라마 미리보기">
         <div className="flex gap-2 flex-wrap">{picker('배경 불러오기', 'background')}{picker('스티커 추가', 'sticker')}
+          <Button size="sm" variant="outline" disabled={!frame} onClick={() => void openPreview()}>미리보기 창 열기</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
             const next = dirty ? await persist(ticket) : saved
             const art = await request<Artifact>(`/${next.id}/export?revision=${next.revision}`, 'POST')
@@ -354,7 +401,11 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           change={timeline => change({...scene, timeline})}
           seek={frame => { setPlaying(false); setScene({...scene,timeline:{...scene.timeline,frame}}) }}
           play={() => {
-            if (!playing && scene.timeline.frame===scene.timeline.length-1) setScene({...scene,timeline:{...scene.timeline,frame:0}})
+            if (!playing) {
+              const start = scene.timeline.frame===scene.timeline.length-1 ? 0 : scene.timeline.frame
+              playbackStart.current = performance.now() - start * 1000/scene.timeline.fps
+              if (start !== scene.timeline.frame) setScene({...scene,timeline:{...scene.timeline,frame:start}})
+            }
             setPlaying(p => !p)
           }}
           render={() => void action(async ticket => {
