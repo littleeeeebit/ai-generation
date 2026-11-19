@@ -1,0 +1,565 @@
+{
+ "denominator": 6,
+ "counts": {
+  "passed": 6,
+  "failed": 0,
+  "timed-out": 0,
+  "incompatible": 0,
+  "unexecuted": 0,
+  "not yet run": 0
+ },
+ "trials": [
+  {
+   "trial": "video-strips-64-platform-66c4b4c60559-r0",
+   "case": "video-strips-64-platform",
+   "role": "baseline",
+   "workload": "animated-seam-platform",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 65.633,
+    "phases_s": {
+     "tagging": 2.171
+    },
+    "steps": 0,
+    "peak_allocated_gib": 1.08,
+    "peak_reserved_gib": 1.08,
+    "resident_after_gib": 0.92,
+    "device_peak_used_gib": 5.004505157470703,
+    "backend_rss_peak_gib": 3.0957603454589844,
+    "ram_available_min_gib": 34.62431716918945,
+    "disk_delta_gib": 0.0021,
+    "spill": "none",
+    "warmth": "cold-process",
+    "process_dedicated_peak_gib": 1.3177490234375,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 530,
+    "artifacts": [
+     434
+    ],
+    "files": [
+     "outputs\\434.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "video-strips-64-promenade-ea28b04c630f-r0",
+   "case": "video-strips-64-promenade",
+   "role": "baseline",
+   "workload": "animated-seam-promenade",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 59.723,
+    "phases_s": {
+     "tagging": 0.399
+    },
+    "steps": 0,
+    "peak_allocated_gib": 1.08,
+    "peak_reserved_gib": 1.1,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 5.050617218017578,
+    "backend_rss_peak_gib": 3.382793426513672,
+    "ram_available_min_gib": 34.207176208496094,
+    "disk_delta_gib": 0.0017,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 1.3470458984375,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 532,
+    "artifacts": [
+     436
+    ],
+    "files": [
+     "outputs\\436.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "video-strips-64-arcade-b5535408418c-r0",
+   "case": "video-strips-64-arcade",
+   "role": "baseline",
+   "workload": "animated-seam-arcade",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 59.818,
+    "phases_s": {
+     "tagging": 0.72
+    },
+    "steps": 0,
+    "peak_allocated_gib": 1.08,
+    "peak_reserved_gib": 1.1,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 4.895225524902344,
+    "backend_rss_peak_gib": 3.377269744873047,
+    "ram_available_min_gib": 34.34553909301758,
+    "disk_delta_gib": 0.0018,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 1.3470458984375,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 534,
+    "artifacts": [
+     438
+    ],
+    "files": [
+     "outputs\\438.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "video-strips-16-platform-fb709d47a901-r0",
+   "case": "video-strips-16-platform",
+   "role": "candidate",
+   "workload": "animated-seam-platform",
+   "candidate": "16-row-projection",
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 32.361,
+    "phases_s": {
+     "tagging": 0.481
+    },
+    "steps": 0,
+    "peak_allocated_gib": 1.08,
+    "peak_reserved_gib": 1.1,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 4.996349334716797,
+    "backend_rss_peak_gib": 3.35235595703125,
+    "ram_available_min_gib": 35.18854904174805,
+    "disk_delta_gib": 0.0021,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 1.3470458984375,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 536,
+    "artifacts": [
+     440
+    ],
+    "files": [
+     "outputs\\440.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "video-strips-16-promenade-c60afa3c3aa5-r0",
+   "case": "video-strips-16-promenade",
+   "role": "candidate",
+   "workload": "animated-seam-promenade",
+   "candidate": "16-row-projection",
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 41.205,
+    "phases_s": {
+     "tagging": 0.633
+    },
+    "steps": 0,
+    "peak_allocated_gib": 1.08,
+    "peak_reserved_gib": 1.1,
+    "resident_after_gib": 0.93,
+    "device_peak_used_gib": 4.986076354980469,
+    "backend_rss_peak_gib": 3.350841522216797,
+    "ram_available_min_gib": 34.76593780517578,
+    "disk_delta_gib": 0.0017,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 1.3470458984375,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 538,
+    "artifacts": [
+     442
+    ],
+    "files": [
+     "outputs\\442.mp4"
+    ]
+   }
+  },
+  {
+   "trial": "video-strips-16-arcade-c7e40f76ad8e-r0",
+   "case": "video-strips-16-arcade",
+   "role": "candidate",
+   "workload": "animated-seam-arcade",
+   "candidate": "16-row-projection",
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 27.505,
+    "phases_s": {
+     "tagging": 0.678
+    },
+    "steps": 0,
+    "peak_allocated_gib": 1.09,
+    "peak_reserved_gib": 1.1,
+    "resident_after_gib": 0.94,
+    "device_peak_used_gib": 4.8219757080078125,
+    "backend_rss_peak_gib": 3.3622894287109375,
+    "ram_available_min_gib": 35.996395111083984,
+    "disk_delta_gib": 0.0018,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 1.3548583984375,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 540,
+    "artifacts": [
+     444
+    ],
+    "files": [
+     "outputs\\444.mp4"
+    ]
+   }
+  }
+ ],
+ "comparisons": [
+  {
+   "trial": "video-strips-16-platform-fb709d47a901-r0",
+   "candidate": "16-row-projection",
+   "status": "passed",
+   "vs_baseline": {
+    "reference": "video-strips-64-platform-66c4b4c60559-r0",
+    "timing_reference": null,
+    "warmth": "warm-resident",
+    "time_ratio": null,
+    "phase_ratios": null,
+    "peak_reserved_delta_gib": null,
+    "mean_abs_pixel": 0.0
+   },
+   "vs_fidelity": null
+  },
+  {
+   "trial": "video-strips-16-promenade-c60afa3c3aa5-r0",
+   "candidate": "16-row-projection",
+   "status": "passed",
+   "vs_baseline": {
+    "reference": "video-strips-64-promenade-ea28b04c630f-r0",
+    "timing_reference": "video-strips-64-promenade-ea28b04c630f-r0",
+    "warmth": "warm-resident",
+    "time_ratio": 0.69,
+    "phase_ratios": {
+     "tagging": 1.586
+    },
+    "peak_reserved_delta_gib": 0.0,
+    "mean_abs_pixel": 0.0
+   },
+   "vs_fidelity": null
+  },
+  {
+   "trial": "video-strips-16-arcade-c7e40f76ad8e-r0",
+   "candidate": "16-row-projection",
+   "status": "passed",
+   "vs_baseline": {
+    "reference": "video-strips-64-arcade-b5535408418c-r0",
+    "timing_reference": "video-strips-64-arcade-b5535408418c-r0",
+    "warmth": "warm-resident",
+    "time_ratio": 0.46,
+    "phase_ratios": {
+     "tagging": 0.942
+    },
+    "peak_reserved_delta_gib": 0.0,
+    "mean_abs_pixel": 0.0
+   },
+   "vs_fidelity": null
+  }
+ ],
+ "blockers": {},
+ "processes": [
+  {
+   "at": "2026-11-19T23:37:46+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 33780,
+   "created": 1795131466.3168695,
+   "was_running": null,
+   "boot": 1,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:38:29+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 34968,
+   "created": 1795131509.3492508,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-64-platform-66c4b4c60559-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:39:35+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 34968,
+   "created": 1795131509.3492508,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-64-platform-66c4b4c60559-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:39:41+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 28556,
+   "created": 1795131581.546452,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-64-promenade-ea28b04c630f-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:40:41+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 28556,
+   "created": 1795131581.546452,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-64-promenade-ea28b04c630f-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:40:52+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 22620,
+   "created": 1795131652.1550455,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-64-arcade-b5535408418c-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:41:51+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 22620,
+   "created": 1795131652.1550455,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-64-arcade-b5535408418c-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:41:59+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 22820,
+   "created": 1795131719.5735552,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-16-platform-fb709d47a901-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:42:32+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 22820,
+   "created": 1795131719.5735552,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-16-platform-fb709d47a901-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:42:48+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 34544,
+   "created": 1795131768.43312,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-16-promenade-c60afa3c3aa5-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:43:29+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 34544,
+   "created": 1795131768.43312,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-16-promenade-c60afa3c3aa5-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:43:34+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 764,
+   "created": 1795131814.0682993,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-16-arcade-c7e40f76ad8e-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:44:01+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 764,
+   "created": 1795131814.0682993,
+   "was_running": null,
+   "boot": null,
+   "trial": "video-strips-16-arcade-c7e40f76ad8e-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T23:44:06+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 33780,
+   "created": 1795131466.3168695,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  }
+ ],
+ "run": "panorama-women-walking-20261120",
+ "manifest_sha256": "b5b617fde12931f80c18b9fa97b2a505406b6a5d20c5e34c04e6128e054ad1da",
+ "started": "2026-11-19T23:37:45+00:00",
+ "source": {
+  "head": "e1762fb10617933bb732b814fcd509194ca21651",
+  "code": {
+   "backend": "30b52922f9ae91ddcaa0f4baeea7718db8763815",
+   "tools": "32b05bf2e91fb3942f6372a75e920c819c489926",
+   "frontend/src": "147056a706c3d64af78907c2758580e2012a42db",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "b5b617fde12931f80c18b9fa97b2a505406b6a5d20c5e34c04e6128e054ad1da",
+  "frozen_at": "2026-11-19T23:37:45+00:00",
+  "identity": {
+   "models": {
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.43.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null
+   }
+  },
+  "trials": {
+   "video-strips-64-platform-66c4b4c60559-r0": "66c4b4c60559",
+   "video-strips-64-promenade-ea28b04c630f-r0": "ea28b04c630f",
+   "video-strips-64-arcade-b5535408418c-r0": "b5535408418c",
+   "video-strips-16-platform-fb709d47a901-r0": "fb709d47a901",
+   "video-strips-16-promenade-c60afa3c3aa5-r0": "c60afa3c3aa5",
+   "video-strips-16-arcade-c7e40f76ad8e-r0": "c7e40f76ad8e"
+  }
+ },
+ "reported_by": {
+  "head": "e1762fb10617933bb732b814fcd509194ca21651",
+  "code": {
+   "backend": "30b52922f9ae91ddcaa0f4baeea7718db8763815",
+   "tools": "32b05bf2e91fb3942f6372a75e920c819c489926",
+   "frontend/src": "147056a706c3d64af78907c2758580e2012a42db",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": [
+   "tools/verify_panorama_timeline.mjs"
+  ]
+ },
+ "browser_evidence": []
+}
