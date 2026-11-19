@@ -1,35 +1,37 @@
 {
-  "head": "2ccac5eda12d9a4ad57ed6c1edb3039671275f90",
+  "head": "d9d4682ca1841e256c333ff968c0e3a5c694d97e",
   "bundle": "35ea246427dc5a22557a6f44b5b2e1e61224c82361a63ce0c192700a89c03514",
   "environment": "windows-rtx3080-isolated-panorama",
   "desktop": true,
-  "host": "http://127.0.0.1:46088",
-  "scene": "fe2824cf351a4229a4c8b0d5e8d1d510",
+  "host": "http://127.0.0.1:20825",
+  "scene": "96528a140d5c44c9be782ca516f5aed3",
   "capture": {
-    "id": "b5f47107a59344e4a9f672315e641d13",
-    "scene_id": "fe2824cf351a4229a4c8b0d5e8d1d510",
+    "id": "11c2df8c5ef941018a3369cbcc64a6b2",
+    "scene_id": "96528a140d5c44c9be782ca516f5aed3",
     "revision": 9,
     "camera": "{\"yaw\": 179.0, \"pitch\": 0.0, \"roll\": 20.0, \"hfov\": 90.0, \"vfov\": null, \"sampling\": \"modern\", \"width\": 384, \"height\": 256}",
     "image": 9,
     "mask": 10,
-    "created_at": "2026-11-19T02:00:47.406608Z"
+    "created_at": "2026-11-19T04:03:20.252227Z"
   },
   "job": {
-    "pipeline": "panorama.edit",
     "progress": 1,
-    "created_at": "2026-11-19T02:00:47.977659Z",
+    "status": "done",
+    "id": 11,
+    "request_json": "{\"source\":9,\"mask\":null,\"prompt\":\"Change the coastal station lighting from cool blue dusk to warm amber evening light. Preserve the platform, tracks and horizon.\",\"seed\":123,\"steps\":25,\"mode\":\"capture\",\"cache\":false,\"scene_id\":\"96528a140d5c44c9be782ca516f5aed3\",\"capture_id\":\"11c2df8c5ef941018a3369cbcc64a6b2\",\"scene_revision\":10,\"seam_shift\":0}",
+    "created_at": "2026-11-19T04:03:20.538649Z",
     "timings": {
       "phases": {
-        "model load": 50.17,
-        "text encode": 13.92,
-        "vae encode": 1.211,
-        "sampling": 84.308,
-        "vae decode": 1.549,
-        "tagging": 38.069
+        "model load": 32.149,
+        "text encode": 4.425,
+        "vae encode": 0.942,
+        "sampling": 83.612,
+        "vae decode": 2.063,
+        "tagging": 136.79
       },
       "steps": 25,
-      "total": 190.25,
-      "other": 1.023,
+      "total": 261.186,
+      "other": 1.205,
       "peak_vram_gib": 0.6,
       "memory": {
         "peak_reserved_gib": 0.65,
@@ -37,20 +39,18 @@
         "resident_reserved_gib": 0.02
       }
     },
-    "status": "done",
-    "id": 11,
-    "request_json": "{\"source\":9,\"mask\":null,\"prompt\":\"Change the coastal station lighting from cool blue dusk to warm amber evening light. Preserve the platform, tracks and horizon.\",\"seed\":123,\"steps\":25,\"mode\":\"capture\",\"cache\":false,\"scene_id\":\"fe2824cf351a4229a4c8b0d5e8d1d510\",\"capture_id\":\"b5f47107a59344e4a9f672315e641d13\",\"scene_revision\":10,\"seam_shift\":0}",
+    "pipeline": "panorama.edit",
     "error": null,
-    "finished_at": "2026-11-19T02:03:58.421824Z"
+    "finished_at": "2026-11-19T04:07:41.800286Z"
   },
   "artifact": {
     "job_id": 11,
     "kind": "image",
     "parent_ids": "[9]",
-    "request_json": "{\"source\": 9, \"mask\": null, \"prompt\": \"Change the coastal station lighting from cool blue dusk to warm amber evening light. Preserve the platform, tracks and horizon.\", \"seed\": 123, \"steps\": 25, \"mode\": \"capture\", \"cache\": false, \"scene_id\": \"fe2824cf351a4229a4c8b0d5e8d1d510\", \"capture_id\": \"b5f47107a59344e4a9f672315e641d13\", \"scene_revision\": 10, \"seam_shift\": 0, \"input_size\": [384, 256], \"reference_size\": [384, 256], \"reference_resampling\": \"none\"}",
+    "request_json": "{\"source\": 9, \"mask\": null, \"prompt\": \"Change the coastal station lighting from cool blue dusk to warm amber evening light. Preserve the platform, tracks and horizon.\", \"seed\": 123, \"steps\": 25, \"mode\": \"capture\", \"cache\": false, \"scene_id\": \"96528a140d5c44c9be782ca516f5aed3\", \"capture_id\": \"11c2df8c5ef941018a3369cbcc64a6b2\", \"scene_revision\": 10, \"seam_shift\": 0, \"input_size\": [384, 256], \"reference_size\": [384, 256], \"reference_resampling\": \"none\"}",
     "width": 384,
-    "created_at": "2026-11-19T02:03:20.310222Z",
-    "path": "outputs/2026-11-19/11-9b747dbb.png",
+    "created_at": "2026-11-19T04:05:24.842808Z",
+    "path": "outputs/2026-11-19/11-dd09059d.png",
     "id": 11,
     "pipeline": "panorama.edit",
     "seed": 123,
@@ -58,7 +58,7 @@
     "adherence": null
   },
   "sticker": {
-    "id": "b22e47f8ed6547e181d73d125652fbff",
+    "id": "1c60ab9a489842f180543e0f1692b460",
     "asset": 11,
     "camera": {
       "yaw": 179,
@@ -72,7 +72,7 @@
     },
     "opacity": 1,
     "visible": true,
-    "capture": "b5f47107a59344e4a9f672315e641d13",
+    "capture": "11c2df8c5ef941018a3369cbcc64a6b2",
     "crop": {
       "x0": 0,
       "y0": 0,
@@ -82,7 +82,7 @@
     "order": 3
   },
   "editor_yaw": 50,
-  "source_sha256": "8b1fb9114c65bab00a0250c95933308287deee75dbe5fc120e0ec2d291b31a83",
+  "source_sha256": "1c4f868f30965570e83d75028ce7324e7335533e5629e2f4addca6b576325e79",
   "sample": {
     "sha256": "00dc79ece808cc24ef373db33ee78741aedf5efaaec1b3eb0bf695893d2e1dae",
     "background": 1,
@@ -93,8 +93,8 @@
     ],
     "uploaded_rgba_sha256": "25ac86fc5dd6592799396ba254b57f8c39f797293064c5052fcfd579017f75ab"
   },
-  "result_sha256": "afbb44389788e249a5dfe637e1519251d7400ce825a8db202fb14835b671de26",
-  "export_sha256": "a0e1f1ef119eb0faff8e610777ff50b1bd50e2cda2dd3fd2f68861187701c665",
+  "result_sha256": "d76fea2525ca88daf237ed023172b8c72e6d66129919a7ee0892f5069f75780c",
+  "export_sha256": "b1dd76f30c0b9f54a760d951d3cee8561c22cf225a8a2d19af07a995cc173418",
   "actions": [
     "저장",
     "현재 뷰 캡처",
@@ -131,17 +131,17 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/captures",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/captures",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/history",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/history",
       "status": 200
     },
     {
@@ -151,22 +151,17 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
       "method": "PUT",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/capture",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/capture",
       "status": 200
     },
     {
@@ -176,7 +171,7 @@
     },
     {
       "method": "PUT",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3",
       "status": 200
     },
     {
@@ -186,22 +181,22 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/generate",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/generate",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/preview",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/preview",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/preview",
       "status": 200
     },
     {
@@ -211,7 +206,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -226,7 +221,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -241,7 +236,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -251,7 +246,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -266,7 +261,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -276,7 +271,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -291,7 +286,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -306,7 +301,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -316,7 +311,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -331,267 +326,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -606,7 +341,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -616,47 +351,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -671,7 +366,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -681,7 +376,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -696,32 +391,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/health",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/jobs/11",
-      "status": 200
-    },
-    {
-      "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -736,7 +406,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -746,7 +416,32 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -761,7 +456,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -771,7 +466,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -786,7 +521,57 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -801,7 +586,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -811,7 +596,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -826,7 +651,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -836,7 +661,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -851,7 +716,97 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -866,7 +821,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -876,7 +831,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -891,7 +886,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -901,7 +896,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -916,7 +951,57 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -931,7 +1016,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -941,7 +1026,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -956,7 +1081,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -966,7 +1091,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -981,7 +1146,57 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -996,7 +1211,7 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -1006,7 +1221,47 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -1021,12 +1276,47 @@
     },
     {
       "method": "GET",
-      "url": "/jobs/11/artifacts",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/jobs/11",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -1040,28 +1330,18 @@
       "status": 200
     },
     {
-      "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/reinsert",
+      "method": "GET",
+      "url": "/jobs/11",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/preview",
+      "url": "/jobs/11/artifacts",
       "status": 200
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
       "status": 200
     },
     {
@@ -1071,12 +1351,122 @@
     },
     {
       "method": "GET",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/edits",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/fe2824cf351a4229a4c8b0d5e8d1d510/export",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/reinsert",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/health",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/preview",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/edits",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/96528a140d5c44c9be782ca516f5aed3/export",
       "status": 200
     }
   ],
