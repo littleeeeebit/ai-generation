@@ -174,6 +174,17 @@ def test_reference_zero_uses_upstream_alignment_and_preserves_rgba(monkeypatch, 
     result = qwen21.Models(Pipe(), tmp_path).run(source, 'synthetic', 123, 25, False, False, lambda p: None, lambda: None)
     assert result.size == (64, 96) and source.size == (72, 104)
 
+    def check_reshoot(pipe, images, *args):
+        assert pipe.vae.whole_reference
+        assert [im.size for im in images] == [(96, 64), (64, 96)]
+        return images[-1]
+
+    monkeypatch.setattr(qwen21, "reshoot", check_reshoot)
+    model = qwen21.Models(Pipe(), tmp_path)
+    model.run(source, "angle", 1234, 25, False, False, lambda p: None, lambda: None,
+              reference=Image.new("RGBA", (96, 64)))
+    assert not model.pipe.vae.whole_reference
+
 
 def test_nonstreamed_weights_do_not_retain_other_layers_storage(tmp_path):
     from studio.engine.wan import fill

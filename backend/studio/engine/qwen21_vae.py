@@ -31,6 +31,6 @@ class PanoramaVAE(AutoencoderKLQwenImage21):
             # Independent tiles lose scene context in regions containing only the green key.
             # A single frame needs no temporal history for subsequent frames.
             if pixels.shape[2] != 1 or self.config.patch_size is not None:
-                raise ValueError("Panorama outpaint requires the pinned single-frame Qwen VAE")
+                raise ValueError("Whole-frame reference encoding requires the pinned single-frame Qwen VAE")
             return self.quant_conv(self.encoder(pixels))
         return super()._encode(pixels)

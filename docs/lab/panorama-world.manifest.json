@@ -17,7 +17,7 @@
      },
      "grid": {
       "reconstruct": "original",
-      "resolution_level": 0
+      "resolution_level": 9
      },
      "mesh": {
       "kind": "geometry",
@@ -31,6 +31,7 @@
      }
     },
     "scene": {
+     "background_color": "#949494",
      "camera": {
       "position": [
        0.35,
@@ -128,22 +129,26 @@
      "original": {
       "generated": "image",
       "size": [
-       512,
-       512
+       1024,
+       1024
       ]
      },
      "grid": {
       "reconstruct": "original",
-      "resolution_level": 0
+      "resolution_level": 9
      }
     },
     "scene": {
+     "background_color": "#949494",
      "camera": {
       "position": [
-       0.35,
-       0,
-       0
+       -1.3840266990310008,
+       -1.603507348571414,
+       -3.519156789296118
       ],
+      "yaw": 25.513020669378193,
+      "pitch": 26.79260449795178,
+      "roll": -6.5,
       "width": 1888,
       "height": 1056,
       "hfov": 86.9,
@@ -161,7 +166,7 @@
     "mode": "anyangle",
     "prompt": "Change the camera angle from <image2> to <image1>.",
     "reference": "original",
-    "use_mask": true,
+    "use_mask": false,
     "steps": 25,
     "seed": 1234,
     "adapter_strength": 1,

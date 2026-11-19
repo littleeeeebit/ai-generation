@@ -165,7 +165,10 @@ def depth_meshes(data):
             pose[: shape[0]] = per_view("extrinsics", shape)[i]
             if not np.isfinite(pose).all():
                 raise ValueError("Non-finite extrinsics")
-        mesh = grid_surface(points, z, valid, image[i], spherical, pose)
+        edge_depth = np.where(
+            np.isfinite(points).all(-1) if "points" in grid else valid, z, 0
+        )
+        mesh = grid_surface(points, edge_depth, valid, image[i], spherical, pose)
         if mesh is not None:
             meshes.append(mesh)
     if not meshes:
@@ -177,23 +180,32 @@ def grid_surface(points, depth, valid, image, spherical, pose):
     import trimesh
     from scipy.ndimage import maximum_filter, minimum_filter
 
-    z = np.where(valid, depth, 0)
-    valid &= maximum_filter(z, 3) - minimum_filter(z, 3) <= 0.04 * z
+    valid &= maximum_filter(depth, 3) - minimum_filter(depth, 3) <= 0.04 * np.maximum(
+        depth, 1e-6
+    )
     vertices = points[valid]
     if pose is not None:
         vertices = trimesh.transform_points(vertices, np.linalg.inv(pose))
     vertices = vertices[:, [1, 2, 0]] if spherical else vertices * [1, -1, -1]
     indices = np.cumsum(valid).reshape(valid.shape) - 1
-    a, b, c, d = indices[:-1, :-1], indices[:-1, 1:], indices[1:, :-1], indices[1:, 1:]
+    a, b, c, d = indices[:-1, :-1], indices[:-1, 1:], indices[1:, 1:], indices[1:, :-1]
     quad = valid[:-1, :-1] & valid[:-1, 1:] & valid[1:, :-1] & valid[1:, 1:]
     if not quad.any():
         return None
     faces = np.concatenate(
-        [np.stack([a, c, b], -1)[quad], np.stack([b, c, d], -1)[quad]]
+        [np.stack([a, c, b], -1)[quad], np.stack([a, d, c], -1)[quad]]
     )
-    return trimesh.Trimesh(
-        vertices=vertices, faces=faces, vertex_colors=image[valid], process=False
+    if spherical:
+        faces = faces[:, [0, 2, 1]]
+    mesh = trimesh.Trimesh(vertices=vertices, faces=faces, process=False)
+    h, w = valid.shape
+    y, x = np.nonzero(valid)
+    mesh.metadata["grid_uv"] = np.stack((x / (w - 1), y / (h - 1)), axis=-1)
+    rgb = image.astype(np.float32) / 255
+    mesh.metadata["grid_linear"] = np.where(
+        rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4
     )
+    return mesh
 
 
 def load_asset(suffix, data):
@@ -327,11 +339,44 @@ def plane_hits(texture, origins, rays, obj):
 def mesh_hits(mesh, origin, rays):
     import trimesh
 
-    # Avoid Embree's single-precision ambiguity exactly on shared vertex/triangle edges.
-    direction = rays.reshape(-1, 3) + [2e-6, 3e-6, 0]
-    pos, ray, face = mesh.ray.intersects_location(
-        np.broadcast_to(origin, direction.shape), direction, multiple_hits=False
-    )
+    direction = rays.reshape(-1, 3)
+    if "grid_uv" in mesh.metadata:
+        from embreex.rtcore_scene import EmbreeScene
+        from embreex.mesh_construction import TriangleMesh
+
+        # Keep the optical origin at zero. Bounding-box normalization loses foreground
+        # precision on a depth grid that also reaches a distant sky or coastline.
+        tree = mesh._cache["grid_intersector"]
+        if tree is None:
+            triangles = mesh.triangles
+            expanded = triangles + 0.0003 * (
+                triangles - triangles.mean(axis=1, keepdims=True)
+            )
+            tree = EmbreeScene()
+            TriangleMesh(
+                tree,
+                expanded.reshape(-1, 3).astype(np.float32),
+                np.arange(expanded.size // 3, dtype=np.int32).reshape(-1, 3),
+            )
+            mesh._cache["grid_intersector"] = tree
+        face = tree.run(
+            np.broadcast_to(origin, direction.shape).astype(np.float32),
+            direction.astype(np.float32),
+        )
+        ray = np.flatnonzero(face >= 0)
+        face = face[ray]
+        tri_points = mesh.triangles[face]
+        normals = np.cross(
+            tri_points[:, 1] - tri_points[:, 0], tri_points[:, 2] - tri_points[:, 0]
+        )
+        distance = np.einsum(
+            "ij,ij->i", tri_points[:, 0] - origin, normals
+        ) / np.einsum("ij,ij->i", direction[ray], normals)
+        pos = origin + direction[ray] * distance[:, None]
+    else:
+        pos, ray, face = mesh.ray.intersects_location(
+            np.broadcast_to(origin, direction.shape), direction, multiple_hits=False
+        )
     color = np.zeros((len(direction), 4), np.float32)
     depth = np.full(len(direction), np.inf, np.float32)
     if len(pos):
@@ -341,6 +386,18 @@ def mesh_hits(mesh, origin, rays):
             ..., None
         ]
         visual = mesh.visual
+        if "grid_uv" in mesh.metadata:
+            weights = weights.clip(0, 1)
+            weights /= weights.sum(axis=1, keepdims=True)
+            uv = (mesh.metadata["grid_uv"][tri] * weights).sum(axis=1)
+            texture = mesh.metadata["grid_linear"]
+            h, w = texture.shape[:2]
+            linear = pano.sample(texture, uv[:, 0] * w - 0.5, uv[:, 1] * h - 0.5)
+            rgb = np.where(
+                linear <= 0.0031308, linear * 12.92, 1.055 * linear**0.41666 - 0.055
+            )
+            color[ray, :3], color[ray, 3] = rgb, 1
+            return color.reshape(*rays.shape[:2], 4), depth.reshape(rays.shape[:2])
         if visual.kind == "texture" and visual.uv is None:
             pixels = visual.material.main_color
         elif visual.kind == "texture":

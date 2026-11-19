@@ -1713,7 +1713,7 @@ def main() -> None:
                 raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
             folder, rows = prepare(args.run, args.scenes or SCENES)
             m = expand_lab(m, folder, rows)
-            lock_path = folder / "lab.lock.json"
+            lock_path = folder / f"lab-{template['manifest_sha256'][:12]}.lock.json"
             if not lock_path.exists():
                 freeze(m, lock=lock_path)
             if only:

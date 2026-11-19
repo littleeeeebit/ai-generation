@@ -46,7 +46,10 @@ def compare(run: str, case: str):
         changed = (np.array(shot) != np.array(completed)).any(axis=2)
         moved = (np.array(before) != np.array(shot)).any(axis=2)
         assert missing.any() and not missing.all() and moved.any()
-        assert (changed & missing).any() and not (changed & ~missing).any()
+        assert (changed & missing).any()
+        masked = receipt["panorama.edit"]["params"].get("mask") is not None
+        if masked:
+            assert not (changed & ~missing).any()
         metrics.append(
             {
                 "scene": row["name"],
@@ -54,6 +57,7 @@ def compare(run: str, case: str):
                 "missing": int(missing.sum()),
                 "filled_changed": int((missing & changed).sum()),
                 "known_changed": int((~missing & changed).sum()),
+                "masked": masked,
                 "moved_pixels": int(moved.sum()),
                 "reconstruction_job": receipt["panorama.reconstruct"]["job"],
                 "completion_job": receipt["panorama.edit"]["job"],
@@ -67,7 +71,7 @@ def compare(run: str, case: str):
             sheet.paste(im, (column * side + 3, y))
         draw.text(
             (8, y + side),
-            f"{row['name'].title()}   ·   {missing.mean():.1%} missing after translation   ·   {metrics[-1]['known_changed']} known pixels changed",
+            f"{row['name'].title()}   ·   {missing.mean():.1%} missing after translation   ·   {'Masked completion' if masked else 'Full-frame AnyAngle'}",
             fill="#252525",
             font=font(17),
         )
@@ -82,6 +86,8 @@ def compare(run: str, case: str):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run")
-    parser.add_argument("case", choices=("browser", "desktop"))
+    parser.add_argument(
+        "case", choices=("browser", "desktop", "browser-upstream", "desktop-upstream")
+    )
     args = parser.parse_args()
     compare(args.run, args.case)

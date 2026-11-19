@@ -18,7 +18,7 @@ from studio.pipelines.base import ArtifactRef, Output
 class ReconstructRequest(Model):
     source: int = Field(gt=0)
     scene_id: str = Field(min_length=1, max_length=64)
-    resolution_level: int = Field(0, ge=0, le=9)
+    resolution_level: int = Field(9, ge=0, le=9)
     fov_x: float = Field(0, ge=0, lt=179)
     refine_steps: int = Field(3, ge=0, le=10)
     force_projection: bool = True

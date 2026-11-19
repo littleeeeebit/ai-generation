@@ -290,7 +290,7 @@ class Models:
             return values
 
         self.pipe.encode_prompt = encode_then_load
-        self.pipe.vae.whole_reference = outpaint
+        self.pipe.vae.whole_reference = outpaint or reference is not None
         try:
             if reference is not None:
                 return reshoot(self.pipe, [reference, image], prompt, seed, steps, cache, progress, cancel)

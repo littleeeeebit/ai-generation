@@ -80,7 +80,9 @@ def test_mesh_and_gaussian_are_drawn_at_their_world_depth_and_survive_reopen(
         stored = settings.data_dir / "panorama-world" / r.json()["geometry"]
         stamp = stored.stat().st_mtime_ns
         with stored.open("rb") as reader:
-            repeat = client.post("/panoramas/world-assets", files={"file": (filename, reader)})
+            repeat = client.post(
+                "/panoramas/world-assets", files={"file": (filename, reader)}
+            )
             assert repeat.json() == r.json() and stored.stat().st_mtime_ns == stamp
     camera = {"width": 96, "height": 64}
     saved = client.post("/panoramas", json={"camera": camera, "world": objects}).json()
@@ -113,7 +115,26 @@ def saved_payload(saved):
 def test_pinhole_depth_mask_marks_newly_unseen_pixels_after_camera_translation():
     h, w = 48, 64
     ys, xs = np.indices((h, w))
-    photo = np.stack((xs * 3, ys * 4, xs + ys), axis=-1).astype(np.uint8)
+    from scipy.ndimage import map_coordinates
+
+    photo = np.stack((xs * 3, ys * 4, 255 * ((xs + ys) % 2)), axis=-1).astype(np.uint8)
+    # Panorama samples the source texture at UV endpoints with texel centers a half pixel in.
+    coordinates = (ys * h / (h - 1) - 0.5, xs * w / (w - 1) - 0.5)
+    srgb = photo / 255
+    linear = np.where(srgb <= 0.04045, srgb / 12.92, ((srgb + 0.055) / 1.055) ** 2.4)
+    sampled = np.stack(
+        [
+            map_coordinates(c, coordinates, order=1, mode="nearest")
+            for c in linear.transpose(2, 0, 1)
+        ],
+        axis=-1,
+    )
+    expected = np.rint(
+        255
+        * np.where(
+            sampled <= 0.0031308, sampled * 12.92, 1.055 * sampled ** (1 / 2.4) - 0.055
+        )
+    )
     buf = io.BytesIO()
     np.savez(
         buf,
@@ -129,7 +150,7 @@ def test_pinhole_depth_mask_marks_newly_unseen_pixels_after_camera_translation()
     geometry = {name: load_asset(".npz", buf.getvalue())}
     image, mask = render(scene, {}, scene.camera, geometry=geometry)
     np.testing.assert_allclose(
-        np.array(image)[2:-2, 2:-2, :3], photo[2:-2, 2:-2], atol=1
+        np.array(image)[2:-2, 2:-2, :3], expected[2:-2, 2:-2], atol=1
     )
     assert np.max(np.asarray(mask)[2:-2, 2:-2]) == 0
     image, mask = render(
@@ -140,8 +161,41 @@ def test_pinhole_depth_mask_marks_newly_unseen_pixels_after_camera_translation()
     )
     assert np.min(np.array(mask)[:, -7:]) == 255
     np.testing.assert_allclose(
-        np.array(image)[2:-2, 2:-10, :3], photo[2:-2, 10:-2], atol=1
+        np.array(image)[2:-2, 2:-10, :3], expected[2:-2, 10:-2], atol=1
     )
+
+
+def test_rotating_a_depth_scene_preserves_foreground_coverage_against_a_distant_surface():
+    h, w = 64, 96
+    y, x = np.indices((h, w))
+    z = np.where(x < w // 2, 1.0, 175.0)
+    points = np.stack(
+        ((x + 0.5 - w / 2) * z / (w / 2), (y + 0.5 - h / 2) * z / (w / 2), z), axis=-1
+    )
+    photo = np.where((x < w // 2)[..., None], [225, 112, 42], [24, 45, 138]).astype(
+        np.uint8
+    )
+    grid = io.BytesIO()
+    np.savez(grid, points=points.astype(np.float32), image=photo, intrinsics=np.eye(3))
+    key = "a" * 64 + ".npz"
+    geometry = {key: load_asset(".npz", grid.getvalue())}
+    scene = Scene(world=[WorldObject(id="surface", geometry=key)])
+    for yaw in (0, 12):
+        camera = Camera(width=w, height=h, hfov=90, yaw=yaw)
+        image, missing = render(scene, {}, camera, geometry=geometry)
+        rays = frame_rays(camera, 0, h)
+        u = w / 2 * (1 + rays[..., 0] / rays[..., 2]) - 0.5
+        v = h / 2 - w / 2 * rays[..., 1] / rays[..., 2] - 0.5
+        inside = (
+            (v >= 1)
+            & (v <= h - 2)
+            & (u >= 1)
+            & (u <= w - 2)
+            & (abs(u - (w - 1) / 2) > 3)
+        )
+        assert np.all(np.asarray(missing)[inside] == 0)
+        colors = np.where((u < w / 2)[..., None], [225, 112, 42], [24, 45, 138])
+        np.testing.assert_array_equal(np.asarray(image)[inside, :3], colors[inside])
 
 
 def test_lens_reshoot_uses_the_same_rays_for_capture_and_sky_return():
