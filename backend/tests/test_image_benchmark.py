@@ -109,3 +109,57 @@ def test_lab_compares_the_same_three_images_for_each_candidate(
         bench.bind_image(w["request"], field, 99)
         assert w["request"]["references"] == [99, 43]
     assert workload["request"]["references"] == [42, 43]
+
+
+def test_charref_uses_the_generated_redraw_for_each_character(
+    bench, tmp_path, monkeypatch
+):
+    import hashlib
+    import io
+    import charref_benchmark as charref
+
+    monkeypatch.setattr(charref, "ROOT", tmp_path)
+    patches = []
+
+    def call(api, method, path, body=None):
+        if path == "/settings":
+            return [
+                {"name": "STUDIO_DATA_DIR", "running": str(tmp_path / "artifacts/data")}
+            ]
+        if method == "POST":
+            return {"id": len(patches) + 100}
+        patches.append((path, body))
+
+    def prepare(run, recipe_path, api, data):
+        recipes = json.loads(recipe_path.read_bytes())
+        assert len(recipes) == 3 and data == tmp_path / "artifacts/data"
+        jobs = {}
+        rows = []
+        for i, recipe in enumerate(recipes):
+            for stage in ("t2i.moss", "i2i.anima"):
+                jobs[f"{recipe['name']}-{stage}"] = {"timings": {"total": 5}}
+            rows.append(
+                {
+                    "name": recipe["name"],
+                    "anima": {
+                        "artifact": i + 1,
+                        "sha256": hashlib.sha256(bytes([i + 1])).hexdigest(),
+                    },
+                }
+            )
+        (tmp_path / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
+        return tmp_path, rows
+
+    monkeypatch.setattr(charref, "call", call)
+    monkeypatch.setattr(charref, "prepare", prepare)
+    monkeypatch.setattr(
+        charref.urllib.request,
+        "urlopen",
+        lambda url, timeout: io.BytesIO(bytes([int(url.split("/")[-2])])),
+    )
+    state = {"characters": {}, "renders": {}}
+    charref.setup("http://127.0.0.1:8765", state, tmp_path, lambda: None)
+    assert patches == [
+        (f"/characters/{i + 100}", {"references": [i + 1]}) for i in range(3)
+    ]
+    assert [c["seconds"] for c in state["characters"].values()] == [10, 10, 10]
