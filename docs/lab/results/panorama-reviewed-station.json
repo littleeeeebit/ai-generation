@@ -1,12 +1,12 @@
 {
   "denominator": 2,
   "counts": {
-    "passed": 0,
-    "failed": 1,
+    "passed": 2,
+    "failed": 0,
     "timed-out": 0,
     "incompatible": 0,
     "unexecuted": 0,
-    "not yet run": 1
+    "not yet run": 0
   },
   "trials": [
     {
@@ -15,20 +15,91 @@
       "role": "baseline",
       "workload": "station-outpaint",
       "candidate": null,
-      "status": "failed",
-      "reason": "memory-pressure",
+      "status": "passed",
+      "reason": null,
       "detail": null,
       "expect": null,
       "attempts": 1,
       "attempt_reasons": [
-        "memory-pressure"
+        null
       ],
-      "metrics": null
+      "metrics": {
+        "total_s": 468.265,
+        "phases_s": {
+          "model load": 36.399,
+          "text encode": 10.752,
+          "vae encode": 5.254,
+          "sampling": 260.905,
+          "vae decode": 23.002,
+          "tagging": 130.086
+        },
+        "steps": 25,
+        "peak_allocated_gib": 2.29,
+        "peak_reserved_gib": 2.7,
+        "resident_after_gib": 0.01,
+        "device_peak_used_gib": 5.8570404052734375,
+        "backend_rss_peak_gib": 10.743354797363281,
+        "ram_available_min_gib": 11.23123550415039,
+        "disk_delta_gib": 0.003,
+        "spill": "none",
+        "warmth": "cold-load",
+        "process_dedicated_peak_gib": 2.956432342529297,
+        "process_shared_peak_gib": 0.080078125,
+        "job": 382,
+        "artifacts": [
+          288
+        ],
+        "files": [
+          "outputs\\288.png"
+        ],
+        "reference": "outputs\\reference-187.png"
+      }
     },
     {
       "trial": "station-whole-reference-3ae9acf3cae8-r1",
-      "status": "not yet run",
-      "metrics": null
+      "case": "station-whole-reference",
+      "role": "baseline",
+      "workload": "station-outpaint",
+      "candidate": null,
+      "status": "passed",
+      "reason": null,
+      "detail": null,
+      "expect": null,
+      "attempts": 1,
+      "attempt_reasons": [
+        null
+      ],
+      "metrics": {
+        "total_s": 725.297,
+        "phases_s": {
+          "model load": 68.305,
+          "text encode": 20.521,
+          "vae encode": 1.121,
+          "sampling": 403.629,
+          "vae decode": 15.144,
+          "tagging": 207.021
+        },
+        "steps": 25,
+        "peak_allocated_gib": 2.3,
+        "peak_reserved_gib": 2.74,
+        "resident_after_gib": 0.02,
+        "device_peak_used_gib": 5.7291107177734375,
+        "backend_rss_peak_gib": 14.203094482421875,
+        "ram_available_min_gib": 9.818805694580078,
+        "disk_delta_gib": 0.003,
+        "spill": "none",
+        "warmth": "warm-resident",
+        "process_dedicated_peak_gib": 3.005260467529297,
+        "process_shared_peak_gib": 0.080078125,
+        "job": 383,
+        "artifacts": [
+          289
+        ],
+        "files": [
+          "outputs\\289.png"
+        ],
+        "reference": "outputs\\reference-187.png"
+      }
     }
   ],
   "comparisons": [
@@ -79,26 +150,92 @@
           "strongest_interior": 14.800130208333334
         }
       ],
-      "after_head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
-      "after_run": "station-74e0feb4db3f-2026-11-18T231815_0000",
-      "after": []
+      "after_head": "efa850e5a98f43b072e442a79cd4f7c934ad7c0f",
+      "after_run": "station-efa850e5a98f-2026-11-18T234952_0000",
+      "after": [
+        {
+          "job": 382,
+          "artifact": 288,
+          "stored_tags": 42,
+          "warmth": "cold-load",
+          "fill": 0.9995776388678943,
+          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+          "host": {
+            "device_peak_used_gib": 5.8570404052734375,
+            "device_total_gib": 10.0,
+            "gpu_util_peak": 100.0,
+            "backend_rss_peak_gib": 10.743354797363281,
+            "system_ram_available_min_gib": 11.23123550415039,
+            "process_dedicated_peak_gib": 2.956432342529297,
+            "process_shared_peak_gib": 0.080078125
+          },
+          "timings": {
+            "phases": {
+              "model load": 36.399,
+              "text encode": 10.752,
+              "vae encode": 5.254,
+              "sampling": 260.905,
+              "vae decode": 23.002,
+              "tagging": 130.086
+            },
+            "steps": 25,
+            "total": 468.265,
+            "other": 1.867,
+            "peak_vram_gib": 2.29,
+            "memory": {
+              "peak_reserved_gib": 2.7,
+              "resident_allocated_gib": 0.01,
+              "resident_reserved_gib": 0.04
+            }
+          }
+        },
+        {
+          "job": 383,
+          "artifact": 289,
+          "stored_tags": 42,
+          "warmth": "warm-resident",
+          "fill": 0.9995776388678943,
+          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+          "host": {
+            "device_peak_used_gib": 5.7291107177734375,
+            "device_total_gib": 10.0,
+            "gpu_util_peak": 100.0,
+            "backend_rss_peak_gib": 14.203094482421875,
+            "system_ram_available_min_gib": 9.818805694580078,
+            "process_dedicated_peak_gib": 3.005260467529297,
+            "process_shared_peak_gib": 0.080078125
+          },
+          "timings": {
+            "phases": {
+              "model load": 68.305,
+              "text encode": 20.521,
+              "vae encode": 1.121,
+              "sampling": 403.629,
+              "vae decode": 15.144,
+              "tagging": 207.021
+            },
+            "steps": 25,
+            "total": 725.297,
+            "other": 9.557,
+            "peak_vram_gib": 2.3,
+            "memory": {
+              "peak_reserved_gib": 2.74,
+              "resident_allocated_gib": 0.02,
+              "resident_reserved_gib": 0.08
+            }
+          }
+        }
+      ]
     }
   ],
-  "blockers": {
-    "memory-pressure": [
-      {
-        "case": "station-whole-reference",
-        "detail": null
-      }
-    ]
-  },
+  "blockers": {},
   "processes": [
     {
-      "at": "2026-11-18T23:18:15+00:00",
+      "at": "2026-11-18T23:49:54+00:00",
       "event": "start",
       "role": "backend",
-      "pid": 27224,
-      "created": 1795043895.8635345,
+      "pid": 6932,
+      "created": 1795045794.3777623,
       "was_running": null,
       "boot": 1,
       "trial": null,
@@ -106,11 +243,11 @@
       "exit_code": null
     },
     {
-      "at": "2026-11-18T23:19:02+00:00",
+      "at": "2026-11-18T23:50:55+00:00",
       "event": "start",
       "role": "sampler",
-      "pid": 42660,
-      "created": 1795043942.5244937,
+      "pid": 37996,
+      "created": 1795045855.8772447,
       "was_running": null,
       "boot": null,
       "trial": "station-whole-reference-3ae9acf3cae8-r0",
@@ -118,35 +255,59 @@
       "exit_code": null
     },
     {
-      "at": "2026-11-18T23:20:02+00:00",
+      "at": "2026-11-18T23:58:44+00:00",
+      "event": "stop",
+      "role": "sampler",
+      "pid": 37996,
+      "created": 1795045855.8772447,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r0",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-18T23:58:45+00:00",
+      "event": "start",
+      "role": "sampler",
+      "pid": 29140,
+      "created": 1795046325.857022,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T00:10:52+00:00",
+      "event": "stop",
+      "role": "sampler",
+      "pid": 29140,
+      "created": 1795046325.857022,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T00:11:05+00:00",
       "event": "stop",
       "role": "backend",
-      "pid": 27224,
-      "created": 1795043895.8635345,
+      "pid": 6932,
+      "created": 1795045794.3777623,
       "was_running": true,
       "boot": null,
       "trial": null,
       "by": null,
       "exit_code": null
-    },
-    {
-      "at": "2026-11-18T23:20:02+00:00",
-      "event": "stop",
-      "role": "sampler",
-      "pid": 42660,
-      "created": 1795043942.5244937,
-      "was_running": null,
-      "boot": null,
-      "trial": "station-whole-reference-3ae9acf3cae8-r0",
-      "by": null,
-      "exit_code": null
     }
   ],
-  "run": "station-74e0feb4db3f-2026-11-18T231815_0000",
+  "run": "station-efa850e5a98f-2026-11-18T234952_0000",
   "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
-  "started": "2026-11-18T23:18:15+00:00",
+  "started": "2026-11-18T23:49:52+00:00",
   "source": {
-    "head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
+    "head": "efa850e5a98f43b072e442a79cd4f7c934ad7c0f",
     "code": {
       "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
       "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
@@ -214,7 +375,7 @@
     }
   },
   "reported_by": {
-    "head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
+    "head": "efa850e5a98f43b072e442a79cd4f7c934ad7c0f",
     "code": {
       "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
       "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
@@ -227,32 +388,143 @@
     "dirty": []
   },
   "browser_evidence": [],
-  "failed_attempts": [
-    {
-      "at": "2026-11-18T23:20:04+00:00",
-      "type": "attempt",
-      "trial": "station-whole-reference-3ae9acf3cae8-r0",
-      "attempt": 1,
-      "job": 380,
-      "seconds": 95.3,
-      "status": "running",
-      "error": null,
-      "timings": null,
-      "host": {
-        "device_peak_used_gib": 4.518352508544922,
-        "device_total_gib": 10.0,
-        "gpu_util_peak": 75.0,
-        "backend_rss_peak_gib": 16.82693862915039,
-        "system_ram_available_min_gib": 7.576255798339844,
-        "process_dedicated_peak_gib": 2.0208778381347656,
-        "process_shared_peak_gib": 0.080078125
+  "failed_attempts": [],
+  "normal_start_observations": {
+    "method": "The lab started studio.server normally. The runner read Windows available RAM immediately before startup and again, with the backend working set, immediately before each submission. The lab's external per-job sampler and 8 GiB stop condition ran for each attempt.",
+    "events": [
+      {
+        "event": "before backend startup",
+        "at": "2026-11-18T23:49:54+00:00",
+        "available_gib": 24.466503143310547
       },
-      "warmth": "unknown",
-      "browser": null,
-      "disk_delta_gib": 0.0,
-      "reattached": false,
-      "reason": "memory-pressure",
-      "stalled_at_progress": null
+      {
+        "event": "before submission",
+        "at": "2026-11-18T23:50:33+00:00",
+        "available_gib": 23.86034393310547,
+        "pid": 6932,
+        "rss_gib": 0.6868019104003906,
+        "job": 382
+      },
+      {
+        "event": "before submission",
+        "at": "2026-11-18T23:58:45+00:00",
+        "available_gib": 19.878089904785156,
+        "pid": 6932,
+        "rss_gib": 4.605926513671875,
+        "job": 383
+      },
+      {
+        "event": "after run shutdown",
+        "at": "2026-11-19T00:11:07+00:00",
+        "available_gib": 26.034561157226562
+      }
+    ]
+  },
+  "previous_production_runs": [
+    {
+      "run": "station-74e0feb4db3f-2026-11-18T231815_0000",
+      "source": {
+        "head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
+        "code": {
+          "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
+          "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
+          "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+          "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+          "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+          "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+          "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+        },
+        "dirty": []
+      },
+      "counts": {
+        "passed": 0,
+        "failed": 1,
+        "timed-out": 0,
+        "incompatible": 0,
+        "unexecuted": 0,
+        "not yet run": 1
+      },
+      "failed_attempts": [
+        {
+          "at": "2026-11-18T23:20:04+00:00",
+          "type": "attempt",
+          "trial": "station-whole-reference-3ae9acf3cae8-r0",
+          "attempt": 1,
+          "job": 380,
+          "seconds": 95.3,
+          "status": "running",
+          "error": null,
+          "timings": null,
+          "host": {
+            "device_peak_used_gib": 4.518352508544922,
+            "device_total_gib": 10.0,
+            "gpu_util_peak": 75.0,
+            "backend_rss_peak_gib": 16.82693862915039,
+            "system_ram_available_min_gib": 7.576255798339844,
+            "process_dedicated_peak_gib": 2.0208778381347656,
+            "process_shared_peak_gib": 0.080078125
+          },
+          "warmth": "unknown",
+          "browser": null,
+          "disk_delta_gib": 0.0,
+          "reattached": false,
+          "reason": "memory-pressure",
+          "stalled_at_progress": null
+        }
+      ],
+      "comparisons": [
+        {
+          "before_run": "20261118-station-2mp",
+          "before_head": "893eca662420c4264be0f9f04b5d54d51fc119ff",
+          "before": {
+            "at": "2026-11-18T04:42:59+00:00",
+            "type": "attempt",
+            "trial": "station-outpaint-2mp-5b956ca31c4a-r0",
+            "attempt": 1,
+            "job": 274,
+            "seconds": 301.4,
+            "status": "running",
+            "error": null,
+            "timings": null,
+            "host": {
+              "device_peak_used_gib": 2.6527938842773438,
+              "device_total_gib": 10.0,
+              "gpu_util_peak": 56.0,
+              "backend_rss_peak_gib": 20.033737182617188,
+              "system_ram_available_min_gib": 7.553031921386719,
+              "process_dedicated_peak_gib": 0.18490219116210938,
+              "process_shared_peak_gib": 0.072265625
+            },
+            "warmth": "unknown",
+            "browser": null,
+            "disk_delta_gib": 0.0016,
+            "reattached": false,
+            "reason": "memory-pressure",
+            "stalled_at_progress": null
+          },
+          "prior_repeat_head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+          "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+          "prior_repeat_images": [
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            },
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            }
+          ],
+          "after_head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
+          "after_run": "station-74e0feb4db3f-2026-11-18T231815_0000",
+          "after": []
+        }
+      ]
     }
   ],
   "cold_memory_profile": {
