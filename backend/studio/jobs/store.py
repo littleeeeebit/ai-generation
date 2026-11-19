@@ -128,6 +128,33 @@ class Episode(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=now)
 
 
+class PanoramaScene(SQLModel, table=True):
+    __tablename__ = "panorama_scene"
+    id: str = Field(primary_key=True)
+    title: str
+    revision: int = 1
+    document: str
+    updated_at: datetime = Field(default_factory=now)
+
+
+class PanoramaRevision(SQLModel, table=True):
+    __tablename__ = "panorama_revision"
+    scene_id: str = Field(primary_key=True)
+    revision: int = Field(primary_key=True)
+    document: str
+
+
+class PanoramaCapture(SQLModel, table=True):
+    __tablename__ = "panorama_capture"
+    id: str = Field(primary_key=True)
+    scene_id: str = Field(index=True)
+    revision: int
+    camera: str
+    image: int
+    mask: int
+    created_at: datetime = Field(default_factory=now)
+
+
 class ChoiceComparison(SQLModel, table=True):
     """One run of the layout Choice comparison (comic phase 12): the frozen corpus asked of Jev and
     of local Mica, both raw answers per item, the metrics, the user's blind judgments and, once
@@ -243,6 +270,40 @@ class Store:
     def close(self) -> None:
         self._engine.dispose()
 
+    def panoramas(self) -> list[PanoramaScene]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(PanoramaScene).order_by(PanoramaScene.updated_at.desc())))
+
+    def panorama_captures(self, scene_id: str) -> list[PanoramaCapture]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(PanoramaCapture).where(PanoramaCapture.scene_id == scene_id)
+                               .order_by(PanoramaCapture.created_at)))
+
+    def save_panorama(self, id: str, revision: int, document: str, title: str) -> PanoramaScene | None:
+        with Session(self._engine, expire_on_commit=False) as s:
+            if revision == 0:
+                row = PanoramaScene(id=id, document=document, title=title)
+                s.add(row)
+            else:
+                result = s.exec(update(PanoramaScene).where(PanoramaScene.id == id, PanoramaScene.revision == revision)
+                                .values(document=document, title=title, revision=revision + 1, updated_at=now()))
+                if result.rowcount != 1:
+                    return None
+                row = s.get(PanoramaScene, id)
+            s.add(PanoramaRevision(scene_id=id, revision=revision + 1, document=document))
+            s.commit()
+            return row
+
+    def panorama_history(self, id: str) -> list[PanoramaRevision]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(PanoramaRevision).where(PanoramaRevision.scene_id == id)
+                               .order_by(PanoramaRevision.revision)))
+
+    def panorama_jobs(self, id: str) -> list[Job]:
+        with Session(self._engine) as s:
+            return list(s.exec(select(Job).where(Job.pipeline == "panorama.edit", func.json_extract(Job.request_json, "$.scene_id") == id)
+                               .order_by(Job.id)))
+
     def add(self, row: SQLModel) -> SQLModel:
         with Session(self._engine, expire_on_commit=False) as s:
             s.add(row)
@@ -260,6 +321,9 @@ class Store:
             row.path = write(row.id)
             s.commit()
             return row
+
+    def transaction(self):
+        return Session(self._engine, expire_on_commit=False)
 
     def get(self, model: type[SQLModel], id: int):
         with Session(self._engine) as s:

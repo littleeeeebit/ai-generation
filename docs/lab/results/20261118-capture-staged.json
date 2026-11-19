@@ -1,0 +1,302 @@
+{
+ "denominator": 12,
+ "counts": {
+  "passed": 1,
+  "failed": 1,
+  "timed-out": 0,
+  "incompatible": 0,
+  "unexecuted": 0,
+  "not yet run": 10
+ },
+ "trials": [
+  {
+   "trial": "panorama-capture-baseline-48f57e860bbc-r0",
+   "case": "panorama-capture-baseline",
+   "role": "baseline",
+   "workload": "panorama-capture",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 736.539,
+    "phases_s": {
+     "model load": 189.079,
+     "text encode": 32.643,
+     "vae encode": 11.732,
+     "sampling": 238.405,
+     "vae decode": 40.367,
+     "tagging": 219.967
+    },
+    "steps": 25,
+    "peak_allocated_gib": 1.88,
+    "peak_reserved_gib": 2.08,
+    "resident_after_gib": 0.01,
+    "device_peak_used_gib": 5.005363464355469,
+    "backend_rss_peak_gib": 13.892765045166016,
+    "ram_available_min_gib": 13.148250579833984,
+    "disk_delta_gib": 0.0016,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 2.3372879028320312,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 286,
+    "artifacts": [
+     196
+    ],
+    "files": [
+     "outputs\\196.png"
+    ]
+   }
+  },
+  {
+   "trial": "panorama-capture-baseline-48f57e860bbc-r1",
+   "case": "panorama-capture-baseline",
+   "role": "baseline",
+   "workload": "panorama-capture",
+   "candidate": null,
+   "status": "failed",
+   "reason": "memory-pressure",
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    "memory-pressure"
+   ],
+   "metrics": null
+  },
+  {
+   "trial": "panorama-capture-cache-61742d4e2f86-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-capture-cache-61742d4e2f86-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-baseline-7a53b73a52f0-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-baseline-7a53b73a52f0-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-cache-034a89543b10-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-outpaint-cache-034a89543b10-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-baseline-c5989c1d7bda-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-baseline-c5989c1d7bda-r1",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-cache-2270362e3b1d-r0",
+   "status": "not yet run",
+   "metrics": null
+  },
+  {
+   "trial": "panorama-seam-cache-2270362e3b1d-r1",
+   "status": "not yet run",
+   "metrics": null
+  }
+ ],
+ "comparisons": [],
+ "blockers": {
+  "memory-pressure": [
+   {
+    "case": "panorama-capture-baseline",
+    "detail": null
+   }
+  ]
+ },
+ "processes": [
+  {
+   "at": "2026-11-18T05:17:52+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 35780,
+   "created": 1794979072.8769755,
+   "was_running": null,
+   "boot": 1,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T05:21:39+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 38648,
+   "created": 1794979299.8854542,
+   "was_running": null,
+   "boot": null,
+   "trial": "panorama-capture-baseline-48f57e860bbc-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T05:34:14+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 38648,
+   "created": 1794979299.8854542,
+   "was_running": null,
+   "boot": null,
+   "trial": "panorama-capture-baseline-48f57e860bbc-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T05:35:04+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 20908,
+   "created": 1794980104.1842473,
+   "was_running": null,
+   "boot": null,
+   "trial": "panorama-capture-baseline-48f57e860bbc-r1",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T05:36:02+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 35780,
+   "created": 1794979072.8769755,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-18T05:36:02+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 20908,
+   "created": 1794980104.1842473,
+   "was_running": null,
+   "boot": null,
+   "trial": "panorama-capture-baseline-48f57e860bbc-r1",
+   "by": null,
+   "exit_code": null
+  }
+ ],
+ "run": "20261118-capture-staged",
+ "manifest_sha256": "1e01689350e1c06995f106ffe24be45f1faab8c7463c72ecc1f6f661af24d945",
+ "started": "2026-11-18T05:17:27+00:00",
+ "source": {
+  "head": "1076559ddcfc854ac457a013a8973fa971c3962a",
+  "code": {
+   "backend": "619940996d458f692d094ab05be6afb73e188dfb",
+   "tools": "532065e668b7f08ab6069d8a50e752b56692e7af",
+   "frontend/src": "59d8ce6dc36c4ca8a0762dd2515588ea5953d389",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "1e01689350e1c06995f106ffe24be45f1faab8c7463c72ecc1f6f661af24d945",
+  "frozen_at": "2026-11-18T01:00:45+00:00",
+  "identity": {
+   "models": {
+    "diffusion_models/qwen-image-2.1": "tree:e497152586d2cc161c72941d89bb0b44842c270eb4e46073a65acc8f4952d20c",
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.43.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null
+   }
+  },
+  "trials": {
+   "panorama-capture-baseline-48f57e860bbc-r0": "48f57e860bbc",
+   "panorama-capture-baseline-48f57e860bbc-r1": "48f57e860bbc",
+   "panorama-capture-cache-61742d4e2f86-r0": "61742d4e2f86",
+   "panorama-capture-cache-61742d4e2f86-r1": "61742d4e2f86",
+   "panorama-outpaint-baseline-7a53b73a52f0-r0": "7a53b73a52f0",
+   "panorama-outpaint-baseline-7a53b73a52f0-r1": "7a53b73a52f0",
+   "panorama-outpaint-cache-034a89543b10-r0": "034a89543b10",
+   "panorama-outpaint-cache-034a89543b10-r1": "034a89543b10",
+   "panorama-seam-baseline-c5989c1d7bda-r0": "c5989c1d7bda",
+   "panorama-seam-baseline-c5989c1d7bda-r1": "c5989c1d7bda",
+   "panorama-seam-cache-2270362e3b1d-r0": "2270362e3b1d",
+   "panorama-seam-cache-2270362e3b1d-r1": "2270362e3b1d"
+  }
+ },
+ "reported_by": {
+  "head": "1076559ddcfc854ac457a013a8973fa971c3962a",
+  "code": {
+   "backend": "619940996d458f692d094ab05be6afb73e188dfb",
+   "tools": "532065e668b7f08ab6069d8a50e752b56692e7af",
+   "frontend/src": "59d8ce6dc36c4ca8a0762dd2515588ea5953d389",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "browser_evidence": []
+}

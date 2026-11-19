@@ -4,6 +4,110 @@
   "prose_paths": ["docs/verification/dialogue-action-roles.md"],
   "flows": [
     {
+      "id": "panorama-still-browser",
+      "title": "Capture, reopen and reinsert a Panorama view in the browser editor",
+      "kind": "browser",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I -c \"import os,pathlib,subprocess,sys; h=os.environ['WIKI_VERIFICATION_HEAD']; assert len(h)==40 and set(h)<=set('0123456789abcdef'), 'Invalid requested commit'; e={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'}}; e.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull); g=['C:/Program Files/Git/cmd/git.exe' if os.name=='nt' else '/usr/bin/git','--no-replace-objects','-c','core.fsmonitor=false']; assert subprocess.check_output(g+['rev-parse','HEAD'],env=e,timeout=30).decode().strip()==h, 'Requested commit differs from the checkout'; sys.argv[1:1]=['--panorama','browser']; __file__=str(pathlib.Path('tools/verify_dialogue_local.py').absolute()); exec(compile(subprocess.check_output(g+['cat-file','blob',h+':tools/verify_dialogue_local.py'],env=e,timeout=30),__file__,'exec'))\"",
+      "paths": [
+        "backend/studio/*",
+        "backend/tests/test_panorama*",
+        "frontend/src/*",
+        "frontend/src-tauri/*",
+        "frontend/package*.json",
+        "frontend/index.html",
+        "frontend/vite.config.*",
+        "tools/verify_panorama*",
+        "assets/panorama/samples/*",
+        "tools/panorama_fixture.py",
+        "tools/verify_dialogue_local.py",
+        "verification.json",
+        "requirements.txt"
+      ],
+      "environments": [
+        "api",
+        "dataset",
+        "settings"
+      ],
+      "assertions": [
+        {
+          "id": "generation",
+          "expected": "A camera capture of the retained Studio text-to-image sample returns from native editing at its saved geometry and exports successfully"
+        },
+        {
+          "id": "geometry",
+          "expected": "Reopened captures keep their saved geometry and edits through export"
+        },
+        {
+          "id": "rejections",
+          "expected": "Rejected seam and outpaint jobs preserve every stored job, artifact and output file"
+        },
+        {
+          "id": "ownership",
+          "expected": "A late scene load cannot replace a newly created scene"
+        },
+        {
+          "id": "identity",
+          "expected": "The real editor and its API run on the requested build and isolated host"
+        },
+        {
+          "id": "cleanup",
+          "expected": "Owned application and web server exit after the run"
+        }
+      ]
+    },
+    {
+      "id": "panorama-still-desktop",
+      "title": "Capture, reopen and reinsert a Panorama view in the desktop editor",
+      "kind": "desktop",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I -c \"import os,pathlib,subprocess,sys; h=os.environ['WIKI_VERIFICATION_HEAD']; assert len(h)==40 and set(h)<=set('0123456789abcdef'), 'Invalid requested commit'; e={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'}}; e.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull); g=['C:/Program Files/Git/cmd/git.exe' if os.name=='nt' else '/usr/bin/git','--no-replace-objects','-c','core.fsmonitor=false']; assert subprocess.check_output(g+['rev-parse','HEAD'],env=e,timeout=30).decode().strip()==h, 'Requested commit differs from the checkout'; sys.argv[1:1]=['--panorama','desktop']; __file__=str(pathlib.Path('tools/verify_dialogue_local.py').absolute()); exec(compile(subprocess.check_output(g+['cat-file','blob',h+':tools/verify_dialogue_local.py'],env=e,timeout=30),__file__,'exec'))\"",
+      "paths": [
+        "backend/studio/*",
+        "backend/tests/test_panorama*",
+        "frontend/src/*",
+        "frontend/src-tauri/*",
+        "frontend/package*.json",
+        "frontend/index.html",
+        "frontend/vite.config.*",
+        "tools/verify_panorama*",
+        "assets/panorama/samples/*",
+        "tools/panorama_fixture.py",
+        "tools/verify_dialogue_local.py",
+        "verification.json",
+        "requirements.txt"
+      ],
+      "environments": [
+        "api",
+        "dataset",
+        "settings"
+      ],
+      "assertions": [
+        {
+          "id": "generation",
+          "expected": "A camera capture of the retained Studio text-to-image sample returns from native editing at its saved geometry and exports successfully"
+        },
+        {
+          "id": "geometry",
+          "expected": "Reopened captures keep their saved geometry and edits through export"
+        },
+        {
+          "id": "rejections",
+          "expected": "Rejected seam and outpaint jobs preserve every stored job, artifact and output file"
+        },
+        {
+          "id": "ownership",
+          "expected": "A late scene load cannot replace a newly created scene"
+        },
+        {
+          "id": "identity",
+          "expected": "The real editor and its API run on the requested build and isolated host"
+        },
+        {
+          "id": "cleanup",
+          "expected": "Owned application and web server exit after the run"
+        }
+      ]
+    },
+    {
       "id": "comic-dialogue-editor",
       "title": "Generate, validate, save, reopen and export comic dialogue in the editor",
       "kind": "browser",

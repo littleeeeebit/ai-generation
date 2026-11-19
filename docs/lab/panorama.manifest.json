@@ -1,0 +1,285 @@
+{
+ "about": "Pinned Panorama still workflows on synthetic assets; 2 MP camera and 4 MP ERP. Baseline and KV-cache trials differ only in caching. Failures stay open.",
+ "baseline_env": {
+  "STUDIO_COMPILE": "0"
+ },
+ "workloads": {
+  "panorama-capture": {
+   "pipeline": "panorama.edit",
+   "panorama": {
+    "assets": {
+     "village": {
+      "path": "artifacts/panorama/fixtures/village.png",
+      "sha256": "b665122e8fda7a8af5fca9c327bf8f746c2d503ca24b0cbbc696ca1625140026"
+     },
+     "sticker": {
+      "path": "artifacts/panorama/fixtures/sticker.png",
+      "sha256": "f6463a6b1b5bc33f16b182cf79f5a02533eda6347bb3ed60a401516ba47a3ca1"
+     }
+    },
+    "scene": {
+     "title": "Frozen synthetic panorama",
+     "coverage": 360,
+     "width": 2880,
+     "background": "village",
+     "camera": {
+      "yaw": 179,
+      "pitch": 0,
+      "roll": 20,
+      "hfov": 90,
+      "width": 1448,
+      "height": 1448
+     },
+     "stickers": [
+      {
+       "id": "alpha",
+       "asset": "sticker",
+       "opacity": 0.75,
+       "camera": {
+        "yaw": 179,
+        "pitch": 30,
+        "roll": 20,
+        "hfov": 30,
+        "width": 128,
+        "height": 128
+       }
+      }
+     ]
+    }
+   },
+   "request": {
+    "prompt": "Change the red roofs to blue. Keep the houses, sky, ground and circular sticker in exactly the same positions. Preserve the flat illustration style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "capture",
+    "cache": false
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/qwen-image-2.1",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1440,
+     1440
+    ]
+   },
+   "explicit_offload": true,
+   "stall_s": 300,
+   "max_s": 2400
+  },
+  "panorama-outpaint": {
+   "pipeline": "panorama.edit",
+   "panorama": {
+    "assets": {
+     "village": {
+      "path": "artifacts/panorama/fixtures/village.png",
+      "sha256": "b665122e8fda7a8af5fca9c327bf8f746c2d503ca24b0cbbc696ca1625140026"
+     },
+     "sticker": {
+      "path": "artifacts/panorama/fixtures/sticker.png",
+      "sha256": "f6463a6b1b5bc33f16b182cf79f5a02533eda6347bb3ed60a401516ba47a3ca1"
+     }
+    },
+    "scene": {
+     "title": "Frozen synthetic panorama",
+     "coverage": 360,
+     "width": 2880,
+     "camera": {
+      "yaw": 179,
+      "pitch": 0,
+      "roll": 20,
+      "hfov": 90,
+      "width": 1448,
+      "height": 1448
+     },
+     "stickers": [
+      {
+       "id": "village",
+       "asset": "village",
+       "camera": {
+        "yaw": 0,
+        "pitch": 0,
+        "roll": 0,
+        "hfov": 100,
+        "width": 2048,
+        "height": 1024
+       }
+      }
+     ],
+     "background_color": "#00ff00"
+    }
+   },
+   "request": {
+    "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the houses and meadow around the horizon in the same flat illustration style. Match both edges.",
+    "seed": 1234,
+    "steps": 25,
+    "mode": "outpaint",
+    "cache": false
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/qwen-image-2.1",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     2880,
+     1440
+    ],
+    "min_green_fill": 0.5,
+    "continuous_wrap": true
+   },
+   "explicit_offload": true,
+   "stall_s": 300,
+   "max_s": 2400
+  },
+  "panorama-seam": {
+   "pipeline": "panorama.edit",
+   "panorama": {
+    "assets": {
+     "village": {
+      "path": "artifacts/panorama/fixtures/village.png",
+      "sha256": "b665122e8fda7a8af5fca9c327bf8f746c2d503ca24b0cbbc696ca1625140026"
+     },
+     "sticker": {
+      "path": "artifacts/panorama/fixtures/sticker.png",
+      "sha256": "f6463a6b1b5bc33f16b182cf79f5a02533eda6347bb3ed60a401516ba47a3ca1"
+     }
+    },
+    "scene": {
+     "title": "Frozen synthetic panorama",
+     "coverage": 360,
+     "width": 2880,
+     "background": "village",
+     "camera": {
+      "yaw": 179,
+      "pitch": 0,
+      "roll": 20,
+      "hfov": 90,
+      "width": 1448,
+      "height": 1448
+     },
+     "stickers": [
+      {
+       "id": "alpha",
+       "asset": "sticker",
+       "opacity": 0.75,
+       "camera": {
+        "yaw": 179,
+        "pitch": 30,
+        "roll": 20,
+        "hfov": 30,
+        "width": 128,
+        "height": 128
+       }
+      }
+     ]
+    }
+   },
+   "request": {
+    "prompt": "Repair the vertical join in the centre. Preserve the village, meadow and sky in the same flat illustration style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "seam",
+    "cache": false
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/qwen-image-2.1",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     2880,
+     1440
+    ],
+    "continuous_wrap": true
+   },
+   "explicit_offload": true,
+   "stall_s": 300,
+   "max_s": 2400
+  }
+ },
+ "cases": [
+  {
+   "id": "panorama-capture-baseline",
+   "workload": "panorama-capture",
+   "role": "baseline",
+   "candidate": null,
+   "request": {
+    "cache": false
+   },
+   "repeats": 2,
+   "attempts": 1
+  },
+  {
+   "id": "panorama-capture-cache",
+   "workload": "panorama-capture",
+   "role": "candidate",
+   "candidate": "qwen21-kv-cache",
+   "request": {
+    "cache": true
+   },
+   "repeats": 2,
+   "attempts": 1
+  },
+  {
+   "id": "panorama-outpaint-baseline",
+   "workload": "panorama-outpaint",
+   "role": "baseline",
+   "candidate": null,
+   "request": {
+    "cache": false
+   },
+   "repeats": 2,
+   "attempts": 1
+  },
+  {
+   "id": "panorama-outpaint-cache",
+   "workload": "panorama-outpaint",
+   "role": "candidate",
+   "candidate": "qwen21-kv-cache",
+   "request": {
+    "cache": true
+   },
+   "repeats": 2,
+   "attempts": 1
+  },
+  {
+   "id": "panorama-seam-baseline",
+   "workload": "panorama-seam",
+   "role": "baseline",
+   "candidate": null,
+   "request": {
+    "cache": false
+   },
+   "repeats": 2,
+   "attempts": 1
+  },
+  {
+   "id": "panorama-seam-cache",
+   "workload": "panorama-seam",
+   "role": "candidate",
+   "candidate": "qwen21-kv-cache",
+   "request": {
+    "cache": true
+   },
+   "repeats": 2,
+   "attempts": 1
+  }
+ ]
+}

@@ -1,0 +1,1253 @@
+{
+  "id": "928ec5d3-2b4d-47e7-9008-2b85b1ce0771",
+  "title": "짐을 들어 줄까?",
+  "revision": 8,
+  "created_at": "2026-11-19T03:38:38.793685Z",
+  "updated_at": "2026-11-19T03:39:14.667943Z",
+  "settings": {
+    "max_chars": 40,
+    "bubbles_per_panel": 3,
+    "colour_mode": "colour",
+    "style_tags": "",
+    "style_loras": [],
+    "male_baseline": "solo, full body, standing, looking at viewer, white background, simple background",
+    "female_baseline": "solo, full body, standing, looking at viewer, white background, simple background",
+    "expand": null,
+    "candidates": 1,
+    "detail_faces": false,
+    "detail_strength": 0.4,
+    "colour_match": false,
+    "scene_colour": {},
+    "unify": {
+      "enabled": false,
+      "strength": 0.25,
+      "steps": 30,
+      "retain_pose": false,
+      "original": []
+    },
+    "upscale": {
+      "enabled": false,
+      "panels": {},
+      "original": []
+    },
+    "renderer": "hybrid",
+    "cfg_end": 0.6
+  },
+  "pages": [
+    {
+      "id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+      "index": 0,
+      "side": "left",
+      "panels": [
+        {
+          "id": "357d2bff-33dd-4b4c-b72e-de68871a1f68",
+          "order": 0,
+          "polygon": [
+            [
+              0.51,
+              0.05
+            ],
+            [
+              0.94,
+              0.05
+            ],
+            [
+              0.94,
+              0.3311
+            ],
+            [
+              0.51,
+              0.3311
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "lines": [
+            {
+              "id": "2cfc2b36-5828-46db-bca7-fa5ded3c925a",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "도와줄까?"
+            }
+          ],
+          "leads": [
+            1,
+            2
+          ],
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "shot": "wide",
+          "angle": "eye_level",
+          "extras": [],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "bd46a1d5-bae1-4f38-824a-531f654b06b9",
+          "order": 1,
+          "polygon": [
+            [
+              0.06,
+              0.05
+            ],
+            [
+              0.49,
+              0.05
+            ],
+            [
+              0.49,
+              0.3311
+            ],
+            [
+              0.06,
+              0.3311
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "lines": [
+            {
+              "id": "49c8d26c-80de-4988-bf3d-81c5c70012d4",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "도와줄래?"
+            }
+          ],
+          "leads": [
+            1,
+            2
+          ],
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "shot": "bust",
+          "angle": "eye_level",
+          "extras": [],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "8a7e34eb-e478-4433-8118-0ee5cafca7f2",
+          "order": 2,
+          "polygon": [
+            [
+              0.51,
+              0.3595
+            ],
+            [
+              0.94,
+              0.3595
+            ],
+            [
+              0.94,
+              0.6406000000000001
+            ],
+            [
+              0.51,
+              0.6406000000000001
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "lines": [
+            {
+              "id": "68426a17-bd8b-4269-99f7-50a47cc64364",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "난 네 짐을 들어 줄 수 없어."
+            }
+          ],
+          "leads": [
+            1,
+            2
+          ],
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "shot": "cowboy",
+          "angle": "eye_level",
+          "extras": [],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "150102a7-4548-4468-a133-b125a965b713",
+          "order": 3,
+          "polygon": [
+            [
+              0.06,
+              0.3595
+            ],
+            [
+              0.49,
+              0.3595
+            ],
+            [
+              0.49,
+              0.6406000000000001
+            ],
+            [
+              0.06,
+              0.6406000000000001
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "lines": [
+            {
+              "id": "22b52f25-e495-42cd-9a6c-78763bc03039",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "난 네 짐을 들어 주고 있었어."
+            }
+          ],
+          "leads": [
+            1,
+            2
+          ],
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "shot": "bust",
+          "angle": "eye_level",
+          "extras": [],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        },
+        {
+          "id": "eaa39d38-29ac-4ddb-b86b-ea70f1a94437",
+          "order": 4,
+          "polygon": [
+            [
+              0.06,
+              0.6689
+            ],
+            [
+              0.94,
+              0.6689
+            ],
+            [
+              0.94,
+              0.9500000000000001
+            ],
+            [
+              0.06,
+              0.9500000000000001
+            ]
+          ],
+          "border": {
+            "enabled": true,
+            "width": 6
+          },
+          "bleed_edges": [],
+          "edge_intent": "unclassified",
+          "edge_source": null,
+          "crop": {
+            "mode": "cover",
+            "focal": [
+              0.5,
+              0.5
+            ]
+          },
+          "prompt": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "lines": [
+            {
+              "id": "7bf5371c-887a-4732-816a-aec8182b529c",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "나는 아이를 학교 앞까지 데려다줄게."
+            }
+          ],
+          "leads": [
+            1,
+            2
+          ],
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "shot": "wide",
+          "angle": "eye_level",
+          "extras": [],
+          "colour_mode": null,
+          "continues_from": null,
+          "continuation_strength": 0.45,
+          "continuation_focus": null,
+          "pose": {
+            "mode": "auto",
+            "pose_id": null,
+            "pose_revision": null,
+            "strength": 0.7,
+            "start": 0,
+            "end": 0.8,
+            "fit": "contain"
+          },
+          "controls": [],
+          "anchors": [],
+          "protected": [],
+          "mirror": false,
+          "staging_kept": null,
+          "image_id": null,
+          "seed": null,
+          "render_size": null
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "dc805719-f654-4152-b6d2-2eb4da334d8e",
+          "line_id": "2cfc2b36-5828-46db-bca7-fa5ded3c925a",
+          "mode": "vector",
+          "generated": null,
+          "box": {
+            "x": 0.62,
+            "y": 0.07,
+            "w": 0.3,
+            "h": 0.14
+          },
+          "tail": null,
+          "rotation": 0,
+          "style_overrides": {
+            "font_id": null
+          },
+          "position_locked": false
+        },
+        {
+          "id": "a6d36a80-b208-400c-9068-3491137ce31d",
+          "line_id": "49c8d26c-80de-4988-bf3d-81c5c70012d4",
+          "mode": "vector",
+          "generated": null,
+          "box": {
+            "x": 0.17,
+            "y": 0.07,
+            "w": 0.3,
+            "h": 0.14
+          },
+          "tail": null,
+          "rotation": 0,
+          "style_overrides": {
+            "font_id": null
+          },
+          "position_locked": false
+        },
+        {
+          "id": "388ce768-e157-4d7a-88f5-eefe1b8b758d",
+          "line_id": "68426a17-bd8b-4269-99f7-50a47cc64364",
+          "mode": "vector",
+          "generated": null,
+          "box": {
+            "x": 0.62,
+            "y": 0.3795,
+            "w": 0.3,
+            "h": 0.14
+          },
+          "tail": null,
+          "rotation": 0,
+          "style_overrides": {
+            "font_id": null
+          },
+          "position_locked": false
+        },
+        {
+          "id": "d2b670e9-168a-417c-bf1e-8bc94a71d33a",
+          "line_id": "22b52f25-e495-42cd-9a6c-78763bc03039",
+          "mode": "vector",
+          "generated": null,
+          "box": {
+            "x": 0.17,
+            "y": 0.3795,
+            "w": 0.3,
+            "h": 0.14
+          },
+          "tail": null,
+          "rotation": 0,
+          "style_overrides": {
+            "font_id": null
+          },
+          "position_locked": false
+        },
+        {
+          "id": "0f10f60a-e248-486e-ba5c-21bf83cc2771",
+          "line_id": "7bf5371c-887a-4732-816a-aec8182b529c",
+          "mode": "vector",
+          "generated": null,
+          "box": {
+            "x": 0.62,
+            "y": 0.6889,
+            "w": 0.3,
+            "h": 0.14
+          },
+          "tail": null,
+          "rotation": 0,
+          "style_overrides": {
+            "font_id": null
+          },
+          "position_locked": false
+        }
+      ],
+      "sfx": [],
+      "layout_id": null
+    }
+  ],
+  "scenes": [
+    {
+      "id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+      "location_id": null,
+      "lighting_tags": "",
+      "time_tags": "",
+      "staging": [
+        "lead:1",
+        "lead:2"
+      ],
+      "setting": "A small shop doorway and a clear pavement in afternoon light."
+    }
+  ],
+  "cast": null,
+  "sheets": [
+    {
+      "kind": "character",
+      "id": 1,
+      "name": "미나",
+      "tags": "1girl, red hair, green jacket",
+      "loras": [],
+      "hash": "a2cffeca38138a90e33f6ed8b42d72e5e29d9b1ba3349f1883778ec0464d2158",
+      "live": "same"
+    },
+    {
+      "kind": "character",
+      "id": 2,
+      "name": "준",
+      "tags": "1boy, black hair, blue hoodie",
+      "loras": [],
+      "hash": "c6e0ef399b8ad874d5560f05653da413db093aaf47dff80b8221d343508a250c",
+      "live": "same"
+    }
+  ],
+  "panels": {},
+  "script": {
+    "beats": {
+      "version": 1,
+      "beats": [
+        {
+          "id": "aec3b321-8cca-49bd-ab3c-bbd2fe2a6de0",
+          "summary": "가게 앞에서 준이 커다란 상자를 든 채 잠시 멈춘다. 미나가 무거워 보이는 짐을 나눠 들어 주겠다고 제안한다. 미나가 행동하고 준이 도움을 받는 장면이며, 준에게 자기 짐을 들어 달라는 부탁이 아니다.",
+          "scene_hint": "가게 앞 오후",
+          "purpose": "도움의 방향을 분명히 함",
+          "cast_refs": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "a80ba998-830b-4446-8045-ed9270957b04",
+          "summary": "미나가 바닥에 내려놓은 가방을 가리키며 준에게 잠깐 들어 달라고 부탁한다. 준이 행동하고 미나가 도움을 받는다. 둘 다 어떤 가방을 말하는지 보고 있으므로 대사로 물건의 소유자를 설명할 필요는 없다.",
+          "scene_hint": "가게 앞 오후",
+          "purpose": "도움의 방향을 분명히 함",
+          "cast_refs": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "13829434-9e09-4685-9942-2f08b143aa3f",
+          "summary": "준이 손을 내밀자 미나는 준이 자기 가방을 들어 줄 필요는 없다고 거절한다. 미나가 도움을 받지 않겠다는 말이며 준을 돕지 않겠다는 말이 아니다.",
+          "scene_hint": "가게 앞 오후",
+          "purpose": "도움의 방향을 분명히 함",
+          "cast_refs": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "7a23334d-8ead-43bf-b243-cd4ca4b3b651",
+          "summary": "준은 커다란 상자 때문에 두 손이 꽉 차서 미나의 짐까지 맡을 수 없다고 말한다. 준이 행동할 수 없고 미나가 도움을 받지 못한다. 못 돕는다는 뜻과 손이 차 있다는 이유를 유지한다.",
+          "scene_hint": "가게 앞 오후",
+          "purpose": "도움의 방향을 분명히 함",
+          "cast_refs": [
+            1,
+            2
+          ]
+        },
+        {
+          "id": "b2eb597b-e294-497c-bb74-e818360355c1",
+          "summary": "준은 조금 전까지 미나의 짐을 계속 나르고 있던 일을 속으로 회상한다. 준이 행동하고 미나가 도움을 받았으며, 과거에 계속 돕고 있었다는 뜻이다. 화자는 준이며 속말로 쓴다.",
+          "scene_hint": "가게 앞 오후",
+          "purpose": "도움의 방향을 분명히 함",
+          "cast_refs": [
+            1,
+            2
+          ]
+        }
+      ],
+      "source_snapshot_hash": null
+    },
+    "beats_hash": "7628328730290b8efe90821eb5724de818c0ccab67cfe5bae179e0cbf86e999a",
+    "beats_status": "accepted",
+    "beats_edited": false,
+    "beats_run": null,
+    "beats_replaced": [],
+    "split": {
+      "version": 1,
+      "pages": [
+        {
+          "id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+          "index": 0,
+          "side": "left",
+          "beat_ids": [
+            "aec3b321-8cca-49bd-ab3c-bbd2fe2a6de0",
+            "a80ba998-830b-4446-8045-ed9270957b04",
+            "13829434-9e09-4685-9942-2f08b143aa3f",
+            "7a23334d-8ead-43bf-b243-cd4ca4b3b651",
+            "b2eb597b-e294-497c-bb74-e818360355c1"
+          ],
+          "continued_beat_ids": [],
+          "summary": "가게 앞에서 두 친구 미나와 준이 짐을 옮긴다. 다섯 비트를 각각 한 컷씩 그려 제안, 부탁, 거절, 불가능, 준이 과거에 미나를 돕고 있었던 회상을 보여 준다. 둘은 서로 반말을 쓴다.",
+          "target_panel_count": 5,
+          "emphasis_hint": "",
+          "turn_hook": null
+        }
+      ],
+      "source_snapshot_hash": null
+    },
+    "split_hash": "70989009b6d3628907b25d91ecfe643f6da672583f6475eba1c2a6cd7bf816e1",
+    "split_status": "accepted",
+    "split_edited": false,
+    "split_run": null,
+    "split_replaced": [],
+    "split_errors": [],
+    "split_plan": {
+      "added": [],
+      "rebuilt": [],
+      "removed": []
+    },
+    "split_removed": [],
+    "panels": {
+      "version": 1,
+      "scenes": [
+        {
+          "id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "location_id": null,
+          "lighting_tags": "",
+          "time_tags": "",
+          "staging": [
+            "lead:1",
+            "lead:2"
+          ],
+          "setting": "A small shop doorway and a clear pavement in afternoon light."
+        }
+      ],
+      "extras": [],
+      "panels": [
+        {
+          "id": "357d2bff-33dd-4b4c-b72e-de68871a1f68",
+          "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+          "order": 0,
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "cast_refs": [
+            "lead:1",
+            "lead:2"
+          ],
+          "shot": "wide",
+          "angle": "eye_level",
+          "action_tags": "",
+          "composition": "",
+          "visual_tags": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "emphasis": 0.4,
+          "continues_from": null,
+          "lines": [
+            {
+              "id": "2cfc2b36-5828-46db-bca7-fa5ded3c925a",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "도와줄까?"
+            }
+          ],
+          "sfx": []
+        },
+        {
+          "id": "bd46a1d5-bae1-4f38-824a-531f654b06b9",
+          "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+          "order": 1,
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "cast_refs": [
+            "lead:1",
+            "lead:2"
+          ],
+          "shot": "bust",
+          "angle": "eye_level",
+          "action_tags": "",
+          "composition": "",
+          "visual_tags": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "emphasis": 0.4,
+          "continues_from": null,
+          "lines": [
+            {
+              "id": "49c8d26c-80de-4988-bf3d-81c5c70012d4",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "도와줄래?"
+            }
+          ],
+          "sfx": []
+        },
+        {
+          "id": "8a7e34eb-e478-4433-8118-0ee5cafca7f2",
+          "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+          "order": 2,
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "cast_refs": [
+            "lead:1",
+            "lead:2"
+          ],
+          "shot": "cowboy",
+          "angle": "eye_level",
+          "action_tags": "",
+          "composition": "",
+          "visual_tags": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "emphasis": 0.4,
+          "continues_from": null,
+          "lines": [
+            {
+              "id": "68426a17-bd8b-4269-99f7-50a47cc64364",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "난 네 짐을 들어 줄 수 없어."
+            }
+          ],
+          "sfx": []
+        },
+        {
+          "id": "150102a7-4548-4468-a133-b125a965b713",
+          "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+          "order": 3,
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "cast_refs": [
+            "lead:1",
+            "lead:2"
+          ],
+          "shot": "bust",
+          "angle": "eye_level",
+          "action_tags": "",
+          "composition": "",
+          "visual_tags": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "emphasis": 0.4,
+          "continues_from": null,
+          "lines": [
+            {
+              "id": "22b52f25-e495-42cd-9a6c-78763bc03039",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "난 네 짐을 들어 주고 있었어."
+            }
+          ],
+          "sfx": []
+        },
+        {
+          "id": "eaa39d38-29ac-4ddb-b86b-ea70f1a94437",
+          "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+          "order": 4,
+          "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+          "cast_refs": [
+            "lead:1",
+            "lead:2"
+          ],
+          "shot": "wide",
+          "angle": "eye_level",
+          "action_tags": "",
+          "composition": "",
+          "visual_tags": "",
+          "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+          "outfits": {
+            "lead:1": "green jacket",
+            "lead:2": "blue hoodie"
+          },
+          "emphasis": 0.9,
+          "continues_from": null,
+          "lines": [
+            {
+              "id": "7bf5371c-887a-4732-816a-aec8182b529c",
+              "speaker_ref": "lead:1",
+              "emotion": "normal",
+              "text": "나는 아이를 학교 앞까지 데려다줄게."
+            }
+          ],
+          "sfx": []
+        }
+      ],
+      "source_snapshot_hash": "a97a8cc61080ab12eb1d7f687fe7e48e5d0356c6b79de84dd46a49e75d713c9c",
+      "settled": []
+    },
+    "panels_hash": "11ce57c2b787d8cd1e58ad2166ab7f6b2f1e4898599c079cb708630eb0e68100",
+    "panels_status": "accepted",
+    "panels_edited": false,
+    "panels_run": {
+      "id": "a99b7dd2-00f6-49b5-86ba-a100c09e989c",
+      "job_id": 1,
+      "status": "accepted",
+      "error": null,
+      "input": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite"
+      },
+      "result": {
+        "version": 1,
+        "scenes": [
+          {
+            "id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+            "location_id": null,
+            "lighting_tags": "",
+            "time_tags": "",
+            "staging": [
+              "lead:1",
+              "lead:2"
+            ],
+            "setting": "A small shop doorway and a clear pavement in afternoon light."
+          }
+        ],
+        "extras": [],
+        "panels": [
+          {
+            "id": "357d2bff-33dd-4b4c-b72e-de68871a1f68",
+            "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+            "order": 0,
+            "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+            "cast_refs": [
+              "lead:1",
+              "lead:2"
+            ],
+            "shot": "wide",
+            "angle": "eye_level",
+            "action_tags": "",
+            "composition": "",
+            "visual_tags": "",
+            "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+            "outfits": {
+              "lead:1": "green jacket",
+              "lead:2": "blue hoodie"
+            },
+            "emphasis": 0.4,
+            "continues_from": null,
+            "lines": [
+              {
+                "id": "2cfc2b36-5828-46db-bca7-fa5ded3c925a",
+                "speaker_ref": "lead:1",
+                "emotion": "normal",
+                "text": "도와줄까?"
+              }
+            ],
+            "sfx": []
+          },
+          {
+            "id": "bd46a1d5-bae1-4f38-824a-531f654b06b9",
+            "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+            "order": 1,
+            "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+            "cast_refs": [
+              "lead:1",
+              "lead:2"
+            ],
+            "shot": "bust",
+            "angle": "eye_level",
+            "action_tags": "",
+            "composition": "",
+            "visual_tags": "",
+            "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+            "outfits": {
+              "lead:1": "green jacket",
+              "lead:2": "blue hoodie"
+            },
+            "emphasis": 0.4,
+            "continues_from": null,
+            "lines": [
+              {
+                "id": "49c8d26c-80de-4988-bf3d-81c5c70012d4",
+                "speaker_ref": "lead:1",
+                "emotion": "normal",
+                "text": "도와줄래?"
+              }
+            ],
+            "sfx": []
+          },
+          {
+            "id": "8a7e34eb-e478-4433-8118-0ee5cafca7f2",
+            "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+            "order": 2,
+            "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+            "cast_refs": [
+              "lead:1",
+              "lead:2"
+            ],
+            "shot": "cowboy",
+            "angle": "eye_level",
+            "action_tags": "",
+            "composition": "",
+            "visual_tags": "",
+            "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+            "outfits": {
+              "lead:1": "green jacket",
+              "lead:2": "blue hoodie"
+            },
+            "emphasis": 0.4,
+            "continues_from": null,
+            "lines": [
+              {
+                "id": "68426a17-bd8b-4269-99f7-50a47cc64364",
+                "speaker_ref": "lead:1",
+                "emotion": "normal",
+                "text": "난 네 짐을 들어 줄 수 없어."
+              }
+            ],
+            "sfx": []
+          },
+          {
+            "id": "150102a7-4548-4468-a133-b125a965b713",
+            "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+            "order": 3,
+            "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+            "cast_refs": [
+              "lead:1",
+              "lead:2"
+            ],
+            "shot": "bust",
+            "angle": "eye_level",
+            "action_tags": "",
+            "composition": "",
+            "visual_tags": "",
+            "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+            "outfits": {
+              "lead:1": "green jacket",
+              "lead:2": "blue hoodie"
+            },
+            "emphasis": 0.4,
+            "continues_from": null,
+            "lines": [
+              {
+                "id": "22b52f25-e495-42cd-9a6c-78763bc03039",
+                "speaker_ref": "lead:1",
+                "emotion": "normal",
+                "text": "난 네 짐을 들어 주고 있었어."
+              }
+            ],
+            "sfx": []
+          },
+          {
+            "id": "eaa39d38-29ac-4ddb-b86b-ea70f1a94437",
+            "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+            "order": 4,
+            "scene_id": "549a92cc-2711-4797-bc88-7ee27244bd1b",
+            "cast_refs": [
+              "lead:1",
+              "lead:2"
+            ],
+            "shot": "wide",
+            "angle": "eye_level",
+            "action_tags": "",
+            "composition": "",
+            "visual_tags": "",
+            "prose": "Two friends stand outside a small shop, with the girl on the right and the boy on the left. Their hands and the bags they carry are visible against the plain wall. Soft afternoon light falls on the pavement and the shop doorway behind them. The camera keeps their ordinary proportions clear and leaves space above their heads. Their expressions and gestures make the direction of the help understandable within the scene. The wide doorway and the clean pavement keep the background easy to recognize. Both friends remain fully inside their panel borders.",
+            "outfits": {
+              "lead:1": "green jacket",
+              "lead:2": "blue hoodie"
+            },
+            "emphasis": 0.9,
+            "continues_from": null,
+            "lines": [
+              {
+                "id": "7bf5371c-887a-4732-816a-aec8182b529c",
+                "speaker_ref": "lead:1",
+                "emotion": "normal",
+                "text": "나는 아이를 학교 앞까지 데려다줄게."
+              }
+            ],
+            "sfx": []
+          }
+        ],
+        "source_snapshot_hash": "a97a8cc61080ab12eb1d7f687fe7e48e5d0356c6b79de84dd46a49e75d713c9c",
+        "settled": []
+      },
+      "usage": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "calls": [
+          {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite",
+            "seconds": 0,
+            "offline_fixture": true
+          },
+          {
+            "provider": "gemini",
+            "model": "gemini-3.5-flash-lite",
+            "seconds": 0,
+            "offline_fixture": true,
+            "spoken": 5,
+            "rewritten": 4,
+            "retained": [
+              {
+                "key": "L5",
+                "reason": "surface"
+              }
+            ]
+          }
+        ],
+        "budget": {
+          "prompt": 4678,
+          "output": 11773,
+          "panels": 5,
+          "context": 1048576,
+          "output_limit": 65536
+        }
+      },
+      "warning": null,
+      "cancelling": false,
+      "budget": {
+        "prompt": 4678,
+        "output": 11773,
+        "panels": 5,
+        "context": 1048576,
+        "output_limit": 65536
+      }
+    },
+    "panels_replaced": [],
+    "panels_errors": [],
+    "panels_plan": [
+      1
+    ],
+    "craft": [
+      {
+        "page_id": "47afff39-9873-4831-bdf3-eebae9ca01e3",
+        "page": 1,
+        "rows": [
+          {
+            "rule": "panels",
+            "status": "pass",
+            "value": 5,
+            "limit": [
+              4,
+              6
+            ],
+            "refuses": false
+          },
+          {
+            "rule": "shots",
+            "status": "pass",
+            "value": 1,
+            "limit": 2,
+            "refuses": true
+          },
+          {
+            "rule": "opens_wide",
+            "status": "pass",
+            "value": [
+              "wide"
+            ],
+            "limit": [
+              "wide",
+              "full_body"
+            ],
+            "refuses": true
+          },
+          {
+            "rule": "dominant",
+            "status": "pass",
+            "value": 0.5,
+            "limit": 0.3,
+            "refuses": true
+          },
+          {
+            "rule": "close_ups",
+            "status": "pass",
+            "value": 0,
+            "limit": 0,
+            "refuses": true
+          },
+          {
+            "rule": "sfx",
+            "status": "pass",
+            "value": 0,
+            "limit": 8,
+            "refuses": true
+          },
+          {
+            "rule": "lines",
+            "status": "pass",
+            "value": 1,
+            "limit": 3,
+            "refuses": true
+          },
+          {
+            "rule": "tiers",
+            "status": "na",
+            "value": null,
+            "limit": 0,
+            "refuses": false
+          },
+          {
+            "rule": "order",
+            "status": "na",
+            "value": null,
+            "limit": 0,
+            "refuses": false
+          },
+          {
+            "rule": "dominant_area",
+            "status": "na",
+            "value": null,
+            "limit": 0,
+            "refuses": false
+          }
+        ]
+      }
+    ]
+  },
+  "attention": [],
+  "exports": [],
+  "layouts": {},
+  "layout_chooser": {
+    "provider": "jev",
+    "model": "jev-latest",
+    "key_set": false,
+    "providers": [
+      {
+        "id": "jev",
+        "name": "Jev",
+        "model": "jev-latest",
+        "ready": false,
+        "why": "TYPESAFE_API_KEY is not set: enter it in Settings and restart the backend"
+      },
+      {
+        "id": "mica",
+        "name": "Mica",
+        "model": "mica-v0.1-4b-Q5_K_M",
+        "ready": false,
+        "why": "Mica's code is not fetched at the pinned version: run python tools/fetch_mica.py"
+      }
+    ]
+  },
+  "render_estimate": null,
+  "scorer_missing": "scoring needs the provisional scorer (cafeai/cafe_aesthetic): fetch it with `python tools/fetch_comic_scorer.py` (listed on the Models screen), or render 1 candidate, which is not scored",
+  "colour_scenes": {
+    "549a92cc-2711-4797-bc88-7ee27244bd1b": {
+      "reference_panel_id": null,
+      "reference_artifact_id": null,
+      "reference_by": "accepted",
+      "error": null,
+      "strength": 0.5,
+      "run": null
+    }
+  },
+  "colour": {},
+  "unify": {},
+  "unify_run": null,
+  "balloon_art_run": null,
+  "unify_estimate": null,
+  "upscale": {},
+  "upscale_run": null,
+  "upscale_estimate": null,
+  "bubbles": {
+    "47afff39-9873-4831-bdf3-eebae9ca01e3": {
+      "status": "none",
+      "run_id": null,
+      "placements": {},
+      "outdated": false
+    }
+  },
+  "bubbles_run": null,
+  "occupancy": {
+    "357d2bff-33dd-4b4c-b72e-de68871a1f68": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "bd46a1d5-bae1-4f38-824a-531f654b06b9": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "8a7e34eb-e478-4433-8118-0ee5cafca7f2": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "150102a7-4548-4468-a133-b125a965b713": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    },
+    "eaa39d38-29ac-4ddb-b86b-ea70f1a94437": {
+      "image_id": null,
+      "detected": null,
+      "uncertain": "the panel has no art yet, so nothing was detected",
+      "people": 2
+    }
+  },
+  "staging": {},
+  "mirror": {},
+  "run": null
+}

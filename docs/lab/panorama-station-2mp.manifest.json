@@ -1,0 +1,43 @@
+{
+  "about": "Rainy-station 360-degree outpaint diagnostic at the adapter author's 2048 by 1024 test size.",
+  "baseline_env": {"STUDIO_COMPILE": "0"},
+  "workloads": {
+    "station-outpaint": {
+      "pipeline": "panorama.edit",
+      "panorama": {
+        "assets": {
+          "station": {
+            "path": "artifacts/panorama/fixtures/station-anima.png",
+            "sha256": "07c634706cbce526951166096919e722530dfa8b9ee76275f7a568a982df4c6d"
+          }
+        },
+        "scene": {
+          "title": "Rainy station 2 MP outpaint",
+          "width": 2048,
+          "coverage": 360,
+          "background_color": "#00ff00",
+          "stickers": [{
+            "id": "station",
+            "asset": "station",
+            "camera": {"yaw": 0, "pitch": 0, "roll": 0, "hfov": 100, "width": 1024, "height": 1024}
+          }]
+        }
+      },
+      "request": {
+        "prompt": "Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+        "seed": 1234,
+        "steps": 25,
+        "mode": "outpaint",
+        "cache": false
+      },
+      "requires": {"files": ["diffusion_models/qwen-image-2.1", "taggers/pixai-tagger-v1.0", "taggers/gelbooru.csv"]},
+      "contract": {"kind": "image", "count": 1, "size": [2048, 1024], "min_green_fill": 0.5, "continuous_wrap": true},
+      "explicit_offload": true,
+      "stall_s": 300,
+      "max_s": 2400
+    }
+  },
+  "cases": [
+    {"id": "station-outpaint-2mp", "role": "baseline", "candidate": null, "workload": "station-outpaint", "request": {}, "repeats": 1, "attempts": 1}
+  ]
+}

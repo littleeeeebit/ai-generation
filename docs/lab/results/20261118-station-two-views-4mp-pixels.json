@@ -1,0 +1,124 @@
+{
+  "job": 309,
+  "artifact": 218,
+  "source_file": "reference-217.png",
+  "reference_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+  "output_sha256": "e2ccc30355d7f1a3eec1b271c27da3a3be3b3750ef47ec4bba9698411f9e837d",
+  "source_green_fraction": 0.86617,
+  "nearly_opaque_non_green_fraction_in_green": 0.002851,
+  "illustrated_region_nearly_opaque_fraction": 0.973478,
+  "seam_mae": 5.6734,
+  "median_interior_mae": 0.34,
+  "strongest_interior_mae": 4.6606,
+  "raw_contract_problems": [
+    "218.png: 0.29% of green area filled, minimum 50%",
+    "218.png: wrap jump 5.67/255 exceeds strongest interior jump 4.66/255 by more than one level"
+  ],
+  "browser": {
+    "job": 309,
+    "artifact": 218,
+    "source": 217,
+    "sourceScene": "d3757844b3464f74b5b3a8d75ef81793",
+    "scene": "734420792e3e438598485509777a3e48",
+    "frames": [
+      {
+        "name": "passenger",
+        "yaw": -9,
+        "artifact": 220
+      },
+      {
+        "name": "platform",
+        "yaw": 77,
+        "artifact": 222
+      },
+      {
+        "name": "wrap",
+        "yaw": 180,
+        "artifact": 224
+      },
+      {
+        "name": "opposite",
+        "yaw": -104,
+        "artifact": 226
+      }
+    ],
+    "errors": []
+  },
+  "export_fill_alpha_at_most_10_fraction": 0.0,
+  "export_fill_rgb_within_32_of_key_fraction": 0.995689,
+  "raw_fill_alpha_at_most_10_fraction": 0.053667,
+  "raw_fill_rgb_within_32_of_key_fraction": 1.8e-05,
+  "host": {
+    "device_peak_used_gib": 6.716022491455078,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 100.0,
+    "backend_rss_peak_gib": 17.2034912109375,
+    "system_ram_available_min_gib": 12.155998229980469,
+    "process_dedicated_peak_gib": 4.026752471923828,
+    "process_shared_peak_gib": 0.080078125
+  },
+  "timings": {
+    "phases": {
+      "model load": 28.148,
+      "text encode": 7.731,
+      "vae encode": 12.869,
+      "sampling": 848.364,
+      "vae decode": 42.82,
+      "tagging": 80.008
+    },
+    "steps": 25,
+    "total": 1022.072,
+    "other": 2.133,
+    "peak_vram_gib": 3.41,
+    "memory": {
+      "peak_reserved_gib": 3.82,
+      "resident_allocated_gib": 0.01,
+      "resident_reserved_gib": 0.04
+    }
+  },
+  "spill": "none",
+  "warmth": "cold-load",
+  "original_export_contract_problems": [],
+  "rechecked_with_key_tolerance_5": {
+    "raw_4mp": [
+      "218.png: 0.29% of green area filled, minimum 50%",
+      "218.png: wrap jump 5.67/255 exceeds strongest interior jump 4.66/255 by more than one level"
+    ],
+    "export_4mp": [
+      "export.png: 2.27% of green area filled, minimum 50%"
+    ],
+    "raw_2mp": [
+      "207.png: wrap jump 32.08/255 exceeds strongest interior jump 11.83/255 by more than one level"
+    ],
+    "seam_repaired_2mp": []
+  },
+  "cpu_initial_noise_comparison": {
+    "elements": 1036800,
+    "equal": 1036800,
+    "mean_absolute_difference": 0.0,
+    "seed": 1234,
+    "dtype": "bfloat16",
+    "diffusers_bf16_sha256": "8915e987be80b251649e4d49efff32c3a84ec2030f9b45f894e65e5dbecb9263",
+    "upstream_fp32_to_bf16_sha256": "8915e987be80b251649e4d49efff32c3a84ec2030f9b45f894e65e5dbecb9263"
+  },
+  "preprocessor": {
+    "20261118-station-two-views": {
+      "grid_thw": [
+        1,
+        64,
+        128
+      ],
+      "vision_slots": 2048,
+      "input_alpha_min": 255
+    },
+    "20261118-station-two-views-4mp": {
+      "grid_thw": [
+        1,
+        90,
+        180
+      ],
+      "vision_slots": 4050,
+      "input_alpha_min": 255
+    }
+  }
+}

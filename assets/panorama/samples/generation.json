@@ -1,0 +1,51 @@
+{
+  "file": "coastal-station.png",
+  "sha256": "00dc79ece808cc24ef373db33ee78741aedf5efaaec1b3eb0bf695893d2e1dae",
+  "studio_head": "5744c84fcb03261260027f5384903733fbdf5054",
+  "pipeline": "t2i.moss",
+  "job": 1,
+  "artifact": 1,
+  "parents": [],
+  "created_at": "2026-11-18T22:03:18.243839Z",
+  "finished_at": "2026-11-18T22:05:18.236088Z",
+  "width": 1024,
+  "height": 512,
+  "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "Panoramic Japanese animation background painting of a small coastal railway platform at blue hour, after summer rain. A young adult woman in a mustard yellow raincoat stands under the station awning in the right third of the scene. The seaside track curves to the left past a blue station lamp, wet pavement catches reflections from the lit windows of the wooden station building. Ocean and low hills behind the railway, broad sky, horizon near the middle of the wide frame. Panoramic composition, continuous scenery at both ends, crisp hand-painted details, no text or lettering.",
+    "negative_prompt": "",
+    "variant": "base",
+    "ratios": [
+      "2:1"
+    ],
+    "megapixels": 0.5,
+    "steps": 50,
+    "cfg": 3,
+    "shift": 5,
+    "uncond_skip_layer": 22,
+    "seed": 219574,
+    "batch": 1,
+    "reference": null,
+    "reference_strength": 1,
+    "init": null,
+    "strength": 1
+  },
+  "timings": {
+    "phases": {
+      "model load": 57.634,
+      "text encode": 24.347,
+      "sampling": 37.203,
+      "VAE decode": 0.595
+    },
+    "steps": 50,
+    "total": 119.924,
+    "other": 0.145,
+    "peak_vram_gib": 5.99,
+    "memory": {
+      "peak_reserved_gib": 6.14,
+      "resident_allocated_gib": 5.28,
+      "resident_reserved_gib": 6.14
+    }
+  }
+}

@@ -90,18 +90,20 @@ def fill(
     *,
     keep_fp32: tuple[str, ...] = (),
     dtype=None,
-) -> "Arena":
+    contiguous: bool = True,
+) -> "Arena | None":
     """Fill an empty (meta) model from a safetensors file. `names`: model key -> file key.
 
     Every nn.Linear the file stores quantized becomes a QuantLinear first. Plain tensors are cast
     to `dtype` (bf16), or float32 when a name component is in `keep_fp32`. A key the model lacks,
     or a model key the file lacks, fails the load with the list. Returns the Arena that holds the
-    model's tensors."""
+    model's tensors. Non-streamed offloading uses independent allocations so replacing one
+    tensor does not retain the entire original buffer."""
     import torch
     from safetensors import safe_open
 
     dtype = dtype or torch.bfloat16
-    with safe_open(str(path), framework="pt", device="cpu") as f:
+    with safe_open(str(path), framework="pt", device="cpu", backend="mmap" if contiguous else "pread") as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
         quantized = {k.rsplit(".", 1)[0] + "." for k in small}
         # layer_format refuses a format quant does not implement
@@ -127,13 +129,14 @@ def fill(
             else:
                 targets[names[key]] = dtype
         shapes = {k: f.get_slice(k).get_shape() for k in targets}
-        arena = Arena({k: (shapes[k], d) for k, d in targets.items()})
+        arena = Arena({k: (shapes[k], d) for k, d in targets.items()}) if contiguous else None
         read = {}
         for k, target in targets.items():
             t = f.get_tensor(k)
             if target in quant.FORMATS.values() and t.dtype != target:
                 raise WanLoadError(f"{path.name}: {k} is {t.dtype}, its comfy_quant says {target}")
-            read[k] = arena.take(k).copy_(t)
+            # A positional read already owns just this tensor's bytes.
+            read[k] = arena.take(k).copy_(t) if arena else t.to(target)
     model.load_state_dict({key: read[names[key]] for key in have}, strict=True, assign=True)
     for name in replaced:
         model.get_submodule(name).scale = quant.layer_scale(small, f"{name}.")

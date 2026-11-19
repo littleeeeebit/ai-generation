@@ -39,6 +39,7 @@ from sqlalchemy.exc import IntegrityError
 from studio import settings as settings_mod
 from studio import storage
 from studio.api import comic as comic_api
+from studio.api import panorama as panorama_api
 from studio.api.events import Hub
 from studio.comic import export as comic_export
 from studio.comic import runner as comic_runner
@@ -362,6 +363,7 @@ def create_app(
     )
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=HOSTS)
     app.include_router(comic_api.router(settings))
+    app.include_router(panorama_api.router(settings))
 
     def store(request: Request) -> Store:
         return request.app.state.store

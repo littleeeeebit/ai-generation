@@ -1,0 +1,164 @@
+{
+  "source_commit": "39b4708",
+  "input_receipt": "20261118-station-small-reference-full.json",
+  "input_png_sha256": "c42555b0275ae47cb86c0eab73c4281ffec1b9a496fec0cf6d9a343b8fdd9848",
+  "keyed_reference_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+  "job": 332,
+  "request": {
+    "source": 238,
+    "mask": 240,
+    "prompt": "Repair the hard vertical join at the center of this rainy railway station panorama. Paint a continuous dusk sky, hillside silhouette, roof, wires and wet platform across that join. Keep the uniformed attendant and her yellow flag and the passenger beside the train exactly where they stand. Match the lighting and perspective on both sides. Keep the whole image opaque.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "seam",
+    "cache": false,
+    "scene_id": "aa4ed17fe41c4da0b10642467d2c10b0",
+    "capture_id": null,
+    "scene_revision": 7,
+    "seam_shift": 1440
+  },
+  "timings": {
+    "phases": {
+      "model load": 31.342,
+      "text encode": 16.109,
+      "vae encode": 26.776,
+      "sampling": 492.456,
+      "vae decode": 34.916,
+      "tagging": 69.636
+    },
+    "steps": 25,
+    "total": 678.088,
+    "other": 6.853,
+    "peak_vram_gib": 3.41,
+    "memory": {
+      "peak_reserved_gib": 3.82,
+      "resident_allocated_gib": 0.01,
+      "resident_reserved_gib": 0.04
+    }
+  },
+  "seam": {
+    "width": 256,
+    "offset": 0,
+    "blur": 24
+  },
+  "browser": {
+    "scene": "aa4ed17fe41c4da0b10642467d2c10b0",
+    "result_scene": "b94d75d8071f47babc6540c8f6310d43",
+    "camera": {
+      "yaw": 180,
+      "pitch": -10,
+      "roll": 0,
+      "hfov": 78,
+      "vfov": null,
+      "sampling": "modern",
+      "width": 768,
+      "height": 512
+    },
+    "before_frame_artifact": 234,
+    "after_frame_artifact": 242,
+    "result_artifact": 241,
+    "export_artifact": 244,
+    "errors": []
+  },
+  "sampled_host": {
+    "samples": 594,
+    "device_peak_used_gib": 6.806907653808594,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 100.0,
+    "backend_rss_peak_gib": 12.88180160522461,
+    "system_ram_available_min_gib": 15.742023468017578,
+    "process_dedicated_peak_gib": 4.079486846923828,
+    "process_shared_peak_gib": 0.080078125
+  },
+  "job_poll_min_available_ram_gib": 15.925914764404297,
+  "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+      2880,
+      1440
+    ],
+    "min_green_fill": 0.5,
+    "continuous_wrap": true
+  },
+  "fill_denominator": 3592182,
+  "mask_nonzero_pixels": 432000,
+  "mask_zero_pixels": 3715200,
+  "reversed_roll_matches_input_pixels": 4147200,
+  "before": {
+    "edge_jump_255": 48.55393518518518,
+    "median_interior_jump_255": 3.4930555555555554,
+    "strongest_interior_jump_255": 14.276157407407407,
+    "worst_near_wrap_offset_px": 0,
+    "worst_near_wrap_jump_255": 48.55393518518518,
+    "strongest_elsewhere_jump_255": 14.276157407407407,
+    "filled_fraction": 1.0,
+    "changed_masked_pixels": 0,
+    "changed_outside_pixels": 0,
+    "max_outside_rgba_difference": 0,
+    "alpha_range": [
+      255,
+      255
+    ],
+    "lab_problems": [
+      "export.png: wrap jump 48.55/255 exceeds strongest interior jump 14.28/255 by more than one level"
+    ]
+  },
+  "raw_result": {
+    "edge_jump_255": 6.657638888888889,
+    "median_interior_jump_255": 3.607175925925926,
+    "strongest_interior_jump_255": 39.43472222222222,
+    "worst_near_wrap_offset_px": -1,
+    "worst_near_wrap_jump_255": 39.43472222222222,
+    "strongest_elsewhere_jump_255": 14.276157407407407,
+    "filled_fraction": 1.0,
+    "changed_masked_pixels": 401070,
+    "changed_outside_pixels": 0,
+    "max_outside_rgba_difference": 0,
+    "alpha_range": [
+      245,
+      255
+    ],
+    "lab_problems": [
+      "repaired.png: wrap jump 39.43/255 at offset -1 px exceeds strongest interior jump 14.28/255 by more than one level"
+    ]
+  },
+  "studio_export": {
+    "edge_jump_255": 6.656944444444444,
+    "median_interior_jump_255": 3.607175925925926,
+    "strongest_interior_jump_255": 39.434953703703705,
+    "worst_near_wrap_offset_px": -1,
+    "worst_near_wrap_jump_255": 39.434953703703705,
+    "strongest_elsewhere_jump_255": 14.276157407407407,
+    "filled_fraction": 1.0,
+    "changed_masked_pixels": 401070,
+    "changed_outside_pixels": 0,
+    "max_outside_rgba_difference": 0,
+    "alpha_range": [
+      255,
+      255
+    ],
+    "lab_problems": [
+      "export.png: wrap jump 39.43/255 at offset -1 px exceeds strongest interior jump 14.28/255 by more than one level"
+    ]
+  },
+  "sha256": {
+    "rolled-source.png": "dae197813f360c567f109594d94a27f0620e0341b8d71c4ee3633d3e6256a776",
+    "rolled-mask.png": "f605a994f4747e6cb09932845087cbef8600e2ba054b8a1d8810a9a321fcc30d",
+    "repaired.png": "2c5f7a98d4d10a7bda23079a8622b8379d8440dd7069d63a6ad2185b47583f29",
+    "export.png": "9e53fe23cdac8c12d48a4c887284d7ed806cdac925b529b729cdc403a0f7d0e2",
+    "wrap-frame.png": "6ce385d5119bd4a6fb88c452ad051d12917070cb94734266489b840888585cbb",
+    "panorama-station-seam-4mp.webp": "eccebe755781b2267baea13f21ca16d0958f2ea9c03db0a398276dbec33d5908"
+  },
+  "earlier_2mp_wrap_control": {
+    "edge_jump_255": 3.1897786458333335,
+    "median_interior_jump_255": 3.2786458333333335,
+    "strongest_interior_jump_255": 12.7939453125,
+    "worst_near_wrap_offset_px": -1,
+    "worst_near_wrap_jump_255": 4.851888020833333,
+    "strongest_elsewhere_jump_255": 12.7939453125,
+    "sha256": "a4b7aadcfd40f65a0c8be4e0bea1b94cdd2d45f304458f33a37b68f8fa724d6f",
+    "lab_problems": []
+  },
+  "visual_status": "failed: wires, hillside and rails still break in the matched 180-degree view"
+}

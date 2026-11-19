@@ -34,6 +34,8 @@ PLATFORM_ENV = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TE
                 "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOME", "HOMEDRIVE", "HOMEPATH", "OS",
                 "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL"}
 VERIFICATION_ENV = ("HEAD", "ENVIRONMENT", "SCOPE", "BROWSER", "ARTIFACTS")
+PANORAMA_INPUTS = (".gitattributes", "backend", "tools", "frontend", "requirements.txt",
+                   "assets/comic", "assets/panorama", "verification.json")
 
 
 def tool_environment():
@@ -59,10 +61,10 @@ class Runtime:
         self.command_count = 0
         self.kwargs = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
 
-    def command(self, args, cwd=REPO):
+    def command(self, args, cwd=REPO, timeout=180):
         self.command_count += 1
         result = subprocess.run(args, cwd=cwd, env=self.env, check=False, capture_output=True, text=True,
-                                encoding="utf-8", timeout=180, **self.kwargs)
+                                encoding="utf-8", timeout=timeout, **self.kwargs)
         (self.root / f"command-{self.command_count}.txt").write_text(result.stdout + result.stderr, encoding="utf-8")
         if result.returncode:
             raise RuntimeError(f"Command failed ({result.returncode}): {args}; {result.stderr[-3000:]}")
@@ -139,7 +141,7 @@ def checkout_matches(actual, expected, relative):
     return actual.replace(b"\r\n", b"\n") == expected
 
 
-def assert_reviewed_tree(head):
+def assert_reviewed_tree(head, paths=()):
     assert git_output("rev-parse", "HEAD").decode("ascii").strip() == head, "Requested commit differs from the checkout"
     attributes = Path(git_output("rev-parse", "--git-path", "info/attributes").decode("utf-8").strip())
     attributes = attributes if attributes.is_absolute() else REPO / attributes
@@ -148,8 +150,9 @@ def assert_reviewed_tree(head):
                              cwd=REPO, env=tool_environment(), check=False, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
     assert filters.returncode == 1, "Unsupported checkout conversion policy"
     # HEAD defines the inputs; the index only enforces the separate no-staged-changes contract.
-    tree = scoped_entries(git_output("ls-tree", "-r", "-z", "--full-tree", head))
-    assert scoped_entries(git_output("ls-files", "--stage", "-z"), index=True) == tree, "Runtime inputs differ from the reviewed commit: staged changes"
+    selection = ("--", *paths) if paths else ()
+    tree = scoped_entries(git_output("ls-tree", "-r", "-z", "--full-tree", head, *selection))
+    assert scoped_entries(git_output("ls-files", "--stage", "-z", *selection), index=True) == tree, "Runtime inputs differ from the reviewed commit: staged changes"
     with io.BytesIO(git_output("cat-file", "--batch", input=b"".join(oid + b"\n" for _, oid in tree.values()))) as blobs:
         for relative, (_, oid) in tree.items():
             header = blobs.readline().split()
@@ -168,7 +171,10 @@ def assert_reviewed_tree(head):
     def unreadable_directory(exc):
         raise AssertionError("Untracked runtime inputs cannot be inventoried") from exc
 
-    for name in ("backend", "tools", "frontend", "assets"):
+    source_dirs = ("backend", "tools", "frontend", "assets")
+    for name in paths or source_dirs:
+        if name.split("/")[0] not in source_dirs:
+            continue
         root = REPO / name
         if not root.exists() and not root.is_symlink():
             continue
@@ -181,8 +187,11 @@ def assert_reviewed_tree(head):
             assert all((base / name).relative_to(REPO).as_posix() in tree for name in files), "Untracked runtime inputs are absent from the reviewed commit"
 
 
-def emit_receipt(root, receipt):
-    assert_reviewed_tree(receipt["head"])
+def emit_receipt(root, receipt, paths=()):
+    if paths:
+        assert_reviewed_tree(receipt["head"], paths)
+    else:
+        assert_reviewed_tree(receipt["head"])
     (root / "receipt.json").write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     print("```local-evidence\n" + json.dumps(receipt) + "\n```")
 
@@ -406,7 +415,13 @@ if __name__ == "__main__":
     parser.add_argument("--serve", type=Path)
     parser.add_argument("--boundaries", action="store_true")
     parser.add_argument('--clothing', action='store_true')
+    parser.add_argument('--panorama', choices=('browser', 'desktop'))
     args = parser.parse_args()
+    if args.panorama:
+        assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"], PANORAMA_INPUTS)
+        helper = runpy.run_path(str(REPO / "tools/verify_panorama_local.py"))
+        helper["run"](sys.modules[__name__], args.panorama)
+        sys.exit(0)
     if args.boundaries:
         FLOW = "comic-boundary-editor"
     if args.clothing:

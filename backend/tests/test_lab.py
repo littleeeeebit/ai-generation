@@ -29,6 +29,65 @@ def manifest() -> dict:
     }
 
 
+def test_frozen_panorama_workloads_keep_upstream_megapixel_convention():
+    import math
+
+    program = json.loads((DOCS / 'panorama.manifest.json').read_text(encoding='utf-8'))
+    capture = program['workloads']['panorama-capture']
+    capture_side = round(math.sqrt(2 * 1024**2) / 8) * 8
+    assert [capture['panorama']['scene']['camera'][key] for key in ('width', 'height')] == [capture_side] * 2
+    assert capture['contract']['size'] == [round(capture_side / 32) * 32] * 2
+    erp_height = round(math.sqrt(4 * 1024**2 / 2) / 32) * 32
+    for name in ('panorama-outpaint', 'panorama-seam'):
+        workload = program['workloads'][name]
+        assert workload['panorama']['scene']['width'] == erp_height * 2
+        assert workload['contract']['size'] == [erp_height * 2, erp_height]
+
+
+def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
+    import hashlib
+
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    folder = tmp_path / "artifacts/panorama/fixtures"
+    folder.mkdir(parents=True)
+    path = folder / "synthetic.png"
+    path.write_bytes(b"synthetic")
+    fixture = {"path": "artifacts/panorama/fixtures/synthetic.png", "sha256": hashlib.sha256(b"synthetic").hexdigest()}
+    assert lab.fixture_bytes(fixture) == b"synthetic"
+    m = manifest()
+    m["workloads"]["w"]["panorama"] = {"assets": {"background": fixture}, "scene": {"camera": {"roll": 20}}}
+    before = lab.trials(m)[0]["hash"]
+    m["workloads"]["w"]["panorama"]["scene"]["camera"]["roll"] = 25
+    assert lab.trials(m)[0]["hash"] != before
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        lab.fixture_bytes(fixture)
+    with pytest.raises(ValueError, match="synthetic fixtures"):
+        lab.fixture_bytes({**fixture, "path": "outside.png"})
+
+
+def test_panorama_trial_uses_backend_capture_identity(tmp_path, monkeypatch):
+    import io
+    monkeypatch.setattr(lab, "fixture_bytes", lambda fixture: b"synthetic")
+    monkeypatch.setattr(lab.urllib.request, "urlopen", lambda *args, **kw: io.BytesIO(b'{"id": 17}'))
+    calls = []
+    def http(route, body, **kwargs):
+        calls.append((route, body))
+        if route == "/panoramas":
+            return {"id": "scene", "revision": 1}
+        if "/capture?" in route:
+            return {"id": "immutable-capture"}
+        assert kwargs['timeout'] == 600  # Cold SHA256 validation reads the pinned model files.
+        return {"id": 123}
+    monkeypatch.setattr(lab, "http", http)
+    cfg = {"panorama": {"assets": {"bg": {}}, "scene": {"background": "bg"}},
+           "request": {"mode": "capture", "cache": False}}
+    assert lab.submit_panorama(cfg) == {"id": 123}
+    assert calls == [("/panoramas", {"background": 17}), ("/panoramas/scene/capture?revision=1", {}),
+                     ("/panoramas/scene/generate", {"mode": "capture", "cache": False, "revision": 1, "capture": "immutable-capture"})]
+    assert cfg["panorama"]["scene"]["background"] == "bg"
+
+
 def test_a_trial_id_carries_the_hash_of_everything_that_decides_its_output():
     m = manifest()
     ids = [t["id"] for t in lab.trials(m)]
@@ -147,6 +206,47 @@ def test_an_image_output_is_held_to_its_contract(tmp_path):
     assert any("64x32" in p for p in problems) and any("uniform" in p for p in problems)
     assert any("2 outputs" in p for p in lab.inspect("image", [good, good], contract))
     assert lab.difference(good, good) == 0.0 and lab.difference(good, flat) is None  # sizes differ: not comparable
+
+
+def test_outpaint_contract_measures_only_the_requested_fill_area(tmp_path):
+    source, result = tmp_path / "source.png", tmp_path / "result.png"
+    image = Image.new("RGBA", (8, 2), "navy")
+    image.paste((0, 255, 0, 255), (0, 0, 2, 2))
+    image.save(source)
+    contract = {"kind": "image", "min_green_fill": 0.5}
+    image.paste((50, 80, 100, 244), (0, 0, 1, 2))
+    image.putpixel((1, 0), (5, 250, 5, 255))
+    image.save(result)
+    assert lab.inspect("image", [result], contract, source) == ["result.png: 0.00% of green area filled, minimum 50%"]
+    image.paste((50, 80, 100, 245), (0, 0, 1, 2))
+    image.save(result)
+    assert lab.inspect("image", [result], contract, source) == []
+    assert "missing outpaint reference" in lab.inspect("image", [result], contract)[0]
+    Image.new("RGB", image.size).save(source)
+    assert "no opaque green" in lab.inspect("image", [result], contract, source)[0]
+    Image.new("RGB", (2, 8)).save(source)
+    assert "size differs" in lab.inspect("image", [result], contract, source)[0]
+
+
+def test_wrap_contract_compares_visible_edges_with_interior_columns(tmp_path):
+    from PIL import ImageChops
+
+    output = tmp_path / "panorama.png"
+    image = Image.new("RGBA", (8, 8))
+    for x in range(image.width):
+        image.paste((x * 30, 100, 80, 255), (x, 0, x + 1, 8))
+    image.save(output)
+    contract = {"kind": "image", "continuous_wrap": True}
+    assert "wrap jump 70.00/255 exceeds strongest interior jump 10.00/255" in lab.inspect("image", [output], contract)[0]
+    assert lab.inspect("image", [output], {"kind": "image"}) == []
+    for offset in (-1, 1):
+        ImageChops.offset(image, offset, 0).save(output)
+        assert f"wrap jump 70.00/255 at offset {offset:+d} px" in lab.inspect("image", [output], contract)[0]
+    ImageChops.offset(image, 2, 0).save(output)
+    assert lab.inspect("image", [output], contract) == []
+    image.putalpha(0)
+    image.save(output)
+    assert lab.inspect("image", [output], contract) == []
 
 
 def test_a_video_output_is_held_to_frames_fps_and_audio(tmp_path):
@@ -376,13 +476,15 @@ def test_a_transport_or_decoding_failure_is_one_attempt_and_the_next_trial_still
     assert stopped == ([1] if reason in ("transport", "crash") else [])  # a fresh backend before the retry
 
 
-@pytest.mark.parametrize("process, silent_s, cpu_moves, end", [
-    ("alive", 40, True, None),  # starved of RAM, not answering for 40 s, but computing: the job is waited for
-    ("alive", 40, False, "stall"),  # not answering and doing nothing past stall_s: the watchdog's stall
-    ("gone", 3, True, "crash"),  # the process this run started has ended
+@pytest.mark.parametrize("process, silent_s, cpu_moves, end, available", [
+    ("alive", 40, True, None, 8),  # Slow replies with sufficient RAM still allow progress.
+    ("alive", 40, False, "stall", 8),
+    ("gone", 3, True, "crash", 8),
+    ("alive", 40, True, "memory-pressure", 7.9),  # Active computation cannot excuse host exhaustion.
+    ("alive", 0, True, "memory-pressure", 7.9),  # A just-finished job must not start the next under pressure.
 ])
 def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_reply(tmp_path, monkeypatch, process,
-                                                                                    silent_s, cpu_moves, end):
+                                                                                    silent_s, cpu_moves, end, available):
     import urllib.error
 
     m = manifest()
@@ -399,7 +501,7 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
             pass
 
         def sample(self):
-            return {"cpu_s": clock[0] if cpu_moves else 1.0, "io_read": 0}
+            return {"cpu_s": clock[0] if cpu_moves else 1.0, "io_read": 0, "available_ram_gib": available}
 
         def close(self):
             return {}
@@ -412,13 +514,17 @@ def test_a_backend_that_does_not_answer_is_judged_by_its_process_not_by_its_repl
     monkeypatch.setattr(lab, "Sampler", Sampler)
     monkeypatch.setattr(lab, "http", http)
     cancelled = []
+    stopped = []
+    run.backend.stop = lambda: stopped.append(json.loads(run.state_path.read_text())["current"].get("ending"))
     # What a runner killed at the cancel leaves on disk: the verdict is saved before the DELETE.
     run.cancel = lambda j: cancelled.append((j, json.loads(run.state_path.read_text())["current"].get("ending")))
     run.state["current"] = {"trial": "t", "attempt": 1, "job": 7}
     seen = run.observe(7, {**m["cases"][0], "stall_s": 10, "max_s": 1000}, "t", 0.0)
     assert seen["end"] == end
-    assert (seen["job"] or {}).get("status") == ("done" if end is None else None)
+    assert (seen["job"] or {}).get("status") == ("done" if end is None or silent_s == 0 else None)
     assert cancelled == ([(7, "stall")] if end == "stall" else [])
+    assert stopped == (["memory-pressure"] if end == "memory-pressure" else [])
+    assert not lab.retryable("memory-pressure")
 
 
 def refusal(code):
@@ -863,6 +969,9 @@ def test_the_committed_manifest_is_frozen_and_covers_every_register_entry():
     reg = json.loads((DOCS / "research.json").read_text(encoding="utf-8"))
     ids = {c["id"] for c in reg["candidates"]}
     covered = set(m["covered_by_baseline"]) | {c.get("candidate") for c in m["cases"]} - {None}
+    panorama = lab.load_manifest(DOCS / "panorama.manifest.json")
+    lab.check_frozen(panorama, DOCS / "panorama.manifest.lock.json")
+    covered |= {c.get("candidate") for c in panorama["cases"]} - {None}
     assert covered == ids
     assert {c["role"] for c in m["cases"]} == {"baseline", "fidelity", "candidate", "fault"}
     # Every workload that runs has a baseline; the ones with experimental approximations, a fidelity reference.
@@ -1081,6 +1190,7 @@ def scripted_run(tmp_path, monkeypatch, budget, jobs, alive=True):
         if path == "/health":
             return {"loads": {}, "moves": {}}
         if path == "/jobs":
+            assert k['timeout'] == 600
             seen["posts"].append(body)
             new = max(jobs) + 1
             jobs[new] = "running"
@@ -1364,9 +1474,13 @@ def _close_to_history(trial, history):
 
 
 @pytest.mark.parametrize("run", [FOCUSED_RUN, RESUMED_RUN, RECOVERED_RUN, CANCELLED_RUN])
-def test_the_current_runs_measured_the_checked_out_code(run):
+def test_historical_runs_remain_bound_to_their_measured_revision(run):
     report = _report(run)
-    assert stale(report["source"]) == [] and stale(report["reported_by"]) == []
+    measured = lab.git("rev-parse", "67cc350")
+    for provenance in (report["source"], report["reported_by"]):
+        assert provenance["head"] == measured and provenance["dirty"] == []
+        assert set(provenance["code"]) == set(lab.CODE)
+        assert provenance["code"] == {path: lab.git("rev-parse", f"{measured}:{path}") for path in lab.CODE}
     receipt = json.loads((RESULTS / f"{FOCUSED_RUN}-tests.json").read_text(encoding="utf-8"))
     assert_test_receipt(receipt, report["source"]["code"])
     assert report["host"]["gpu"]["name"] == "NVIDIA GeForce RTX 3080" and _all_started_stopped(report)

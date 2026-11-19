@@ -1,0 +1,439 @@
+{
+  "code_revision": "89c1ab8b63cbb6983c9f92cca055b5a629171d3c",
+  "generated_source_artifact": 265,
+  "source_run": "20261118-station-guided-wide",
+  "browser": {
+    "source": "4a293d9cd6784eafb49a6d7521f23c8b",
+    "sourceRevision": 2,
+    "duplicate": "62818df2fd6a40f9873635659fba3303",
+    "capture": "3d8192e2ee3640728450007a1cdbea36",
+    "before": 266,
+    "sticker": {
+      "id": "dfea7a0e73804b8493270b3dd548c569",
+      "asset": 268,
+      "camera": {
+        "yaw": 180,
+        "pitch": -10,
+        "roll": 0,
+        "hfov": 108,
+        "vfov": null,
+        "sampling": "modern",
+        "width": 768,
+        "height": 512
+      },
+      "opacity": 1,
+      "visible": true,
+      "capture": "3d8192e2ee3640728450007a1cdbea36",
+      "crop": {
+        "x0": 0,
+        "y0": 0,
+        "x1": 1,
+        "y1": 1
+      },
+      "order": 1
+    },
+    "after": 269,
+    "export": 271,
+    "wide": 272,
+    "wideCamera": {
+      "yaw": 180,
+      "pitch": -10,
+      "roll": 0,
+      "hfov": 126,
+      "vfov": null,
+      "sampling": "modern",
+      "width": 768,
+      "height": 512
+    },
+    "generationJobs": [],
+    "errors": []
+  },
+  "fit": {
+    "row_matches": [
+      [
+        310,
+        310
+      ],
+      [
+        323,
+        324
+      ],
+      [
+        342,
+        344
+      ],
+      [
+        375,
+        367
+      ],
+      [
+        410,
+        390
+      ],
+      [
+        430,
+        410
+      ],
+      [
+        450,
+        444
+      ],
+      [
+        475,
+        500
+      ],
+      [
+        483,
+        510
+      ]
+    ],
+    "mapped_source_rows_at_320_340_380_420_460_475": [
+      320.79494426258657,
+      342.21479622979126,
+      370.2648815732721,
+      398.8726186250148,
+      466.96350521609537,
+      500.0
+    ],
+    "src": [
+      [
+        308,
+        294,
+        298
+      ],
+      [
+        314,
+        295,
+        305
+      ],
+      [
+        320,
+        298,
+        312
+      ],
+      [
+        325,
+        299,
+        320
+      ],
+      [
+        330,
+        304,
+        328
+      ],
+      [
+        335,
+        310,
+        336
+      ],
+      [
+        340,
+        315,
+        344
+      ],
+      [
+        350,
+        324,
+        358
+      ],
+      [
+        360,
+        332,
+        372
+      ],
+      [
+        380,
+        345,
+        395
+      ],
+      [
+        400,
+        357,
+        417
+      ],
+      [
+        420,
+        369,
+        439
+      ],
+      [
+        440,
+        380,
+        451
+      ],
+      [
+        455,
+        387,
+        467
+      ],
+      [
+        465,
+        393,
+        477
+      ],
+      [
+        475,
+        399,
+        487
+      ],
+      [
+        490,
+        408,
+        504
+      ],
+      [
+        510,
+        420,
+        525
+      ]
+    ],
+    "dst": [
+      [
+        316,
+        301,
+        317
+      ],
+      [
+        320,
+        308,
+        328
+      ],
+      [
+        325,
+        316,
+        340
+      ],
+      [
+        330,
+        322,
+        347
+      ],
+      [
+        340,
+        330,
+        355
+      ],
+      [
+        360,
+        340,
+        366
+      ],
+      [
+        385,
+        349,
+        377
+      ],
+      [
+        405,
+        356,
+        385
+      ],
+      [
+        425,
+        365,
+        395
+      ],
+      [
+        438,
+        372,
+        401
+      ],
+      [
+        450,
+        380,
+        415
+      ],
+      [
+        455,
+        386,
+        423
+      ],
+      [
+        460,
+        392,
+        432
+      ],
+      [
+        465,
+        398,
+        440
+      ],
+      [
+        470,
+        404,
+        449
+      ],
+      [
+        475,
+        410,
+        457
+      ],
+      [
+        485,
+        423,
+        474
+      ]
+    ],
+    "width_scale_min_max": [
+      0.4125537259858948,
+      1.408284996369918
+    ],
+    "active_rows": [
+      318,
+      474
+    ],
+    "gain_rgb_at_far_and_near_overlap": [
+      [
+        0.5,
+        0.7948717948717948,
+        1.0256410256410255
+      ],
+      [
+        0.22058823529411764,
+        0.5357142857142857,
+        0.9130434782608695
+      ]
+    ],
+    "camera_layer_pixels": 9998
+  },
+  "pixel_checks": {
+    "panorama": {
+      "pixels": 4147200,
+      "projected_pixels": 24161,
+      "changed": 22703,
+      "changed_outside": 0,
+      "changed_row_range": [
+        894,
+        1103
+      ]
+    },
+    "wide": {
+      "pixels": 393216,
+      "projected_pixels": 5074,
+      "changed": 4806,
+      "changed_outside": 0,
+      "changed_row_range": [
+        299,
+        409
+      ]
+    },
+    "max_live_offline_camera_channel_difference": 1
+  },
+  "railhead_scan": [
+    {
+      "side": "left",
+      "row": 463,
+      "original_x": 395,
+      "unfitted_x": 392,
+      "fitted_x": 396
+    },
+    {
+      "side": "left",
+      "row": 465,
+      "original_x": 397,
+      "unfitted_x": 393,
+      "fitted_x": 398
+    },
+    {
+      "side": "left",
+      "row": 467,
+      "original_x": 400,
+      "unfitted_x": 394,
+      "fitted_x": 401
+    },
+    {
+      "side": "right",
+      "row": 450,
+      "original_x": 415,
+      "unfitted_x": 462,
+      "fitted_x": 416
+    },
+    {
+      "side": "right",
+      "row": 453,
+      "original_x": 420,
+      "unfitted_x": 465,
+      "fitted_x": 420
+    },
+    {
+      "side": "right",
+      "row": 455,
+      "original_x": 423,
+      "unfitted_x": 467,
+      "fitted_x": 423
+    },
+    {
+      "side": "right",
+      "row": 458,
+      "original_x": 428,
+      "unfitted_x": 470,
+      "fitted_x": 429
+    }
+  ],
+  "crosswise_edges": [
+    {
+      "source_segment": [
+        381.9100036621094,
+        388.4200134277344,
+        356.8299865722656,
+        391.4800109863281
+      ],
+      "length_before": 25.270172679035998,
+      "length_after": 13.459158297987024,
+      "length_ratio": 0.5326104601237122,
+      "max_chord_deviation": 0.015203695440122665
+    },
+    {
+      "source_segment": [
+        369.2900085449219,
+        411.07000732421875,
+        401.94000244140625,
+        407.44000244140625
+      ],
+      "length_before": 32.853568040618754,
+      "length_after": 15.058162312174874,
+      "length_ratio": 0.4583417634747496,
+      "max_chord_deviation": 0.003783555516808207
+    },
+    {
+      "source_segment": [
+        383.010009765625,
+        433.239990234375,
+        415.54998779296875,
+        429.8800048828125
+      ],
+      "length_before": 32.7133343944813,
+      "length_after": 13.824208213586232,
+      "length_ratio": 0.42258633885753816,
+      "max_chord_deviation": 0.02111036560704675
+    },
+    {
+      "source_segment": [
+        428.19000244140625,
+        448.5899963378906,
+        399.3299865722656,
+        452.8299865722656
+      ],
+      "length_before": 29.17143803603428,
+      "length_after": 12.394666185585764,
+      "length_ratio": 0.4248904757549196,
+      "max_chord_deviation": 0.009728474710256204
+    }
+  ],
+  "edge_selection": "Longest detected transverse segment in each populated 25-row band from source row 365. Required horizontal span >=14 px, absolute slope <=0.45, between railheads, destination alpha >=230. Chord deviation samples 21 equally spaced points per source segment.",
+  "lab_contract": {
+    "kind": "image",
+    "size": [
+      2880,
+      1440
+    ],
+    "continuous_wrap": true
+  },
+  "lab_problems": [],
+  "sha256": {
+    "edit.png": "ac5136932c75b707edd65e368fb16193d00f59f3623a68d32aa081a7b41b4755",
+    "clean.png": "36a20cee385e83eef3c1c6cedf43f42bc61f68d3e8ed3eaa401c13c9100ed268",
+    "panorama-station-fitted-track-layer.png": "83af24d5c7189d7257da517eb72486a1a5c601f605730f51d8bc245553d44739",
+    "panorama-station-fitted-track.webp": "9033964d5a92cd649b3fb8c7025dda6c027d3c2226303780aca5ad7298d59e6b"
+  }
+}

@@ -2,7 +2,7 @@
  "compiled_on": "2026-11-17",
  "statuses": {
   "implemented": "In the studio today, part of the shipped baseline for the named models; measured in an earlier plan",
-  "candidate": "A primary source establishes the mechanism and it applies to a model the studio runs on this card; not in the studio yet",
+  "candidate": "A primary source establishes the mechanism and it applies to a model the studio runs on this card; not adopted as a production baseline",
   "hypothesis": "Applicability here is not supported by a primary source: no kernel, weights or measurement for this model, OS or GPU; it stays unexecuted until one exists"
  },
  "hardware": "RTX 3080 10 GB (GA102, compute capability 8.6, no FP8 or FP4 tensor-core math), 64 GB RAM, 8 cores, Windows 11, torch 2.14.0+cu130",
@@ -311,6 +311,22 @@
    "numerics": "approximate (changes guidance)",
    "studio": "speed plan 2: the cfg_end request field, shipped at 0.6 (anima_base.CFG_END)",
    "sources": [{"url": "https://github.com/huggingface/diffusers/blob/1dabc292d8413638cf0666cca6d7a6c2c765befa/src/diffusers/guiders/classifier_free_guidance.py", "kind": "code"}]
+  },
+  {
+   "id": "qwen21-kv-cache", "name": "Qwen-Image 2.1 condition prefix KV caching", "status": "candidate",
+   "mechanism": "The causal condition prefix is timestep-independent. Store its attention keys and values after the first step and reuse them while computing target-image queries on subsequent steps.",
+   "affects": "Sampling time and retained attention tensors", "models": ["Qwen-Image 2.1"],
+   "windows": "Measured through native Diffusers on Windows 11", "ampere": "BF16 storage and SDPA; no FP8 tensor-core requirement",
+   "dependencies": ["diffusers 0.43.0", "causal_condition=True"], "licensing": "Apache-2.0 (implementation); Qwen Research License (weights)",
+   "calibration": "2 MP measured. Requests above 2 MP or 8192 actual prefix tokens are refused on this 10 GB profile; cache remains opt-in.",
+   "failure_modes": ["Prefix KV grows with reference resolution and prompt length", "4 MP references need about 7.9 GiB for the cache alone, excluding workspace", "Changing causal conditioning invalidates reuse"],
+   "numerics": "Exact prefix reuse; floating-point kernel reordering can differ. All four measured 2 MP baseline/cache RGB outputs were pixel-identical.",
+   "studio": "engine/qwen21.py, pipelines/panorama_edit.py; docs/lab/panorama.manifest.json; results/20261118-panorama2.json",
+   "added_on": "2026-11-18",
+   "sources": [
+    {"url": "https://github.com/huggingface/diffusers/blob/423ab90580b2847998591669b8326f47b6d14d8b/src/diffusers/models/transformers/transformer_qwenimage21.py", "kind": "code", "contains": "class QwenImage21KVCache"},
+    {"url": "https://github.com/huggingface/diffusers/blob/423ab90580b2847998591669b8326f47b6d14d8b/src/diffusers/pipelines/qwenimage21/pipeline_qwenimage21.py", "kind": "code", "contains": "use_kv_cache"}
+   ]
   }
  ]
 }

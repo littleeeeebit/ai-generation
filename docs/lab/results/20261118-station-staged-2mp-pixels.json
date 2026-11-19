@@ -1,0 +1,14 @@
+{
+  "source_artifact": 187,
+  "output_artifact": 188,
+  "job": 277,
+  "source_green_fraction": 0.858025,
+  "output_alpha_le_10_fraction": 0.0,
+  "fill_area_alpha_le_10_fraction": 0.0,
+  "fill_area_alpha_ge_245_fraction": 0.005794,
+  "fill_area_exact_green_rgb_fraction": 0.0,
+  "illustrated_area_alpha_ge_245_fraction": 0.987019,
+  "seam_rgb_mae_on_gray": 7.3215,
+  "median_internal_column_mae_on_gray": 1.08,
+  "output_sha256": "633b080f34fd0d353cf644d7ba1d5e8b48a3aa7ec93f9443db8bb64f20106b3c"
+}

@@ -1,0 +1,4 @@
+[verification]
+mode = "auto"
+round = '"C:\Users\dasdk\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python tools/verify_round.py'
+local = '"C:\Users\dasdk\anaconda3\Scripts\conda.exe" run --no-capture-output -n ai-generation python -m pytest'

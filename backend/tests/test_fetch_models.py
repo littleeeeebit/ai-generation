@@ -37,3 +37,28 @@ def test_an_entry_with_sums_names_the_files_that_do_not_match(tmp_path):
     sha = {f: hashlib.sha256(f.encode()).hexdigest() for f in e.files}
     (tmp_path / e.sums).write_text(f"{sha['snapref_v1a.safetensors']} *./snapref_v1a.safetensors\n{'0' * 64} *./LICENSE.md\n")
     assert tool.check_sums(tmp_path, e) == ["LICENSE.md", "NOTICE.txt"]
+
+
+def test_pinned_huggingface_recovery_replaces_invalid_bytes_and_checks_download(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from studio.engine.catalogue import ENTRIES
+
+    entry = replace(ENTRIES['qwen21-transformer'], sha256=hashlib.sha256(b'valid').hexdigest())
+    monkeypatch.setattr(tool, 'ENTRIES', {'synthetic': entry})
+    monkeypatch.setattr(tool.settings_mod, 'load', lambda: SimpleNamespace(models_dir=tmp_path))
+    monkeypatch.setattr(sys, 'argv', ['fetch_models.py', 'synthetic'])
+    target = tmp_path / entry.dir / entry.saved(entry.files[0])
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b'corrupt')
+    calls = []
+    def download(repo, name, **kwargs):
+        calls.append(kwargs)
+        target.write_bytes(b'valid')
+        return str(target)
+    monkeypatch.setattr(tool, 'hf_hub_download', download)
+    tool.main()
+    assert calls[0]['force_download'] is True and calls[0]['revision'] == entry.revision
+    tool.main()
+    assert len(calls) == 1

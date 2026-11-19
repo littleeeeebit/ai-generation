@@ -1,0 +1,23 @@
+{
+  "check": "Saved, unchanged station capture through the production reinsert and export routes in a temporary store. No model was run.",
+  "source_commit": "1f644d4",
+  "size": [
+    2880,
+    1440
+  ],
+  "camera": {
+    "yaw": 180,
+    "pitch": -10,
+    "roll": 0,
+    "hfov": 78,
+    "vfov": null,
+    "sampling": "modern",
+    "width": 768,
+    "height": 512
+  },
+  "capture_sha256": "29b0fc3bd31e42cbb137cbc56d1773946f2bdd4a28464c5641766f409581cbff",
+  "mask_sha256": "9cd147deb963531b6749e7371dfbb1df5cd40183405276ad248e2c458da16311",
+  "outside_pixels": 4100141,
+  "previous_changed_outside": 169748,
+  "fixed_changed_outside": 0
+}

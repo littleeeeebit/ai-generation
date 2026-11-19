@@ -1,0 +1,413 @@
+{
+  "job_replayed": 309,
+  "replay": {
+    "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+    "manifest_sha256": "f1d1e80387912b56472db669bd7b38bb05ea744820eacfc8759dd347afba6fb7",
+    "request": {
+      "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+      "seed": 1234,
+      "steps": 25,
+      "mode": "outpaint",
+      "cache": false
+    },
+    "sigmas": [
+      1.0,
+      0.9795288443565369,
+      0.9582074880599976,
+      0.9359818696975708,
+      0.9127932786941528,
+      0.8885776996612549,
+      0.8632652759552002,
+      0.8367798924446106,
+      0.8090380430221558,
+      0.7799481153488159,
+      0.7494094371795654,
+      0.7173109650611877,
+      0.6835301518440247,
+      0.6479310393333435,
+      0.6103628873825073,
+      0.5706576704978943,
+      0.5286276340484619,
+      0.48406246304512024,
+      0.4367256462574005,
+      0.3863503634929657,
+      0.3326343297958374,
+      0.27523383498191833,
+      0.21375630795955658,
+      0.14775140583515167,
+      0.07669990509748459
+    ],
+    "matching_pixels": 4147200,
+    "pixels": 4147200,
+    "max_channel_difference": 0,
+    "phases_s": {
+      "model load": 42.67427669999597,
+      "text encode": 11.000193300002138,
+      "vae encode": 13.676810499993735,
+      "sampling": 612.6468778000271,
+      "vae decode": 32.189629800006514
+    },
+    "peak_allocated_gib": 3.411543846130371,
+    "peak_reserved_gib": 3.8203125
+  },
+  "host": {
+    "device_peak_used_gib": 6.7135467529296875,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 100.0,
+    "backend_rss_peak_gib": 11.860454559326172,
+    "system_ram_available_min_gib": 16.883197784423828,
+    "process_dedicated_peak_gib": null,
+    "process_shared_peak_gib": null,
+    "reason": null,
+    "exit_code": 0
+  },
+  "checkpoints": [
+    {
+      "step": 1,
+      "sigma": 1.0,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 82.0,
+      "key_pixels": 3592182,
+      "alpha_q10_median_q90": [
+        63.0,
+        83.0,
+        109.0
+      ],
+      "nearly_opaque_non_key_fraction": 0.0,
+      "rgb_median": [
+        13.0,
+        181.0,
+        4.0
+      ]
+    },
+    {
+      "step": 2,
+      "sigma": 0.9795288443565369,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 44.0
+    },
+    {
+      "step": 3,
+      "sigma": 0.9582074880599976,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 21.0
+    },
+    {
+      "step": 4,
+      "sigma": 0.9359818696975708,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 15.0
+    },
+    {
+      "step": 5,
+      "sigma": 0.9127932786941528,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0,
+      "key_pixels": 3592182,
+      "alpha_q10_median_q90": [
+        12.0,
+        13.0,
+        16.0
+      ],
+      "nearly_opaque_non_key_fraction": 0.0012705369605437587,
+      "rgb_median": [
+        23.0,
+        187.0,
+        24.0
+      ]
+    },
+    {
+      "step": 6,
+      "sigma": 0.8885776996612549,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0
+    },
+    {
+      "step": 7,
+      "sigma": 0.8632652759552002,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0
+    },
+    {
+      "step": 8,
+      "sigma": 0.8367798924446106,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 9,
+      "sigma": 0.8090380430221558,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 10,
+      "sigma": 0.7799481153488159,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0,
+      "key_pixels": 3592182,
+      "alpha_q10_median_q90": [
+        10.0,
+        11.0,
+        14.0
+      ],
+      "nearly_opaque_non_key_fraction": 0.0025043274533417294,
+      "rgb_median": [
+        30.0,
+        187.0,
+        46.0
+      ]
+    },
+    {
+      "step": 11,
+      "sigma": 0.7494094371795654,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 12,
+      "sigma": 0.7173109650611877,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 13,
+      "sigma": 0.6835301518440247,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 14,
+      "sigma": 0.6479310393333435,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 15,
+      "sigma": 0.6103628873825073,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0,
+      "key_pixels": 3592182,
+      "alpha_q10_median_q90": [
+        10.0,
+        12.0,
+        15.0
+      ],
+      "nearly_opaque_non_key_fraction": 0.0028383862510307106,
+      "rgb_median": [
+        31.0,
+        192.0,
+        49.0
+      ]
+    },
+    {
+      "step": 16,
+      "sigma": 0.5706576704978943,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 17,
+      "sigma": 0.5286276340484619,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 18,
+      "sigma": 0.48406246304512024,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 19,
+      "sigma": 0.4367256462574005,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0
+    },
+    {
+      "step": 20,
+      "sigma": 0.3863503634929657,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 11.0,
+      "key_pixels": 3592182,
+      "alpha_q10_median_q90": [
+        10.0,
+        12.0,
+        15.0
+      ],
+      "nearly_opaque_non_key_fraction": 0.0029672772704723758,
+      "rgb_median": [
+        33.0,
+        192.0,
+        46.0
+      ]
+    },
+    {
+      "step": 21,
+      "sigma": 0.3326343297958374,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0
+    },
+    {
+      "step": 22,
+      "sigma": 0.27523383498191833,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0
+    },
+    {
+      "step": 23,
+      "sigma": 0.21375630795955658,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0
+    },
+    {
+      "step": 24,
+      "sigma": 0.14775140583515167,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0
+    },
+    {
+      "step": 25,
+      "sigma": 0.07669990509748459,
+      "platform_box": [
+        1984,
+        832,
+        2112,
+        960
+      ],
+      "platform_alpha_median": 12.0,
+      "key_pixels": 3592182,
+      "alpha_q10_median_q90": [
+        11.0,
+        12.0,
+        16.0
+      ],
+      "nearly_opaque_non_key_fraction": 0.0028514702206068623,
+      "rgb_median": [
+        31.0,
+        193.0,
+        42.0
+      ]
+    }
+  ]
+}

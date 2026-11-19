@@ -327,9 +327,10 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
-    from studio.engine import h3, moss, wan
+    from studio.engine import h3, moss, wan, qwen21
 
     groups = {
+        qwen21.NAME: Group(lambda: qwen21.load(settings.models_dir / qwen21.FOLDER), 20.0, "qwen21"),
         ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),
         wan.WAN: Group(
             lambda: wan.load(settings.wan_high_path, settings.wan_low_path, settings.umt5_path,

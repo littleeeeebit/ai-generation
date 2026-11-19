@@ -10,6 +10,7 @@ const FAMILIES: [string, string][] = [
 const RESIDENCY: Record<string, string> = { gpu: 'GPU에 올라감', ram: 'RAM에 있음', disk: '안 올라감' }
 /** What a pipeline is called where the user starts it; several pipelines share one name. */
 const USE: Record<string, string> = {
+  'panorama.edit': '파노라마 수정',
   't2i.anima': '텍스트→그림', 't2i.moss': '텍스트→그림 (MOSS)', 'i2i.anima': '다시 그리기', 'inpaint.anima': '부분 다시 그리기',
   'detail.face': '얼굴 다듬기', 't2v.anima_wan': '텍스트→영상', 'i2v.wan22': '움직이기', 'comic.render': '만화',
   't2v.anima_h3': '텍스트→영상 (H3)', 't2va.h3': '텍스트→영상 (H3)', 'ref2va.h3': '텍스트→영상 (H3)', 'i2va.h3': '움직이기 (H3)',

@@ -1,0 +1,203 @@
+{
+  "job": 348,
+  "request": {
+    "source": 254,
+    "mask": 255,
+    "prompt": "Repair the railway drawing in this perspective view. Continue the two steel rails and their sleepers from the left platform past the center into the bottom-right foreground. Follow the existing rail directions and widen their spacing toward the viewer. Replace the bush that cuts the track in half with ballast and sleepers. Reconnect the broken overhead catenary wires into clean continuous diagonals across the sky above the hillside. Keep the uniformed attendant with the yellow flag, the station shelter, lighting, and anime drawing style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "capture",
+    "cache": false,
+    "scene_id": "5d7afac4899e40a6a1fbc3281438ecff",
+    "capture_id": "b2fdf94bba40441cb44399fbf4962b97",
+    "scene_revision": 2,
+    "seam_shift": 0
+  },
+  "sourceScene": "4a293d9cd6784eafb49a6d7521f23c8b",
+  "scene": "5d7afac4899e40a6a1fbc3281438ecff",
+  "capture": "b2fdf94bba40441cb44399fbf4962b97",
+  "camera": {
+    "yaw": 180,
+    "pitch": -10,
+    "roll": 0,
+    "hfov": 78,
+    "vfov": null,
+    "sampling": "modern",
+    "width": 768,
+    "height": 512
+  },
+  "timings": {
+    "phases": {
+      "model load": 28.646,
+      "text encode": 6.759,
+      "vae encode": 2.464,
+      "sampling": 73.047,
+      "vae decode": 3.39,
+      "tagging": 49.028
+    },
+    "steps": 25,
+    "total": 164.572,
+    "other": 1.237,
+    "peak_vram_gib": 0.65,
+    "memory": {
+      "peak_reserved_gib": 0.74,
+      "resident_allocated_gib": 0.01,
+      "resident_reserved_gib": 0.02
+    }
+  },
+  "edit": 256,
+  "sticker": {
+    "id": "d46c9057d46e477f8969fd765e79292e",
+    "asset": 256,
+    "camera": {
+      "yaw": 180,
+      "pitch": -10,
+      "roll": 0,
+      "hfov": 78,
+      "vfov": null,
+      "sampling": "modern",
+      "width": 768,
+      "height": 512
+    },
+    "opacity": 1,
+    "visible": true,
+    "capture": "b2fdf94bba40441cb44399fbf4962b97",
+    "crop": {
+      "x0": 0,
+      "y0": 0,
+      "x1": 1,
+      "y1": 1
+    },
+    "order": 1
+  },
+  "after": 257,
+  "export": 259,
+  "errors": [],
+  "native_to_reopened_camera": {
+    "rgb_max_difference": 2,
+    "alpha_max_difference": 3,
+    "native_nonopaque_pixels": 666,
+    "changed_where_native_opaque": 0,
+    "changed_outside_saved_mask": 0,
+    "reopened_alpha_min": 255
+  },
+  "source_commit": "7611adbb3f87d2a05745fce87c975ae3369f1dd3",
+  "prior_job": 347,
+  "status": "done",
+  "submission_floor_gib": 30,
+  "watchdog_floor_gib": 8,
+  "available_at_submit_gib": 30.335941314697266,
+  "phase_observations": {
+    "queue": {
+      "observations": 6,
+      "backend_peak_rss_gib": 10.703807830810547,
+      "min_available_gib": 18.69594955444336,
+      "peak_torch_reserved_gib": 0.734375
+    },
+    "model load": {
+      "observations": 6,
+      "backend_peak_rss_gib": 13.764686584472656,
+      "min_available_gib": 15.433280944824219,
+      "peak_torch_reserved_gib": 0.62890625
+    },
+    "load VAE and pipeline": {
+      "observations": 59,
+      "backend_peak_rss_gib": 1.5929374694824219,
+      "min_available_gib": 28.375938415527344,
+      "peak_torch_reserved_gib": 0.0
+    },
+    "load text encoder": {
+      "observations": 17,
+      "backend_peak_rss_gib": 9.782577514648438,
+      "min_available_gib": 20.026554107666016,
+      "peak_torch_reserved_gib": 0.0
+    },
+    "text encode": {
+      "observations": 28,
+      "backend_peak_rss_gib": 10.703807830810547,
+      "min_available_gib": 18.69668197631836,
+      "peak_torch_reserved_gib": 0.62890625
+    },
+    "load transformer": {
+      "observations": 21,
+      "backend_peak_rss_gib": 13.716957092285156,
+      "min_available_gib": 15.483772277832031,
+      "peak_torch_reserved_gib": 0.62890625
+    },
+    "vae encode": {
+      "observations": 9,
+      "backend_peak_rss_gib": 13.866508483886719,
+      "min_available_gib": 15.323001861572266,
+      "peak_torch_reserved_gib": 0.63671875
+    },
+    "sampling": {
+      "observations": 337,
+      "backend_peak_rss_gib": 9.476295471191406,
+      "min_available_gib": 19.854904174804688,
+      "peak_torch_reserved_gib": 0.734375
+    },
+    "vae decode": {
+      "observations": 15,
+      "backend_peak_rss_gib": 9.503032684326172,
+      "min_available_gib": 20.531665802001953,
+      "peak_torch_reserved_gib": 0.744140625
+    },
+    "tagging": {
+      "observations": 188,
+      "backend_peak_rss_gib": 9.520584106445312,
+      "min_available_gib": 20.10553741455078,
+      "peak_torch_reserved_gib": 0.021484375
+    }
+  },
+  "at_queue_finish": {
+    "elapsed_s": 164.718,
+    "phase": "queue",
+    "event": "queue finished",
+    "backend_rss_gib": 4.602256774902344,
+    "available_ram_gib": 24.680919647216797,
+    "allocated_gib": 0.008179664611816406,
+    "reserved_gib": 0.021484375
+  },
+  "trace_file": "artifacts/panorama/station-camera-traced-retry/phases.jsonl",
+  "trace_sha256": "a11d41a465c0948d8bd29f4e0bf1bcac528dea4c049dd742ac2e26c914d8b600",
+  "pixels": {
+    "direct_camera": {
+      "masked_pixels": 55923,
+      "changed_inside": 55912,
+      "outside_pixels": 337293,
+      "changed_outside": 0,
+      "outside_max_channel_difference": 0
+    },
+    "reopened_camera": {
+      "masked_pixels": 55981,
+      "changed_inside": 55912,
+      "outside_pixels": 337235,
+      "changed_outside": 0,
+      "outside_max_channel_difference": 0
+    },
+    "export": {
+      "masked_pixels": 47059,
+      "changed_inside": 46936,
+      "outside_pixels": 4100141,
+      "changed_outside": 0,
+      "outside_max_channel_difference": 0
+    }
+  },
+  "reopened_pixels_different_from_native": 666,
+  "files_sha256": {
+    "before.png": "29b0fc3bd31e42cbb137cbc56d1773946f2bdd4a28464c5641766f409581cbff",
+    "mask.png": "9cd147deb963531b6749e7371dfbb1df5cd40183405276ad248e2c458da16311",
+    "edit.png": "44aaacf421f622877fe59af354a165dcba7c603251b76ded22b5eaf8c90f196a",
+    "after.png": "1c17048910116b8cb74554a91053d669db610fa8c128dc60b8ec09dbf3614dd9",
+    "export.png": "080b44f5385c086ed9b6baf5bbf8b869a40eff9acffe35e858d4b35b50b2627e",
+    "panorama-station-camera-edit.webp": "2f66f99d78658e76870bb2fdf26b225d0385e53406827671b43fc3afa9d9a39a"
+  },
+  "lab_problems": [],
+  "visual_acceptance": {
+    "passed": false,
+    "observations": [
+      "The new foreground rail and sleepers end at a visible curved mask boundary in the foliage. They do not join the track at the shelter.",
+      "The redrawn wires end in the sky and hillside. The attendant with the yellow flag is preserved."
+    ]
+  }
+}

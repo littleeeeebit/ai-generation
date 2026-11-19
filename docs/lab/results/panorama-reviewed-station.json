@@ -1,0 +1,1857 @@
+{
+  "denominator": 2,
+  "counts": {
+    "passed": 2,
+    "failed": 0,
+    "timed-out": 0,
+    "incompatible": 0,
+    "unexecuted": 0,
+    "not yet run": 0
+  },
+  "trials": [
+    {
+      "trial": "station-whole-reference-3ae9acf3cae8-r0",
+      "case": "station-whole-reference",
+      "role": "baseline",
+      "workload": "station-outpaint",
+      "candidate": null,
+      "status": "passed",
+      "reason": null,
+      "detail": null,
+      "expect": null,
+      "attempts": 1,
+      "attempt_reasons": [
+        null
+      ],
+      "metrics": {
+        "total_s": 394.177,
+        "phases_s": {
+          "model load": 27.552,
+          "text encode": 7.917,
+          "vae encode": 0.794,
+          "sampling": 295.741,
+          "vae decode": 20.005,
+          "tagging": 40.117
+        },
+        "steps": 25,
+        "peak_allocated_gib": 2.29,
+        "peak_reserved_gib": 2.7,
+        "resident_after_gib": 0.01,
+        "device_peak_used_gib": 5.803314208984375,
+        "backend_rss_peak_gib": 17.44281768798828,
+        "ram_available_min_gib": 13.868301391601562,
+        "disk_delta_gib": 0.003,
+        "spill": "none",
+        "warmth": "cold-load",
+        "process_dedicated_peak_gib": 2.956432342529297,
+        "process_shared_peak_gib": 0.080078125,
+        "job": 386,
+        "artifacts": [
+          292
+        ],
+        "files": [
+          "outputs\\292.png"
+        ],
+        "reference": "outputs\\reference-187.png"
+      }
+    },
+    {
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "case": "station-whole-reference",
+      "role": "baseline",
+      "workload": "station-outpaint",
+      "candidate": null,
+      "status": "passed",
+      "reason": null,
+      "detail": null,
+      "expect": null,
+      "attempts": 1,
+      "attempt_reasons": [
+        null
+      ],
+      "metrics": {
+        "total_s": 403.286,
+        "phases_s": {
+          "model load": 34.475,
+          "text encode": 7.032,
+          "vae encode": 0.776,
+          "sampling": 248.385,
+          "vae decode": 18.282,
+          "tagging": 91.653
+        },
+        "steps": 25,
+        "peak_allocated_gib": 2.3,
+        "peak_reserved_gib": 2.74,
+        "resident_after_gib": 0.02,
+        "device_peak_used_gib": 5.884189605712891,
+        "backend_rss_peak_gib": 17.750186920166016,
+        "ram_available_min_gib": 11.491710662841797,
+        "disk_delta_gib": 0.003,
+        "spill": "none",
+        "warmth": "warm-resident",
+        "process_dedicated_peak_gib": 3.005260467529297,
+        "process_shared_peak_gib": 0.080078125,
+        "job": 387,
+        "artifacts": [
+          293
+        ],
+        "files": [
+          "outputs\\293.png"
+        ],
+        "reference": "outputs\\reference-187.png"
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "before_run": "20261118-station-2mp",
+      "before_head": "893eca662420c4264be0f9f04b5d54d51fc119ff",
+      "before": {
+        "at": "2026-11-18T04:42:59+00:00",
+        "type": "attempt",
+        "trial": "station-outpaint-2mp-5b956ca31c4a-r0",
+        "attempt": 1,
+        "job": 274,
+        "seconds": 301.4,
+        "status": "running",
+        "error": null,
+        "timings": null,
+        "host": {
+          "device_peak_used_gib": 2.6527938842773438,
+          "device_total_gib": 10.0,
+          "gpu_util_peak": 56.0,
+          "backend_rss_peak_gib": 20.033737182617188,
+          "system_ram_available_min_gib": 7.553031921386719,
+          "process_dedicated_peak_gib": 0.18490219116210938,
+          "process_shared_peak_gib": 0.072265625
+        },
+        "warmth": "unknown",
+        "browser": null,
+        "disk_delta_gib": 0.0016,
+        "reattached": false,
+        "reason": "memory-pressure",
+        "stalled_at_progress": null
+      },
+      "prior_repeat_head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+      "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+      "prior_repeat_images": [
+        {
+          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+          "fill_fraction": 0.9995776388678943,
+          "median_key_alpha": 255.0,
+          "wrap_jump": 13.817708333333334,
+          "strongest_interior": 14.800130208333334
+        },
+        {
+          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+          "fill_fraction": 0.9995776388678943,
+          "median_key_alpha": 255.0,
+          "wrap_jump": 13.817708333333334,
+          "strongest_interior": 14.800130208333334
+        }
+      ],
+      "after_head": "d9d4682ca1841e256c333ff968c0e3a5c694d97e",
+      "after_run": "station-d9d4682ca184-2026-11-19T034208_0000",
+      "after": [
+        {
+          "job": 386,
+          "artifact": 292,
+          "stored_tags": 42,
+          "warmth": "cold-load",
+          "fill": 0.9995776388678943,
+          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+          "host": {
+            "device_peak_used_gib": 5.803314208984375,
+            "device_total_gib": 10.0,
+            "gpu_util_peak": 100.0,
+            "backend_rss_peak_gib": 17.44281768798828,
+            "system_ram_available_min_gib": 13.868301391601562,
+            "process_dedicated_peak_gib": 2.956432342529297,
+            "process_shared_peak_gib": 0.080078125
+          },
+          "timings": {
+            "phases": {
+              "model load": 27.552,
+              "text encode": 7.917,
+              "vae encode": 0.794,
+              "sampling": 295.741,
+              "vae decode": 20.005,
+              "tagging": 40.117
+            },
+            "steps": 25,
+            "total": 394.177,
+            "other": 2.05,
+            "peak_vram_gib": 2.29,
+            "memory": {
+              "peak_reserved_gib": 2.7,
+              "resident_allocated_gib": 0.01,
+              "resident_reserved_gib": 0.04
+            }
+          }
+        },
+        {
+          "job": 387,
+          "artifact": 293,
+          "stored_tags": 42,
+          "warmth": "warm-resident",
+          "fill": 0.9995776388678943,
+          "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+          "host": {
+            "device_peak_used_gib": 5.884189605712891,
+            "device_total_gib": 10.0,
+            "gpu_util_peak": 100.0,
+            "backend_rss_peak_gib": 17.750186920166016,
+            "system_ram_available_min_gib": 11.491710662841797,
+            "process_dedicated_peak_gib": 3.005260467529297,
+            "process_shared_peak_gib": 0.080078125
+          },
+          "timings": {
+            "phases": {
+              "model load": 34.475,
+              "text encode": 7.032,
+              "vae encode": 0.776,
+              "sampling": 248.385,
+              "vae decode": 18.282,
+              "tagging": 91.653
+            },
+            "steps": 25,
+            "total": 403.286,
+            "other": 2.683,
+            "peak_vram_gib": 2.3,
+            "memory": {
+              "peak_reserved_gib": 2.74,
+              "resident_allocated_gib": 0.02,
+              "resident_reserved_gib": 0.08
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "blockers": {},
+  "processes": [
+    {
+      "at": "2026-11-19T03:42:09+00:00",
+      "event": "start",
+      "role": "backend",
+      "pid": 36740,
+      "created": 1795059729.2597904,
+      "was_running": null,
+      "boot": 1,
+      "trial": null,
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T03:42:53+00:00",
+      "event": "start",
+      "role": "sampler",
+      "pid": 35152,
+      "created": 1795059773.444052,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r0",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T03:49:28+00:00",
+      "event": "stop",
+      "role": "sampler",
+      "pid": 35152,
+      "created": 1795059773.444052,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r0",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T03:49:28+00:00",
+      "event": "start",
+      "role": "sampler",
+      "pid": 31820,
+      "created": 1795060168.7061079,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T03:56:12+00:00",
+      "event": "stop",
+      "role": "sampler",
+      "pid": 31820,
+      "created": 1795060168.7061079,
+      "was_running": null,
+      "boot": null,
+      "trial": "station-whole-reference-3ae9acf3cae8-r1",
+      "by": null,
+      "exit_code": null
+    },
+    {
+      "at": "2026-11-19T03:56:23+00:00",
+      "event": "stop",
+      "role": "backend",
+      "pid": 36740,
+      "created": 1795059729.2597904,
+      "was_running": true,
+      "boot": null,
+      "trial": null,
+      "by": null,
+      "exit_code": null
+    }
+  ],
+  "run": "station-d9d4682ca184-2026-11-19T034208_0000",
+  "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
+  "started": "2026-11-19T03:42:08+00:00",
+  "source": {
+    "head": "d9d4682ca1841e256c333ff968c0e3a5c694d97e",
+    "code": {
+      "backend": "9187c5e54ea8d2f8ebb52559ff5e19f749fd8aff",
+      "tools": "d252a53bf509eecd62bcaebbce772fc542483fa7",
+      "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+      "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+      "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+      "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+      "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+    },
+    "dirty": []
+  },
+  "host": {
+    "os": "Windows-11-10.0.26200-SP0",
+    "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+    "ram_gib": 63.8,
+    "packages": {
+      "python": "3.12.14",
+      "torch": "2.14.0+cu130",
+      "diffusers": "0.43.0",
+      "transformers": "5.17.0",
+      "accelerate": "1.15.0",
+      "safetensors": "0.8.0",
+      "comfy-kitchen": "0.2.35",
+      "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+      "numpy": "2.5.3",
+      "pillow": "12.3.0",
+      "av": null
+    },
+    "gpu": {
+      "name": "NVIDIA GeForce RTX 3080",
+      "driver": "610.88",
+      "memory_gib": 10.0,
+      "compute_capability": [
+        8,
+        6
+      ]
+    }
+  },
+  "lock": {
+    "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
+    "frozen_at": "2026-11-18T12:53:15+00:00",
+    "identity": {
+      "models": {
+        "diffusion_models/qwen-image-2.1": "tree:e497152586d2cc161c72941d89bb0b44842c270eb4e46073a65acc8f4952d20c",
+        "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+        "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+      },
+      "packages": {
+        "python": "3.12.14",
+        "torch": "2.14.0+cu130",
+        "diffusers": "0.43.0",
+        "transformers": "5.17.0",
+        "accelerate": "1.15.0",
+        "safetensors": "0.8.0",
+        "comfy-kitchen": "0.2.35",
+        "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+        "numpy": "2.5.3",
+        "pillow": "12.3.0",
+        "av": null
+      }
+    },
+    "trials": {
+      "station-whole-reference-3ae9acf3cae8-r0": "3ae9acf3cae8",
+      "station-whole-reference-3ae9acf3cae8-r1": "3ae9acf3cae8"
+    }
+  },
+  "reported_by": {
+    "head": "d9d4682ca1841e256c333ff968c0e3a5c694d97e",
+    "code": {
+      "backend": "9187c5e54ea8d2f8ebb52559ff5e19f749fd8aff",
+      "tools": "d252a53bf509eecd62bcaebbce772fc542483fa7",
+      "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+      "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+      "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+      "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+      "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+    },
+    "dirty": []
+  },
+  "browser_evidence": [],
+  "failed_attempts": [],
+  "normal_start_observations": {
+    "method": "The lab started studio.server normally. The runner read Windows available RAM immediately before startup and again, with the backend working set, immediately before each submission. The lab's external per-job sampler and 8 GiB stop condition ran for each attempt.",
+    "events": [
+      {
+        "event": "before backend startup",
+        "at": "2026-11-19T03:42:09+00:00",
+        "available_gib": 30.1031494140625
+      },
+      {
+        "event": "before submission",
+        "at": "2026-11-19T03:42:25+00:00",
+        "available_gib": 30.456966400146484,
+        "pid": 36740,
+        "rss_gib": 0.6873054504394531,
+        "job": 386
+      },
+      {
+        "event": "before submission",
+        "at": "2026-11-19T03:49:28+00:00",
+        "available_gib": 24.17489242553711,
+        "pid": 36740,
+        "rss_gib": 4.600055694580078,
+        "job": 387
+      },
+      {
+        "event": "after run shutdown",
+        "at": "2026-11-19T03:56:25+00:00",
+        "available_gib": 32.603458404541016
+      }
+    ]
+  },
+  "previous_production_runs": [
+    {
+      "run": "station-74e0feb4db3f-2026-11-18T231815_0000",
+      "source": {
+        "head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
+        "code": {
+          "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
+          "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
+          "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+          "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+          "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+          "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+          "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+        },
+        "dirty": []
+      },
+      "counts": {
+        "passed": 0,
+        "failed": 1,
+        "timed-out": 0,
+        "incompatible": 0,
+        "unexecuted": 0,
+        "not yet run": 1
+      },
+      "failed_attempts": [
+        {
+          "at": "2026-11-18T23:20:04+00:00",
+          "type": "attempt",
+          "trial": "station-whole-reference-3ae9acf3cae8-r0",
+          "attempt": 1,
+          "job": 380,
+          "seconds": 95.3,
+          "status": "running",
+          "error": null,
+          "timings": null,
+          "host": {
+            "device_peak_used_gib": 4.518352508544922,
+            "device_total_gib": 10.0,
+            "gpu_util_peak": 75.0,
+            "backend_rss_peak_gib": 16.82693862915039,
+            "system_ram_available_min_gib": 7.576255798339844,
+            "process_dedicated_peak_gib": 2.0208778381347656,
+            "process_shared_peak_gib": 0.080078125
+          },
+          "warmth": "unknown",
+          "browser": null,
+          "disk_delta_gib": 0.0,
+          "reattached": false,
+          "reason": "memory-pressure",
+          "stalled_at_progress": null
+        }
+      ],
+      "comparisons": [
+        {
+          "before_run": "20261118-station-2mp",
+          "before_head": "893eca662420c4264be0f9f04b5d54d51fc119ff",
+          "before": {
+            "at": "2026-11-18T04:42:59+00:00",
+            "type": "attempt",
+            "trial": "station-outpaint-2mp-5b956ca31c4a-r0",
+            "attempt": 1,
+            "job": 274,
+            "seconds": 301.4,
+            "status": "running",
+            "error": null,
+            "timings": null,
+            "host": {
+              "device_peak_used_gib": 2.6527938842773438,
+              "device_total_gib": 10.0,
+              "gpu_util_peak": 56.0,
+              "backend_rss_peak_gib": 20.033737182617188,
+              "system_ram_available_min_gib": 7.553031921386719,
+              "process_dedicated_peak_gib": 0.18490219116210938,
+              "process_shared_peak_gib": 0.072265625
+            },
+            "warmth": "unknown",
+            "browser": null,
+            "disk_delta_gib": 0.0016,
+            "reattached": false,
+            "reason": "memory-pressure",
+            "stalled_at_progress": null
+          },
+          "prior_repeat_head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+          "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+          "prior_repeat_images": [
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            },
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            }
+          ],
+          "after_head": "74e0feb4db3ff1a449fa95f5f2d20a0757ba8875",
+          "after_run": "station-74e0feb4db3f-2026-11-18T231815_0000",
+          "after": []
+        }
+      ]
+    },
+    {
+      "run": "station-efa850e5a98f-2026-11-18T234952_0000",
+      "source": {
+        "head": "efa850e5a98f43b072e442a79cd4f7c934ad7c0f",
+        "code": {
+          "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
+          "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
+          "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+          "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+          "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+          "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+          "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+        },
+        "dirty": []
+      },
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "timed-out": 0,
+        "incompatible": 0,
+        "unexecuted": 0,
+        "not yet run": 0
+      },
+      "failed_attempts": [],
+      "comparisons": [
+        {
+          "before_run": "20261118-station-2mp",
+          "before_head": "893eca662420c4264be0f9f04b5d54d51fc119ff",
+          "before": {
+            "at": "2026-11-18T04:42:59+00:00",
+            "type": "attempt",
+            "trial": "station-outpaint-2mp-5b956ca31c4a-r0",
+            "attempt": 1,
+            "job": 274,
+            "seconds": 301.4,
+            "status": "running",
+            "error": null,
+            "timings": null,
+            "host": {
+              "device_peak_used_gib": 2.6527938842773438,
+              "device_total_gib": 10.0,
+              "gpu_util_peak": 56.0,
+              "backend_rss_peak_gib": 20.033737182617188,
+              "system_ram_available_min_gib": 7.553031921386719,
+              "process_dedicated_peak_gib": 0.18490219116210938,
+              "process_shared_peak_gib": 0.072265625
+            },
+            "warmth": "unknown",
+            "browser": null,
+            "disk_delta_gib": 0.0016,
+            "reattached": false,
+            "reason": "memory-pressure",
+            "stalled_at_progress": null
+          },
+          "prior_repeat_head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+          "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+          "prior_repeat_images": [
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            },
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            }
+          ],
+          "after_head": "efa850e5a98f43b072e442a79cd4f7c934ad7c0f",
+          "after_run": "station-efa850e5a98f-2026-11-18T234952_0000",
+          "after": [
+            {
+              "job": 382,
+              "artifact": 288,
+              "stored_tags": 42,
+              "warmth": "cold-load",
+              "fill": 0.9995776388678943,
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "host": {
+                "device_peak_used_gib": 5.8570404052734375,
+                "device_total_gib": 10.0,
+                "gpu_util_peak": 100.0,
+                "backend_rss_peak_gib": 10.743354797363281,
+                "system_ram_available_min_gib": 11.23123550415039,
+                "process_dedicated_peak_gib": 2.956432342529297,
+                "process_shared_peak_gib": 0.080078125
+              },
+              "timings": {
+                "phases": {
+                  "model load": 36.399,
+                  "text encode": 10.752,
+                  "vae encode": 5.254,
+                  "sampling": 260.905,
+                  "vae decode": 23.002,
+                  "tagging": 130.086
+                },
+                "steps": 25,
+                "total": 468.265,
+                "other": 1.867,
+                "peak_vram_gib": 2.29,
+                "memory": {
+                  "peak_reserved_gib": 2.7,
+                  "resident_allocated_gib": 0.01,
+                  "resident_reserved_gib": 0.04
+                }
+              }
+            },
+            {
+              "job": 383,
+              "artifact": 289,
+              "stored_tags": 42,
+              "warmth": "warm-resident",
+              "fill": 0.9995776388678943,
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "host": {
+                "device_peak_used_gib": 5.7291107177734375,
+                "device_total_gib": 10.0,
+                "gpu_util_peak": 100.0,
+                "backend_rss_peak_gib": 14.203094482421875,
+                "system_ram_available_min_gib": 9.818805694580078,
+                "process_dedicated_peak_gib": 3.005260467529297,
+                "process_shared_peak_gib": 0.080078125
+              },
+              "timings": {
+                "phases": {
+                  "model load": 68.305,
+                  "text encode": 20.521,
+                  "vae encode": 1.121,
+                  "sampling": 403.629,
+                  "vae decode": 15.144,
+                  "tagging": 207.021
+                },
+                "steps": 25,
+                "total": 725.297,
+                "other": 9.557,
+                "peak_vram_gib": 2.3,
+                "memory": {
+                  "peak_reserved_gib": 2.74,
+                  "resident_allocated_gib": 0.02,
+                  "resident_reserved_gib": 0.08
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "normal_start_observations": {
+        "method": "The lab started studio.server normally. The runner read Windows available RAM immediately before startup and again, with the backend working set, immediately before each submission. The lab's external per-job sampler and 8 GiB stop condition ran for each attempt.",
+        "events": [
+          {
+            "event": "before backend startup",
+            "at": "2026-11-18T23:49:54+00:00",
+            "available_gib": 24.466503143310547
+          },
+          {
+            "event": "before submission",
+            "at": "2026-11-18T23:50:33+00:00",
+            "available_gib": 23.86034393310547,
+            "pid": 6932,
+            "rss_gib": 0.6868019104003906,
+            "job": 382
+          },
+          {
+            "event": "before submission",
+            "at": "2026-11-18T23:58:45+00:00",
+            "available_gib": 19.878089904785156,
+            "pid": 6932,
+            "rss_gib": 4.605926513671875,
+            "job": 383
+          },
+          {
+            "event": "after run shutdown",
+            "at": "2026-11-19T00:11:07+00:00",
+            "available_gib": 26.034561157226562
+          }
+        ]
+      }
+    },
+    {
+      "run": "station-2ccac5eda12d-2026-11-19T010228_0000",
+      "source": {
+        "head": "2ccac5eda12d9a4ad57ed6c1edb3039671275f90",
+        "code": {
+          "backend": "9187c5e54ea8d2f8ebb52559ff5e19f749fd8aff",
+          "tools": "d252a53bf509eecd62bcaebbce772fc542483fa7",
+          "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+          "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+          "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+          "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+          "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+        },
+        "dirty": []
+      },
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "timed-out": 0,
+        "incompatible": 0,
+        "unexecuted": 0,
+        "not yet run": 0
+      },
+      "failed_attempts": [],
+      "comparisons": [
+        {
+          "before_run": "20261118-station-2mp",
+          "before_head": "893eca662420c4264be0f9f04b5d54d51fc119ff",
+          "before": {
+            "at": "2026-11-18T04:42:59+00:00",
+            "type": "attempt",
+            "trial": "station-outpaint-2mp-5b956ca31c4a-r0",
+            "attempt": 1,
+            "job": 274,
+            "seconds": 301.4,
+            "status": "running",
+            "error": null,
+            "timings": null,
+            "host": {
+              "device_peak_used_gib": 2.6527938842773438,
+              "device_total_gib": 10.0,
+              "gpu_util_peak": 56.0,
+              "backend_rss_peak_gib": 20.033737182617188,
+              "system_ram_available_min_gib": 7.553031921386719,
+              "process_dedicated_peak_gib": 0.18490219116210938,
+              "process_shared_peak_gib": 0.072265625
+            },
+            "warmth": "unknown",
+            "browser": null,
+            "disk_delta_gib": 0.0016,
+            "reattached": false,
+            "reason": "memory-pressure",
+            "stalled_at_progress": null
+          },
+          "prior_repeat_head": "4b29d6cfed60dc8e7a43e2c5aa32f9a6f75fc859",
+          "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+          "prior_repeat_images": [
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            },
+            {
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "fill_fraction": 0.9995776388678943,
+              "median_key_alpha": 255.0,
+              "wrap_jump": 13.817708333333334,
+              "strongest_interior": 14.800130208333334
+            }
+          ],
+          "after_head": "2ccac5eda12d9a4ad57ed6c1edb3039671275f90",
+          "after_run": "station-2ccac5eda12d-2026-11-19T010228_0000",
+          "after": [
+            {
+              "job": 384,
+              "artifact": 290,
+              "stored_tags": 42,
+              "warmth": "cold-load",
+              "fill": 0.9995776388678943,
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "host": {
+                "device_peak_used_gib": 6.396190643310547,
+                "device_total_gib": 10.0,
+                "gpu_util_peak": 100.0,
+                "backend_rss_peak_gib": 10.736648559570312,
+                "system_ram_available_min_gib": 14.858634948730469,
+                "process_dedicated_peak_gib": 2.956432342529297,
+                "process_shared_peak_gib": 0.080078125
+              },
+              "timings": {
+                "phases": {
+                  "model load": 63.415,
+                  "text encode": 12.565,
+                  "vae encode": 2.708,
+                  "sampling": 331.266,
+                  "vae decode": 37.042,
+                  "tagging": 107.554
+                },
+                "steps": 25,
+                "total": 562.407,
+                "other": 7.856,
+                "peak_vram_gib": 2.29,
+                "memory": {
+                  "peak_reserved_gib": 2.7,
+                  "resident_allocated_gib": 0.01,
+                  "resident_reserved_gib": 0.04
+                }
+              }
+            },
+            {
+              "job": 385,
+              "artifact": 291,
+              "stored_tags": 42,
+              "warmth": "warm-resident",
+              "fill": 0.9995776388678943,
+              "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34",
+              "host": {
+                "device_peak_used_gib": 6.643379211425781,
+                "device_total_gib": 10.0,
+                "gpu_util_peak": 100.0,
+                "backend_rss_peak_gib": 11.008644104003906,
+                "system_ram_available_min_gib": 13.147552490234375,
+                "process_dedicated_peak_gib": 3.005260467529297,
+                "process_shared_peak_gib": 0.080078125
+              },
+              "timings": {
+                "phases": {
+                  "model load": 60.846,
+                  "text encode": 8.513,
+                  "vae encode": 1.049,
+                  "sampling": 372.704,
+                  "vae decode": 28.676,
+                  "tagging": 97.228
+                },
+                "steps": 25,
+                "total": 574.765,
+                "other": 5.75,
+                "peak_vram_gib": 2.3,
+                "memory": {
+                  "peak_reserved_gib": 2.74,
+                  "resident_allocated_gib": 0.02,
+                  "resident_reserved_gib": 0.08
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "normal_start_observations": {
+        "method": "The lab started studio.server normally. The runner read Windows available RAM immediately before startup and again, with the backend working set, immediately before each submission. The lab's external per-job sampler and 8 GiB stop condition ran for each attempt.",
+        "events": [
+          {
+            "event": "before backend startup",
+            "at": "2026-11-19T01:02:32+00:00",
+            "available_gib": 26.597469329833984
+          },
+          {
+            "event": "before submission",
+            "at": "2026-11-19T01:02:48+00:00",
+            "available_gib": 25.73619842529297,
+            "pid": 42204,
+            "rss_gib": 0.6878547668457031,
+            "job": 384
+          },
+          {
+            "event": "before submission",
+            "at": "2026-11-19T01:13:23+00:00",
+            "available_gib": 20.729015350341797,
+            "pid": 42204,
+            "rss_gib": 4.596523284912109,
+            "job": 385
+          },
+          {
+            "event": "after run shutdown",
+            "at": "2026-11-19T01:23:05+00:00",
+            "available_gib": 29.128684997558594
+          }
+        ]
+      }
+    }
+  ],
+  "cold_memory_profile": {
+    "run": "profile-cold-2026-11-18T233524_0000",
+    "source": {
+      "head": "da62af4f35af5d0420be64c9d786441628b5f70b",
+      "code": {
+        "backend": "41b87d2b35674ca5c635497863f381edca5639dd",
+        "tools": "820bb10f918968f9c12be467a2f7adc1fb40b7b9",
+        "frontend/src": "a813d8c56ce639f4d3fcd354d3047269359a3c3d",
+        "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+        "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+        "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+        "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+      },
+      "dirty": []
+    },
+    "started": "2026-11-18T23:35:25+00:00",
+    "host": {
+      "os": "Windows-11-10.0.26200-SP0",
+      "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+      "ram_gib": 63.8,
+      "packages": {
+        "python": "3.12.14",
+        "torch": "2.14.0+cu130",
+        "diffusers": "0.43.0",
+        "transformers": "5.17.0",
+        "accelerate": "1.15.0",
+        "safetensors": "0.8.0",
+        "comfy-kitchen": "0.2.35",
+        "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+        "numpy": "2.5.3",
+        "pillow": "12.3.0",
+        "av": null
+      },
+      "gpu": {
+        "name": "NVIDIA GeForce RTX 3080",
+        "driver": "610.88",
+        "memory_gib": 10.0,
+        "compute_capability": [
+          8,
+          6
+        ]
+      }
+    },
+    "manifest_sha256": "c7696238ef6b95c1a318aa1403bbdad44c919607b2d9f11c0102083adda18a3f",
+    "source_sha256": "2c5b79fce51335c91329b87da4147824d826e3f26ec1b420f54c07a8b92db31c",
+    "diagnostic_only": true,
+    "method": "Only the first trial of the original frozen two-trial program ran. The lab used its production isolated queue and its 8 GiB stop condition. A separate process sampled the backend working set, private bytes and system available RAM every 0.5 seconds; the Python instrumentation also captured the same counters at phase boundaries. Times are seconds from immediately before creating Studio. Extremes in a phase may occur at different observations. Unclosed spans end at process termination.",
+    "probe_sha256": "0ab78b86a334c0537cd93ad66a9681869257db586815edf17d3dd35b94221d6b",
+    "limits": "Installing the Python probes imports the observed engine modules before server.main. The previous uninstrumented stop has no phase trace or pre-launch RAM reading. This single cold diagnostic cannot identify that run's stop phase or establish a same-backend repeat.",
+    "ambient_units": "GiB; free is system-wide available RAM, rss is backend working set, private is backend private committed memory.",
+    "backend_pid": 26416,
+    "sample_count": 1273,
+    "memory_floor_gib": 8,
+    "attempt": {
+      "job": 381,
+      "trial": "station-whole-reference-3ae9acf3cae8-r0",
+      "seconds": 673.7,
+      "status": "done",
+      "warmth": "cold-load",
+      "reason": null,
+      "host": {
+        "device_peak_used_gib": 5.715412139892578,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 13.113059997558594,
+        "system_ram_available_min_gib": 10.38199234008789,
+        "process_dedicated_peak_gib": 2.956432342529297,
+        "process_shared_peak_gib": 0.080078125
+      },
+      "timings": {
+        "phases": {
+          "model load": 67.896,
+          "text encode": 12.555,
+          "vae encode": 1.073,
+          "sampling": 438.498,
+          "vae decode": 20.659,
+          "tagging": 62.576
+        },
+        "steps": 25,
+        "total": 616.533,
+        "other": 13.276,
+        "peak_vram_gib": 2.29,
+        "memory": {
+          "peak_reserved_gib": 2.7,
+          "resident_allocated_gib": 0.01,
+          "resident_reserved_gib": 0.04
+        }
+      },
+      "artifact": 287,
+      "stored_tags": 42,
+      "rgba_sha256": "0a3d520a515a281ecba77b5f43a3b323fb85d52ed59299483e7a71de4f539c34"
+    },
+    "lowest_observation": {
+      "phase": "model load / load_transformer / fill",
+      "seconds": 154.257,
+      "free": 10.3599,
+      "rss": 12.9864,
+      "private": 18.1218
+    },
+    "interrupted_span": [],
+    "by_phase": {
+      "between marked phases": {
+        "observations": 126,
+        "min_free_gib": 10.8307,
+        "peak_rss_gib": 12.6389,
+        "peak_private_gib": 18.0203
+      },
+      "backend imports": {
+        "observations": 32,
+        "min_free_gib": 23.2356,
+        "peak_rss_gib": 0.677,
+        "peak_private_gib": 1.2838
+      },
+      "unload": {
+        "observations": 2,
+        "min_free_gib": 22.6119,
+        "peak_rss_gib": 0.6887,
+        "peak_private_gib": 1.2943
+      },
+      "model load": {
+        "observations": 6,
+        "min_free_gib": 10.3612,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "model load / load": {
+        "observations": 74,
+        "min_free_gib": 21.2003,
+        "peak_rss_gib": 1.6404,
+        "peak_private_gib": 2.708
+      },
+      "model load / load / configure_offload": {
+        "observations": 3,
+        "min_free_gib": 21.3854,
+        "peak_rss_gib": 1.5489,
+        "peak_private_gib": 2.6172
+      },
+      "model load / encoder": {
+        "observations": 6,
+        "min_free_gib": 13.3027,
+        "peak_rss_gib": 9.8219,
+        "peak_private_gib": 10.8771
+      },
+      "model load / encoder / fill": {
+        "observations": 18,
+        "min_free_gib": 13.8794,
+        "peak_rss_gib": 9.2413,
+        "peak_private_gib": 10.2953
+      },
+      "model load / encoder / configure_offload": {
+        "observations": 3,
+        "min_free_gib": 13.3027,
+        "peak_rss_gib": 9.8219,
+        "peak_private_gib": 10.8771
+      },
+      "text encode": {
+        "observations": 26,
+        "min_free_gib": 12.6005,
+        "peak_rss_gib": 10.7522,
+        "peak_private_gib": 16.9699
+      },
+      "model load / load_transformer": {
+        "observations": 2,
+        "min_free_gib": 10.3612,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "model load / load_transformer / transformer_model": {
+        "observations": 4,
+        "min_free_gib": 12.6318,
+        "peak_rss_gib": 10.7381,
+        "peak_private_gib": 16.9544
+      },
+      "model load / load_transformer / fill": {
+        "observations": 38,
+        "min_free_gib": 10.3599,
+        "peak_rss_gib": 13.1128,
+        "peak_private_gib": 18.2472
+      },
+      "model load / load_transformer / attach_lora": {
+        "observations": 2,
+        "min_free_gib": 10.3652,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "model load / load_transformer / configure_offload": {
+        "observations": 2,
+        "min_free_gib": 10.3612,
+        "peak_rss_gib": 13.1144,
+        "peak_private_gib": 18.396
+      },
+      "vae encode": {
+        "observations": 4,
+        "min_free_gib": 10.9557,
+        "peak_rss_gib": 12.5313,
+        "peak_private_gib": 18.0341
+      },
+      "sampling": {
+        "observations": 847,
+        "min_free_gib": 10.9796,
+        "peak_rss_gib": 12.5112,
+        "peak_private_gib": 20.0951
+      },
+      "vae decode": {
+        "observations": 42,
+        "min_free_gib": 14.2565,
+        "peak_rss_gib": 9.8266,
+        "peak_private_gib": 17.6001
+      },
+      "tagging": {
+        "observations": 116,
+        "min_free_gib": 15.0343,
+        "peak_rss_gib": 9.6278,
+        "peak_private_gib": 14.9145
+      },
+      "tagging / _build": {
+        "observations": 10,
+        "min_free_gib": 15.0946,
+        "peak_rss_gib": 9.6495,
+        "peak_private_gib": 16.5289
+      }
+    },
+    "boundaries": [
+      {
+        "event": "before lab startup",
+        "transition": "point",
+        "seconds": -0.842,
+        "free": 23.8422
+      },
+      {
+        "event": "before Studio process",
+        "transition": "point",
+        "seconds": 0.0,
+        "free": 24.057
+      },
+      {
+        "event": "backend imports",
+        "transition": "enter",
+        "seconds": 0.299,
+        "free": 24.007,
+        "rss": 0.0276,
+        "private": 0.017
+      },
+      {
+        "event": "backend imports",
+        "transition": "exit",
+        "seconds": 16.016,
+        "free": 23.2356,
+        "rss": 0.677,
+        "private": 1.2838
+      },
+      {
+        "event": "unload",
+        "transition": "enter",
+        "seconds": 73.892,
+        "free": 22.6191,
+        "rss": 0.6887,
+        "private": 1.2943
+      },
+      {
+        "event": "unload",
+        "transition": "exit",
+        "seconds": 74.076,
+        "free": 22.6119,
+        "rss": 0.6887,
+        "private": 1.2943
+      },
+      {
+        "event": "model load",
+        "transition": "enter",
+        "seconds": 74.114,
+        "free": 22.5923,
+        "rss": 0.7046,
+        "private": 1.3099
+      },
+      {
+        "event": "load",
+        "transition": "enter",
+        "seconds": 74.224,
+        "free": 22.4977,
+        "rss": 0.7907,
+        "private": 1.5828
+      },
+      {
+        "event": "configure_offload",
+        "transition": "enter",
+        "seconds": 110.499,
+        "free": 21.4158,
+        "rss": 1.5486,
+        "private": 2.6172
+      },
+      {
+        "event": "configure_offload",
+        "transition": "exit",
+        "seconds": 110.558,
+        "free": 21.3854,
+        "rss": 1.5489,
+        "private": 2.6172
+      },
+      {
+        "event": "load",
+        "transition": "exit",
+        "seconds": 112.01,
+        "free": 21.2003,
+        "rss": 1.6404,
+        "private": 2.708
+      },
+      {
+        "event": "model load",
+        "transition": "exit",
+        "seconds": 112.011,
+        "free": 21.2041,
+        "rss": 1.6404,
+        "private": 2.708
+      },
+      {
+        "event": "model load",
+        "transition": "enter",
+        "seconds": 112.215,
+        "free": 21.1073,
+        "rss": 1.7177,
+        "private": 2.7848
+      },
+      {
+        "event": "encoder",
+        "transition": "enter",
+        "seconds": 112.218,
+        "free": 21.1054,
+        "rss": 1.7177,
+        "private": 2.7848
+      },
+      {
+        "event": "fill",
+        "transition": "enter",
+        "seconds": 114.347,
+        "free": 21.1772,
+        "rss": 1.6889,
+        "private": 2.7339
+      },
+      {
+        "event": "fill",
+        "transition": "exit",
+        "seconds": 122.497,
+        "free": 13.8794,
+        "rss": 9.2413,
+        "private": 10.2953
+      },
+      {
+        "event": "configure_offload",
+        "transition": "enter",
+        "seconds": 122.868,
+        "free": 13.3055,
+        "rss": 9.8215,
+        "private": 10.8761
+      },
+      {
+        "event": "configure_offload",
+        "transition": "exit",
+        "seconds": 122.89,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "encoder",
+        "transition": "exit",
+        "seconds": 122.891,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "model load",
+        "transition": "exit",
+        "seconds": 122.891,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "text encode",
+        "transition": "enter",
+        "seconds": 122.892,
+        "free": 13.3027,
+        "rss": 9.8219,
+        "private": 10.8771
+      },
+      {
+        "event": "text encode",
+        "transition": "exit",
+        "seconds": 135.448,
+        "free": 12.6005,
+        "rss": 10.7522,
+        "private": 16.9699
+      },
+      {
+        "event": "model load",
+        "transition": "enter",
+        "seconds": 135.778,
+        "free": 12.6311,
+        "rss": 10.7381,
+        "private": 16.9544
+      },
+      {
+        "event": "load_transformer",
+        "transition": "enter",
+        "seconds": 135.78,
+        "free": 12.6317,
+        "rss": 10.7381,
+        "private": 16.9544
+      },
+      {
+        "event": "transformer_model",
+        "transition": "enter",
+        "seconds": 135.781,
+        "free": 12.6318,
+        "rss": 10.7381,
+        "private": 16.9544
+      },
+      {
+        "event": "transformer_model",
+        "transition": "exit",
+        "seconds": 136.519,
+        "free": 17.0278,
+        "rss": 6.3521,
+        "private": 11.4747
+      },
+      {
+        "event": "fill",
+        "transition": "enter",
+        "seconds": 136.524,
+        "free": 17.0264,
+        "rss": 6.3521,
+        "private": 11.4747
+      },
+      {
+        "event": "fill",
+        "transition": "exit",
+        "seconds": 154.892,
+        "free": 10.3897,
+        "rss": 13.1128,
+        "private": 18.2472
+      },
+      {
+        "event": "attach_lora",
+        "transition": "enter",
+        "seconds": 154.893,
+        "free": 10.3897,
+        "rss": 13.1128,
+        "private": 18.2472
+      },
+      {
+        "event": "attach_lora",
+        "transition": "exit",
+        "seconds": 155.195,
+        "free": 10.3652,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "configure_offload",
+        "transition": "enter",
+        "seconds": 155.195,
+        "free": 10.3652,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "configure_offload",
+        "transition": "exit",
+        "seconds": 155.211,
+        "free": 10.3612,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "load_transformer",
+        "transition": "exit",
+        "seconds": 155.212,
+        "free": 10.3612,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "model load",
+        "transition": "exit",
+        "seconds": 155.213,
+        "free": 10.3612,
+        "rss": 13.1144,
+        "private": 18.396
+      },
+      {
+        "event": "vae encode",
+        "transition": "enter",
+        "seconds": 155.301,
+        "free": 11.0414,
+        "rss": 12.4296,
+        "private": 17.0183
+      },
+      {
+        "event": "vae encode",
+        "transition": "exit",
+        "seconds": 156.387,
+        "free": 10.978,
+        "rss": 12.5109,
+        "private": 18.0318
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 156.409,
+        "free": 10.9796,
+        "rss": 12.5112,
+        "private": 18.0319
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 177.209,
+        "free": 12.4504,
+        "rss": 10.8211,
+        "private": 18.0631
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 177.214,
+        "free": 12.4499,
+        "rss": 10.8211,
+        "private": 18.0631
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 189.714,
+        "free": 13.2214,
+        "rss": 10.1662,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 189.72,
+        "free": 13.219,
+        "rss": 10.1663,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 213.785,
+        "free": 13.493,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 213.791,
+        "free": 13.4951,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 240.166,
+        "free": 13.4612,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 240.169,
+        "free": 13.4592,
+        "rss": 9.9324,
+        "private": 17.4048
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 267.259,
+        "free": 13.4093,
+        "rss": 9.8545,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 267.265,
+        "free": 13.4098,
+        "rss": 9.8545,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 284.887,
+        "free": 13.7125,
+        "rss": 9.8546,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 284.889,
+        "free": 13.7125,
+        "rss": 9.8546,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 299.37,
+        "free": 13.54,
+        "rss": 9.8546,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 301.142,
+        "free": 13.5776,
+        "rss": 9.8547,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 319.015,
+        "free": 13.3216,
+        "rss": 9.8235,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 319.027,
+        "free": 13.3237,
+        "rss": 9.8235,
+        "private": 17.4051
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 333.045,
+        "free": 14.2422,
+        "rss": 9.8238,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 333.812,
+        "free": 14.3982,
+        "rss": 9.8238,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 355.837,
+        "free": 13.9828,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 355.841,
+        "free": 13.9832,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 369.821,
+        "free": 14.1662,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 370.088,
+        "free": 14.2495,
+        "rss": 9.8239,
+        "private": 17.4055
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 386.681,
+        "free": 13.9069,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 386.684,
+        "free": 13.9078,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 398.316,
+        "free": 14.362,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 398.318,
+        "free": 14.3682,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 407.908,
+        "free": 14.2742,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 409.31,
+        "free": 14.2455,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 422.743,
+        "free": 14.061,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 422.753,
+        "free": 14.0612,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 439.442,
+        "free": 14.0466,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 439.454,
+        "free": 14.0455,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 453.212,
+        "free": 13.7925,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 453.229,
+        "free": 13.7931,
+        "rss": 9.824,
+        "private": 17.4054
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 484.924,
+        "free": 13.7714,
+        "rss": 9.8233,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 484.97,
+        "free": 13.7717,
+        "rss": 9.8233,
+        "private": 17.4047
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 499.197,
+        "free": 13.7277,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 499.438,
+        "free": 13.7201,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 530.247,
+        "free": 13.6823,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 530.254,
+        "free": 13.6822,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 546.246,
+        "free": 13.6008,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 548.706,
+        "free": 13.7026,
+        "rss": 9.8234,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 565.408,
+        "free": 13.8045,
+        "rss": 9.8235,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 565.409,
+        "free": 13.8045,
+        "rss": 9.8235,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 579.381,
+        "free": 14.2942,
+        "rss": 9.8079,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 579.39,
+        "free": 14.281,
+        "rss": 9.8079,
+        "private": 17.4052
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 592.846,
+        "free": 14.3877,
+        "rss": 9.808,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "enter",
+        "seconds": 592.849,
+        "free": 14.3879,
+        "rss": 9.808,
+        "private": 17.4053
+      },
+      {
+        "event": "sampling",
+        "transition": "exit",
+        "seconds": 605.466,
+        "free": 14.6291,
+        "rss": 9.8081,
+        "private": 17.4054
+      },
+      {
+        "event": "vae decode",
+        "transition": "enter",
+        "seconds": 605.469,
+        "free": 14.6224,
+        "rss": 9.8081,
+        "private": 17.4054
+      },
+      {
+        "event": "vae decode",
+        "transition": "exit",
+        "seconds": 626.134,
+        "free": 14.8822,
+        "rss": 9.8266,
+        "private": 17.6001
+      },
+      {
+        "event": "tagging",
+        "transition": "enter",
+        "seconds": 627.838,
+        "free": 15.1328,
+        "rss": 9.609,
+        "private": 14.9067
+      },
+      {
+        "event": "_build",
+        "transition": "enter",
+        "seconds": 634.234,
+        "free": 15.1024,
+        "rss": 9.6284,
+        "private": 14.691
+      },
+      {
+        "event": "_build",
+        "transition": "exit",
+        "seconds": 638.253,
+        "free": 15.1212,
+        "rss": 9.6495,
+        "private": 16.5289
+      },
+      {
+        "event": "tagging",
+        "transition": "exit",
+        "seconds": 690.415,
+        "free": 20.044,
+        "rss": 4.7083,
+        "private": 6.3446
+      },
+      {
+        "event": "after lab shutdown",
+        "transition": "point",
+        "seconds": 693.359,
+        "free": 24.6451
+      }
+    ]
+  }
+}

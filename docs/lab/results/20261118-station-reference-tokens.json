@@ -1,0 +1,351 @@
+{
+  "job_replayed": 309,
+  "source_artifact": 217,
+  "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+  "manifest_sha256": "f1d1e80387912b56472db669bd7b38bb05ea744820eacfc8759dd347afba6fb7",
+  "request": {
+    "prompt": "Fill the green areas to complete a seamless 360\u00b0 equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+    "seed": 1234,
+    "steps": 25,
+    "mode": "outpaint",
+    "cache": false
+  },
+  "target": [
+    2880,
+    1440
+  ],
+  "sigma": 1.0,
+  "cases": {
+    "small-vae": {
+      "prediction_sha256": "5673417490cc54e31fb2160288f1ce69d93842d1f1ac24ede075462d3f24e311",
+      "rgba_sha256": "ac11d2a7c6881b4fd98ae97d1669c0b93a3ac38bb22454abe4570edc3a1df826",
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 162.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          123.0,
+          156.0,
+          189.0
+        ],
+        "nearly_opaque_non_key_fraction": 6.681175953779624e-06,
+        "rgb_median": [
+          63.0,
+          89.0,
+          48.0
+        ]
+      },
+      "latent_rmse_to_small_reference": 0.0,
+      "latent_rmse_to_native_reference": 0.5893771052360535
+    },
+    "aligned-vae": {
+      "prediction_sha256": "5ee4425a496725743121d25d3751716aff993bf1710c3e853cbcb2ab46a0d100",
+      "rgba_sha256": "c999a7b6ad94c736b485873092c34e345c22e622869c15bb0dd71ddee5b71e11",
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 145.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          111.0,
+          138.0,
+          173.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.0,
+        "rgb_median": [
+          60.0,
+          100.0,
+          38.0
+        ]
+      },
+      "latent_rmse_to_small_reference": 0.14553998410701752,
+      "latent_rmse_to_native_reference": 0.5069963932037354,
+      "host": {
+        "device_peak_used_gib": 7.895282745361328,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 17.351917266845703,
+        "system_ram_available_min_gib": 8.442268371582031,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 0
+      },
+      "worker": {
+        "pixels": 4147200,
+        "phases_s": {
+          "model load": 41.00818759997492,
+          "text encode": 9.392748300015228,
+          "vae encode": 9.545708299992839,
+          "sampling": 19.719268599990755
+        },
+        "peak_allocated_gib": 3.309455394744873,
+        "peak_reserved_gib": 5.470703125,
+        "vision_reference_size": [
+          2880,
+          1440
+        ],
+        "vision_slots": 4050,
+        "latent_slots": 2048,
+        "first_slot": 8,
+        "retained_text_tokens": 83,
+        "text_embedding_sha256": "3ae09920c05efff3ac5e288899cdb6ed5d11838a5870277adb489c99092d9d18",
+        "vae_reference_shape": [
+          1,
+          4,
+          1,
+          1024,
+          2048
+        ],
+        "vae_latents_sha256": "de780f48f4567c4c81fd72115fc22cc78d0ddd2b1f6f01650eb362250a30a047",
+        "reference_position_grid": [
+          90,
+          180
+        ],
+        "output_size": [
+          2880,
+          1440
+        ],
+        "stopped_after_step": 1
+      }
+    },
+    "double-vae-single-copy": {
+      "prediction_sha256": "f1e13a1ca9f332cca22983151d99822d73c9ee345dc025712847a31d58e37472",
+      "rgba_sha256": "c58feb4c4046d0f34440478c21ac4bd8a53aa576b836d12cb5307c6ee057776c",
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 116.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          90.0,
+          114.0,
+          142.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.0,
+        "rgb_median": [
+          55.0,
+          121.0,
+          7.0
+        ]
+      },
+      "latent_rmse_to_small_reference": 0.32402530312538147,
+      "latent_rmse_to_native_reference": 0.35423681139945984,
+      "host": {
+        "device_peak_used_gib": 9.020339965820312,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 10.867183685302734,
+        "system_ram_available_min_gib": 15.211463928222656,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 0
+      },
+      "worker": {
+        "pixels": 4147200,
+        "phases_s": {
+          "model load": 22.97371869997005,
+          "text encode": 6.8912624999939,
+          "vae encode": 7.217880100011826,
+          "sampling": 30.495184800005518
+        },
+        "peak_allocated_gib": 3.4280662536621094,
+        "peak_reserved_gib": 6.490234375,
+        "vision_reference_size": [
+          2880,
+          1440
+        ],
+        "vision_slots": 4050,
+        "latent_slots": 4096,
+        "first_slot": 8,
+        "retained_text_tokens": 83,
+        "text_embedding_sha256": "3ae09920c05efff3ac5e288899cdb6ed5d11838a5870277adb489c99092d9d18",
+        "vae_reference_shape": [
+          1,
+          4,
+          1,
+          1024,
+          2048
+        ],
+        "vae_latents_sha256": "de780f48f4567c4c81fd72115fc22cc78d0ddd2b1f6f01650eb362250a30a047",
+        "reference_tokens_after_duplication": 16384,
+        "output_size": [
+          2880,
+          1440
+        ],
+        "stopped_after_step": 1
+      }
+    },
+    "native": {
+      "prediction_sha256": "b2172d1d805a2603c486db2aa0714ab74dbb8ca6a46fb3b60ce64798a0ea3047",
+      "rgba_sha256": "5b51565e82cec14e66b072276aa7e667849bc2b65deb35b14470e88d75fc4090",
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 82.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          63.0,
+          83.0,
+          109.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.0,
+        "rgb_median": [
+          13.0,
+          181.0,
+          4.0
+        ]
+      },
+      "latent_rmse_to_small_reference": 0.5893771052360535,
+      "latent_rmse_to_native_reference": 0.0
+    },
+    "whole-vae-rowwise-hooks": {
+      "prediction_sha256": "67193370eddadb6522b91bd08960df3aa83e491a9aa7a17a7cf05ba8c43a4d2c",
+      "rgba_sha256": "13fc6c27f0b40f8853c37a15d13781beb921e9be1bf7d81ec659d230fcd0e740",
+      "metrics": {
+        "step": 1,
+        "sigma": 1.0,
+        "platform_box": [
+          1984,
+          832,
+          2112,
+          960
+        ],
+        "platform_alpha_median": 217.0,
+        "key_pixels": 3592182,
+        "alpha_q10_median_q90": [
+          157.0,
+          229.0,
+          255.0
+        ],
+        "nearly_opaque_non_key_fraction": 0.3718990296148692,
+        "rgb_median": [
+          40.0,
+          48.0,
+          42.0
+        ]
+      },
+      "latent_rmse_to_small_reference": 0.45708927512168884,
+      "latent_rmse_to_native_reference": 0.8220829963684082,
+      "host": {
+        "device_peak_used_gib": 8.119281768798828,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 10.90639877319336,
+        "system_ram_available_min_gib": 16.167373657226562,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 0
+      },
+      "worker": {
+        "pixels": 4147200,
+        "phases_s": {
+          "model load": 8.092091900005471,
+          "text encode": 6.53809290000936,
+          "vae encode": 1.5604493000137154,
+          "sampling": 24.121362500009127
+        },
+        "peak_allocated_gib": 4.525274276733398,
+        "peak_reserved_gib": 5.82421875,
+        "vision_reference_size": [
+          2880,
+          1440
+        ],
+        "vision_slots": 4050,
+        "latent_slots": 4050,
+        "first_slot": 8,
+        "retained_text_tokens": 83,
+        "text_embedding_sha256": "3ae09920c05efff3ac5e288899cdb6ed5d11838a5870277adb489c99092d9d18",
+        "vae_reference_shape": [
+          1,
+          4,
+          1,
+          1440,
+          2880
+        ],
+        "checked_tile_moments": true,
+        "cuda_allocator_limit_gib": 6.0,
+        "vae_latents_sha256": "9db212e5588dd4b602055847ac68148f901448e1ff26f9db5bb44c550fe94239",
+        "output_size": [
+          2880,
+          1440
+        ],
+        "stopped_after_step": 1
+      }
+    }
+  },
+  "failed_attempts": {
+    "double-vae": {
+      "detail": "System RAM below the 8 GiB watchdog floor before the first prediction.",
+      "host": {
+        "device_peak_used_gib": 6.0295562744140625,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 100.0,
+        "backend_rss_peak_gib": 16.217063903808594,
+        "system_ram_available_min_gib": 7.9325714111328125,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": "memory-pressure",
+        "exit_code": 1
+      },
+      "saved_predictions": 0
+    },
+    "whole-vae": {
+      "detail": "The full-frame FP32 normalization could not allocate another 1.48 GiB inside the 6 GiB allocator limit.",
+      "host": {
+        "device_peak_used_gib": 6.7884674072265625,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 98.0,
+        "backend_rss_peak_gib": 10.859703063964844,
+        "system_ram_available_min_gib": 15.973793029785156,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 1
+      },
+      "saved_predictions": 0
+    },
+    "whole-vae-rowwise": {
+      "detail": "The class-level normalization override missed the installed per-module offload hooks and hit the same allocator limit.",
+      "host": {
+        "device_peak_used_gib": 6.7668304443359375,
+        "device_total_gib": 10.0,
+        "gpu_util_peak": 88.0,
+        "backend_rss_peak_gib": 10.90469741821289,
+        "system_ram_available_min_gib": 16.83475112915039,
+        "process_dedicated_peak_gib": null,
+        "process_shared_peak_gib": null,
+        "reason": null,
+        "exit_code": 1
+      },
+      "saved_predictions": 0
+    }
+  }
+}

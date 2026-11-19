@@ -1789,6 +1789,19 @@ Developer: studio  포즈 벤치마크 · 레이아웃 비교                   
   blockers, why Mica cannot be adopted, exclusion reasons), since the benchmark and comparison
   endpoints were out of this change; model and extractor names; prompt tags in the panel lines.
 
+## Panorama still editor
+
+The Panorama route uses the existing graphite palette and controls. New scene, selection, save,
+copy, linked copy and history sit above the editor. From 1280 px the camera and unfolded previews
+sit beside a 352 px inspector; narrower windows stack them. Number inputs remain 112 px wide.
+The previews keep their image aspect ratios and never stretch into the inspector.
+
+The unfolded view handles painting, masks and erase; the camera view handles look-around.
+Captures remain selectable after reopening. Native generation jobs show their result and one
+reinsertion action, tied to the capture that submitted them. Linked copies display their source;
+camera framing stays local while unchanged scene objects follow that source. Missing models lead
+to the existing Models screen. Tooltips carry instructions; the visible controls use short labels.
+
 ## Colour
 
 Chosen by the user (2026-09-24): monochrome graphite. The images are the only colour on screen;

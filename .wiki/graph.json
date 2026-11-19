@@ -792,13 +792,14 @@
   "docs/verification/delete-episode.md",
   "docs/verification/dialogue-action-roles.md",
   "docs/verification/episode-style-layer.md",
+  "docs/verification/panorama-still.md",
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 81,
+  "docs": 82,
   "linked": 50,
   "read": 9,
-  "orphans": 22,
+  "orphans": 23,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11

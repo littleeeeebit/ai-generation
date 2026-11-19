@@ -1,0 +1,17 @@
+{
+ "head": "d456cde550e09362714be7e19e77cc504dbda44c",
+ "owner": "implementation agent on the local Windows host",
+ "environment_id": "windows-local-ai-generation-py312",
+ "python": "3.12.14",
+ "command": "python -m pytest backend/tests/test_dialogue_local_verification.py::test_clothing_runtime_denies_provider_jobs_and_unowned_destinations backend/tests/test_comic_hybrid_api.py::test_preview_and_save_resolve_the_same_wardrobe_for_old_and_current_clients -q --tb=short --show-capture=no -p no:cacheprovider --junitxml=C:\\Users\\dasdk\\AppData\\Local\\Temp\\panorama-gate-d456cde\\offline.xml",
+ "result": "9 passed in 47.97s",
+ "runtime_inputs": {
+  "backend/studio": "1ac72014088418260f86006655847d92b4edab2e",
+  "backend/tests/fixtures": "d005a157a2e434344621ad378077ef2fae571e02",
+  "frontend": "7b41ae642999388762aa49743de5875ef3ff7eb4",
+  "tools": "d252a53bf509eecd62bcaebbce772fc542483fa7",
+  "assets": "88c735cad2917c9ea8b36aaa56eb4e1c1e62559f",
+  "requirements.txt": "3ba5f479be6fa89d885b0c8af2e8747ffcb7e9e6",
+  "verification.json": "94b08ffaba9d707b4f5e0195d970b1d3eca35e6b"
+ }
+}

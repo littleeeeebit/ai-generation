@@ -1,0 +1,238 @@
+{
+  "source_job": 309,
+  "source_artifact": 217,
+  "key_pixels": 3592182,
+  "matched_baseline": "20261118-station-denoising-trace.json",
+  "first_step_control": "20261118-station-reference-tokens.json",
+  "trial": {
+    "source_sha256": "faf700d72e34446e860afb59d3264e4e78b67e4480f04e362192cfed4b70bc60",
+    "manifest_sha256": "f1d1e80387912b56472db669bd7b38bb05ea744820eacfc8759dd347afba6fb7",
+    "request": {
+      "prompt": "Fill the green areas to complete a seamless 360° equirectangular panorama. Continue the wet railway platform around the viewer. Extend the canopy, warm platform lights, rails, dusk sky and reflections in the same anime illustration style. Preserve the woman with her clear umbrella and the arriving train in their original positions. Match both edges.",
+      "seed": 1234,
+      "steps": 25,
+      "mode": "outpaint",
+      "cache": false
+    },
+    "sigmas": [
+      1.0,
+      0.9795288443565369,
+      0.9582074880599976,
+      0.9359818696975708,
+      0.9127932786941528,
+      0.8885776996612549,
+      0.8632652759552002,
+      0.8367798924446106,
+      0.8090380430221558,
+      0.7799481153488159,
+      0.7494094371795654,
+      0.7173109650611877,
+      0.6835301518440247,
+      0.6479310393333435,
+      0.6103628873825073,
+      0.5706576704978943,
+      0.5286276340484619,
+      0.48406246304512024,
+      0.4367256462574005,
+      0.3863503634929657,
+      0.3326343297958374,
+      0.27523383498191833,
+      0.21375630795955658,
+      0.14775140583515167,
+      0.07669990509748459
+    ],
+    "pixels": 4147200,
+    "phases_s": {
+      "model load": 6.190443700004835,
+      "text encode": 5.460228200012352,
+      "vae encode": 1.001856199989561,
+      "sampling": 529.9283702000102,
+      "vae decode": 24.636558800004423
+    },
+    "peak_allocated_gib": 4.525274276733398,
+    "peak_reserved_gib": 5.888671875,
+    "vision_reference_size": [
+      2880,
+      1440
+    ],
+    "vision_slots": 4050,
+    "latent_slots": 4050,
+    "first_slot": 8,
+    "retained_text_tokens": 83,
+    "text_embedding_sha256": "3ae09920c05efff3ac5e288899cdb6ed5d11838a5870277adb489c99092d9d18",
+    "vae_reference_shape": [
+      1,
+      4,
+      1,
+      1440,
+      2880
+    ],
+    "checked_tile_moments": true,
+    "cuda_allocator_limit_gib": 6.0,
+    "vae_latents_sha256": "9db212e5588dd4b602055847ac68148f901448e1ff26f9db5bb44c550fe94239",
+    "output_size": [
+      2880,
+      1440
+    ]
+  },
+  "host": {
+    "device_peak_used_gib": 8.664131164550781,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 100.0,
+    "backend_rss_peak_gib": 10.905044555664062,
+    "system_ram_available_min_gib": 16.025074005126953,
+    "process_dedicated_peak_gib": null,
+    "process_shared_peak_gib": null,
+    "reason": null,
+    "exit_code": 0
+  },
+  "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+      2880,
+      1440
+    ],
+    "min_green_fill": 0.5,
+    "continuous_wrap": true
+  },
+  "matching_first_checkpoint_sha256": [
+    "67193370eddadb6522b91bd08960df3aa83e491a9aa7a17a7cf05ba8c43a4d2c"
+  ],
+  "baseline": {
+    "sha256": "5d501fbd8426ec682868e495c0a3e576cff478db77e85acbcafcef7c09083cbb",
+    "size": [
+      2880,
+      1440
+    ],
+    "fill_pixels": 10243,
+    "fill_fraction": 0.0028514702206068623,
+    "median_key_area_alpha": 12.0,
+    "median_platform_alpha": 12.0,
+    "wrap_jump_255": 5.67337962962963,
+    "strongest_interior_jump_255": 4.660648148148148,
+    "lab_problems": [
+      "final.png: 0.29% of green area filled, minimum 50%",
+      "final.png: wrap jump 5.67/255 exceeds strongest interior jump 4.66/255 by more than one level"
+    ]
+  },
+  "step1": {
+    "sha256": "ccd99540104df2c911e3c3da63945831fd584fad302cb5582121fa56084ceb27",
+    "size": [
+      2880,
+      1440
+    ],
+    "fill_pixels": 1335929,
+    "fill_fraction": 0.3718990296148692,
+    "median_key_area_alpha": 229.0,
+    "median_platform_alpha": 217.0,
+    "wrap_jump_255": 7.525231481481481,
+    "strongest_interior_jump_255": 3.4680555555555554,
+    "lab_problems": [
+      "step-01.png: 37.19% of green area filled, minimum 50%",
+      "step-01.png: wrap jump 7.53/255 exceeds strongest interior jump 3.30/255 by more than one level"
+    ]
+  },
+  "step25": {
+    "sha256": "9044f81528b6690a8303d222fdcdeb3ff9719e7da2e955681c3ee4a258e62a0d",
+    "size": [
+      2880,
+      1440
+    ],
+    "fill_pixels": 3590061,
+    "fill_fraction": 0.9994095510750848,
+    "median_key_area_alpha": 255.0,
+    "median_platform_alpha": 255.0,
+    "wrap_jump_255": 5.80787037037037,
+    "strongest_interior_jump_255": 9.45648148148148,
+    "lab_problems": []
+  },
+  "browser": {
+    "scene": "82d71c5b53054ea0b28dd4cacdd32278",
+    "background": 1,
+    "matte": "#00ff00",
+    "export_path": "/artifacts/2/file",
+    "frames": [
+      {
+        "name": "passenger",
+        "camera": {
+          "yaw": -9,
+          "pitch": -10,
+          "roll": 0,
+          "hfov": 78,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        },
+        "artifact": 3,
+        "sha256": "419cd58a6b4112ecccbfb50aab4eb69228fab169081a4f4b41ef2b7782935c6a"
+      },
+      {
+        "name": "platform",
+        "camera": {
+          "yaw": 77,
+          "pitch": -10,
+          "roll": 0,
+          "hfov": 78,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        },
+        "artifact": 5,
+        "sha256": "162b5f7e2a39fb777fd99bc7109425135adb210d01a7005587da4122b4f39e37"
+      },
+      {
+        "name": "wrap",
+        "camera": {
+          "yaw": 180,
+          "pitch": -10,
+          "roll": 0,
+          "hfov": 78,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        },
+        "artifact": 7,
+        "sha256": "0a65caefe5c9767c2a6f6bd94200404ab0ccd6db8694875a79e6acab4dbc9336"
+      },
+      {
+        "name": "opposite",
+        "camera": {
+          "yaw": -104,
+          "pitch": -10,
+          "roll": 0,
+          "hfov": 78,
+          "vfov": null,
+          "sampling": "modern",
+          "width": 768,
+          "height": 512
+        },
+        "artifact": 9,
+        "sha256": "36886d7e3453f4042882c290a60ad96de9ba6a608752a9b8c051df974b46b0e3"
+      }
+    ],
+    "errors": []
+  },
+  "studio_export": {
+    "sha256": "daea87ebcc72683771f083f61ae040ab7fb6ae9c10e09e3f43bd22c286f23cd3",
+    "size": [
+      2880,
+      1440
+    ],
+    "fill_pixels": 3592182,
+    "fill_fraction": 1.0,
+    "median_key_area_alpha": 255.0,
+    "median_platform_alpha": 255.0,
+    "wrap_jump_255": 5.8032407407407405,
+    "strongest_interior_jump_255": 9.462731481481482,
+    "lab_problems": []
+  },
+  "export_vs_raw_on_green": {
+    "matching_rgba_pixels": 4147108,
+    "max_channel_difference": 1
+  },
+  "lossless_export_webp_sha256": "38386ba8e2008d8c978c79afe74e25ee816d22440b976e28c751c9009bba686b"
+}

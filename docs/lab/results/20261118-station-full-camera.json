@@ -1,0 +1,142 @@
+{
+  "job": 352,
+  "request": {
+    "source": 254,
+    "mask": null,
+    "prompt": "Repair the railway drawing in this perspective view. Continue the two steel rails and their sleepers from the left platform past the center into the bottom-right foreground. Follow the existing rail directions and widen their spacing toward the viewer. Replace the bush that cuts the track in half with ballast and sleepers. Reconnect the broken overhead catenary wires into clean continuous diagonals across the sky above the hillside. Keep the uniformed attendant with the yellow flag, the station shelter, lighting, and anime drawing style.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "capture",
+    "cache": false,
+    "scene_id": "5d7afac4899e40a6a1fbc3281438ecff",
+    "capture_id": "b2fdf94bba40441cb44399fbf4962b97",
+    "scene_revision": 3,
+    "seam_shift": 0
+  },
+  "sourceScene": "4a293d9cd6784eafb49a6d7521f23c8b",
+  "scene": "5d7afac4899e40a6a1fbc3281438ecff",
+  "capture": "b2fdf94bba40441cb44399fbf4962b97",
+  "camera": {
+    "yaw": 180,
+    "pitch": -10,
+    "roll": 0,
+    "hfov": 78,
+    "vfov": null,
+    "sampling": "modern",
+    "width": 768,
+    "height": 512
+  },
+  "timings": {
+    "phases": {
+      "model load": 31.434,
+      "text encode": 13.767,
+      "vae encode": 3.167,
+      "sampling": 92.202,
+      "vae decode": 3.654,
+      "tagging": 56.832
+    },
+    "steps": 25,
+    "total": 202.681,
+    "other": 1.625,
+    "peak_vram_gib": 0.65,
+    "memory": {
+      "peak_reserved_gib": 0.74,
+      "resident_allocated_gib": 0.01,
+      "resident_reserved_gib": 0.02
+    }
+  },
+  "edit": 260,
+  "revisionAfter": 3,
+  "errors": [],
+  "preview": {
+    "horizontal_fov_degrees": 108,
+    "saved_scene_revision": 3,
+    "original_sticker": 256,
+    "preview_sticker": 260,
+    "persisted": false,
+    "png_sha256": {
+      "wide-masked": "587b8ae059de5a59db17db1e845cf96fb62d137a8ea4b030794da614c364b761",
+      "wide-full": "65a0246f5662c0c605cd626e981231141950cb4e7a34c1cad2d1c276dbc94c6f"
+    }
+  },
+  "visual_acceptance": {
+    "camera": "Continuous rails, sleepers and overhead lines within the frame. The attendant, flag and shelter remain recognizable.",
+    "panorama": "failed: the new rails and ballast stop at the rectangular return boundary and miss the rails already in the panorama. The roof, sky and posts also show the frame edge."
+  },
+  "source_commit": "82742a6119f3daf1a377514cb67bb8f912e11f4f",
+  "compared_job": 348,
+  "compared_artifact": 256,
+  "status": "done",
+  "reinserted": false,
+  "available_at_submit_gib": 30.003738403320312,
+  "watchdog_floor_gib": 8,
+  "phase_observations": {
+    "queue": {
+      "observations": 10,
+      "max_backend_rss_gib": 10.692684173583984,
+      "min_available_gib": 20.102306365966797
+    },
+    "model load": {
+      "observations": 6,
+      "max_backend_rss_gib": 10.675472259521484,
+      "min_available_gib": 20.159133911132812
+    },
+    "load VAE and pipeline": {
+      "observations": 73,
+      "max_backend_rss_gib": 1.5622367858886719,
+      "min_available_gib": 29.143924713134766
+    },
+    "load text encoder": {
+      "observations": 20,
+      "max_backend_rss_gib": 9.781471252441406,
+      "min_available_gib": 20.882896423339844
+    },
+    "text encode": {
+      "observations": 55,
+      "max_backend_rss_gib": 10.704025268554688,
+      "min_available_gib": 20.038116455078125
+    },
+    "load transformer": {
+      "observations": 19,
+      "max_backend_rss_gib": 10.442802429199219,
+      "min_available_gib": 20.347827911376953
+    },
+    "vae encode": {
+      "observations": 14,
+      "max_backend_rss_gib": 9.46596908569336,
+      "min_available_gib": 21.250507354736328
+    },
+    "sampling": {
+      "observations": 408,
+      "max_backend_rss_gib": 9.495277404785156,
+      "min_available_gib": 21.011363983154297
+    },
+    "vae decode": {
+      "observations": 17,
+      "max_backend_rss_gib": 9.51174545288086,
+      "min_available_gib": 21.316505432128906
+    },
+    "tagging": {
+      "observations": 219,
+      "max_backend_rss_gib": 9.637577056884766,
+      "min_available_gib": 21.14492416381836
+    }
+  },
+  "pixel_comparison": {
+    "old_mask_exterior_pixels": 337293,
+    "full_changed_outside_old_mask": 337034,
+    "recomposite_pixels_different_from_job_348": 0,
+    "recomposite_max_rgba_difference": 0,
+    "recomposite_mean_absolute_rgba_difference": 0.0,
+    "frame_perimeter_pixels": 2556,
+    "frame_perimeter_mean_absolute_rgb_difference": 13.275169535732916
+  },
+  "sha256": {
+    "before.png": "29b0fc3bd31e42cbb137cbc56d1773946f2bdd4a28464c5641766f409581cbff",
+    "mask.png": "9cd147deb963531b6749e7371dfbb1df5cd40183405276ad248e2c458da16311",
+    "edit.png": "4f3d83fbccbf525e02ee46d8798eca892d0367d09525f76fc9b6afbb61f07df2",
+    "panorama-station-full-camera.webp": "fcde321a621af66dde3c162128ed80cdbc87aebd91be1dca8f795d6861679ff1",
+    "phases.jsonl": "7ba739ca81f0e55c9d24e2fc9d3a07133ac03f55e3cc7cf49eff5958ec3ee6d0"
+  },
+  "lab_problems": []
+}

@@ -145,7 +145,8 @@ def config(m: dict, case: dict) -> dict:
     """Everything that decides a trial's output; its hash names the trial."""
     w = m["workloads"][case["workload"]]
     return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
-            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"]}
+            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"],
+            **({"panorama": w["panorama"]} if "panorama" in w else {})}
 
 
 def trials(m: dict, ident: dict | None = None) -> list[dict]:
@@ -226,6 +227,9 @@ def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
 
 
 def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache_path: Path = HASH_CACHE) -> dict:
+    for workload in m["workloads"].values():
+        for fixture in workload.get("panorama", {}).get("assets", {}).values():
+            fixture_bytes(fixture)
     ident = identity(m, models_dir, cache_path)
     data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
             "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
@@ -320,7 +324,10 @@ class Watchdog:
         self.stall_s, self.max_s, self.t0 = stall_s, max_s, t0
         self.last_alive, self.last_t, self.progress, self.io, self.cpu = t0, t0, None, None, None
 
-    def see(self, t: float, progress: float, cpu_s: float | None, io_read: int | None) -> str | None:
+    def see(self, t: float, progress: float, cpu_s: float | None, io_read: int | None,
+            available_ram_gib: float | None = None) -> str | None:
+        if available_ram_gib is not None and available_ram_gib < 8:
+            return "memory-pressure"
         moved = progress != self.progress
         reading = io_read is not None and self.io is not None and io_read - self.io > 1 << 20
         working = cpu_s is not None and self.cpu is not None and cpu_s - self.cpu > 0.05 * max(t - self.last_t, 1e-3)
@@ -401,6 +408,7 @@ class Sampler:
         except self.psutil.Error:
             pass
         avail = self.psutil.virtual_memory().available / GIB
+        s["available_ram_gib"] = avail
         self.min_avail = avail if self.min_avail is None else min(self.min_avail, avail)
         if self.nvml:
             mem = self.nvml.nvmlDeviceGetMemoryInfo(self.dev)
@@ -494,7 +502,30 @@ def video_frames(path: Path, n: int = 8):
     return out
 
 
-def inspect(kind: str, paths: list[Path], contract: dict) -> list[str]:
+def green_fill_problem(image, source: Path | None, minimum: float) -> str | None:
+    """Check only the opaque key color that the frozen scene asked Qwen to replace."""
+    import numpy as np
+    from PIL import Image
+
+    if source is None:
+        return "missing outpaint reference"
+    with Image.open(source) as ref:
+        if ref.size != image.size:
+            return "outpaint reference size differs"
+        green = np.all(np.asarray(ref.convert("RGBA")) == (0, 255, 0, 255), axis=2)
+    if not green.any():
+        return "reference has no opaque green fill area"
+    output = np.asarray(image.convert("RGBA"))[green]
+    opaque = output[:, 3] >= 245
+    # A nearly transparent edit over the green scene can tint its export by a few levels.
+    changed = (output[:, 0] > 5) | (output[:, 1] < 250) | (output[:, 2] > 5)
+    filled = (opaque & changed).mean()
+    if filled < minimum:
+        return f"{filled:.2%} of green area filled, minimum {minimum:.0%}"
+    return None
+
+
+def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None) -> list[str]:
     """What breaks the workload's output contract; empty when it holds."""
     import numpy as np
     from PIL import Image
@@ -509,6 +540,24 @@ def inspect(kind: str, paths: list[Path], contract: dict) -> list[str]:
         if kind == "image":
             with Image.open(p) as im:
                 size, arr = im.size, np.asarray(im.convert("RGB"), np.float32)
+                if "min_green_fill" in contract:
+                    if problem := green_fill_problem(im, source, contract["min_green_fill"]):
+                        problems.append(f"{p.name}: {problem}")
+                if contract.get("continuous_wrap") and im.width > 1:
+                    matte = Image.new("RGBA", size, (128, 128, 128, 255))
+                    matte.alpha_composite(im.convert("RGBA"))
+                    rgb = np.asarray(matte.convert("RGB"), dtype=np.int16)
+                    wrap = np.abs(rgb[:, -1] - rgb[:, 0]).mean()
+                    interior = np.abs(np.diff(rgb, axis=1)).mean(axis=(0, 2))
+                    offset = 0
+                    # A repair can move the discontinuity one column to either side of the join.
+                    if len(interior) >= 3:
+                        offset, wrap = max(((0, wrap), (-1, interior[-1]), (1, interior[0])), key=lambda pair: pair[1])
+                        interior = interior[1:-1]
+                    strongest = interior.max()
+                    if wrap > strongest + 1:
+                        location = f" at offset {offset:+d} px" if offset else ""
+                        problems.append(f"{p.name}: wrap jump {wrap:.2f}/255{location} exceeds strongest interior jump {strongest:.2f}/255 by more than one level")
         else:
             v = probe_video(p)
             size = v["size"]
@@ -557,6 +606,42 @@ def http(path: str, body: dict | None = None, method: str | None = None, timeout
     with urllib.request.urlopen(req, timeout=timeout) as r:
         raw = r.read()
     return raw if path.endswith("/file") else json.loads(raw)
+
+
+def fixture_bytes(fixture: dict) -> bytes:
+    path = (ROOT / fixture["path"]).resolve()
+    if not path.is_relative_to((ROOT / "artifacts" / "panorama" / "fixtures").resolve()):
+        raise ValueError("Panorama lab inputs must be synthetic fixtures under artifacts/panorama/fixtures")
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != fixture["sha256"]:
+        raise ValueError(f"Panorama fixture changed: {fixture['path']}")
+    return data
+
+
+def submit_panorama(cfg: dict) -> dict:
+    """Resolve frozen synthetic inputs into this backend's managed scene and capture IDs."""
+    spec = cfg["panorama"]
+    assets = {}
+    for name, fixture in spec["assets"].items():
+        data = fixture_bytes(fixture)
+        boundary = "studio-panorama-lab"
+        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.png"\r\n'
+                'Content-Type: image/png\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        req = urllib.request.Request(API + "/panoramas/assets", data=body,
+                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+        with urllib.request.urlopen(req, timeout=60) as response:
+            assets[name] = json.loads(response.read())["id"]
+    scene = json.loads(json.dumps(spec["scene"]))
+    if scene.get("background"):
+        scene["background"] = assets[scene["background"]]
+    for sticker in scene.get("stickers", []):
+        sticker["asset"] = assets[sticker["asset"]]
+    saved = http("/panoramas", scene)
+    base = f"/panoramas/{saved['id']}"
+    payload = {**cfg["request"], "revision": saved["revision"]}
+    if payload.get("mode", "capture") == "capture":
+        payload["capture"] = http(f"{base}/capture?revision={saved['revision']}", {}, timeout=120)["id"]
+    return http(base + "/generate", payload, timeout=600)  # Cold SHA256 checks read the complete pinned weights.
 
 
 def listener(port: int):
@@ -904,8 +989,9 @@ def reconcile(state: dict, rows: list[dict]) -> dict:
 
 
 class Run:
-    def __init__(self, run_id: str, m: dict, only: set[str] | None):
+    def __init__(self, run_id: str, m: dict, only: set[str] | None, lock_path: Path = LOCK):
         self.id, self.m, self.only = run_id, m, only
+        self.lock_path = lock_path
         self.dir = RUNS / run_id
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "outputs").mkdir(exist_ok=True)
@@ -1061,12 +1147,16 @@ class Run:
                     # Alive but not answering in time (H3 leaves the host < 1 GiB of free RAM and
                     # starves the event loop): the watchdog judges it by its CPU time and disk reads.
                     s = sampler.sample()
-                    if verdict := dog.see(time.time(), dog.progress, s.get("cpu_s"), s.get("io_read")):
+                    if verdict := dog.see(time.time(), dog.progress, s.get("cpu_s"), s.get("io_read"), s.get("available_ram_gib")):
                         end = verdict
                         break
                     time.sleep(1)
                     continue
                 s = sampler.sample()
+                verdict = dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read"), s.get("available_ram_gib"))
+                if verdict == "memory-pressure":
+                    end = verdict
+                    break
                 if job["status"] in TERMINAL:
                     break
                 if case.get("browser") == "reload" and browser is None and job["status"] == "running" and job["progress"] > 0:
@@ -1074,11 +1164,14 @@ class Run:
                     browser_thread = threading.Thread(target=lambda: holder.update(self.browser_reload(job_id, trial)))
                     browser_thread.start()
                     browser = holder
-                if verdict := dog.see(time.time(), job["progress"], s.get("cpu_s"), s.get("io_read")):
+                if verdict:
                     end = verdict
                     break
                 time.sleep(1)
-            if end in ("stall", "timeout"):
+            if end == "memory-pressure":
+                self.save_state(current={**(self.state.get("current") or {}), "ending": end})
+                self.backend.stop()  # Release owned weights immediately; a step-bound cancel can take minutes.
+            elif end in ("stall", "timeout"):
                 # Saved before the DELETE: a runner stopped from here on leaves a `cancelled` job,
                 # and the resume must record this verdict, not that one (attempt()).
                 self.save_state(current={**(self.state.get("current") or {}), "ending": end, "stalled_at": dog.progress})
@@ -1150,7 +1243,8 @@ class Run:
         t0 = time.time()
         if reattach is None:
             try:
-                job = http("/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]})
+                job = submit_panorama(cfg) if "panorama" in cfg else http(
+                    "/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]}, timeout=600)
             except urllib.error.HTTPError as e:
                 detail = e.read().decode(errors="replace")[:600]
                 return {"reason": "incompatible-request", "error": f"HTTP {e.code}: {detail}"}
@@ -1190,7 +1284,13 @@ class Run:
             return row
         kind, paths, ids = self.outputs(job_id)
         row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
-        if problems := inspect(kind, paths, cfg["contract"]):
+        reference = None
+        if "min_green_fill" in cfg["contract"]:
+            source_id = int(json.loads(job["request_json"])["source"])
+            reference = self.dir / "outputs" / f"reference-{source_id}.png"
+            reference.write_bytes(http(f"/artifacts/{source_id}/file"))
+            row["reference"] = str(reference.relative_to(self.dir))
+        if problems := inspect(kind, paths, cfg["contract"], reference):
             row["reason"], row["contract"] = "contract", problems
         else:
             row["reason"] = None
@@ -1292,7 +1392,7 @@ class Run:
         write_atomic(inputs / "manifest.lock.json", json.dumps(lock, indent=1) + "\n")  # last: it marks the inputs pinned
 
     def go(self) -> None:
-        lock = check_frozen(self.m)
+        lock = check_frozen(self.m, self.lock_path)
         self.pin_inputs(lock)
         if changed := check_identity(self.m, lock, ROOT / "models"):
             raise SystemExit("the models or packages differ from the frozen identity; freeze again and start a "
@@ -1309,8 +1409,12 @@ class Run:
                 self.vite_error = str(e)
         self.save_state(manifest_sha256=lock["manifest_sha256"], started=self.state.get("started", now()))
         try:
+            if any(r.get("reason") == "memory-pressure" for r in self.rows()):
+                return
             for i, t in enumerate(todo):
                 self.trial(t)  # independent: a blocked or failed trial never stops the next
+                if any(r.get("reason") == "memory-pressure" for r in self.rows()):
+                    return  # Host exhaustion stops this programme, including on a later resume.
                 if restore_after(todo, i, self.m["baseline_env"]):
                     self.baseline()
             self.baseline()
@@ -1361,6 +1465,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
                 "process_dedicated_peak_gib": host.get("process_dedicated_peak_gib"),
                 "process_shared_peak_gib": host.get("process_shared_peak_gib"),
                 "job": a.get("job"), "artifacts": a.get("artifacts"), "files": a.get("files"),
+                **({"reference": a["reference"]} if a.get("reference") else {}),
                 **({"browser": a["browser"]} if a.get("browser") else {})}
 
     table = []
@@ -1441,7 +1546,7 @@ def delta(a, b):
     return None if a is None or b is None else round(a - b, 2)
 
 
-def report(run_id: str) -> dict:
+def report(run_id: str, results_dir: Path | None = None) -> dict:
     """The run's report, from the inputs the run pinned when it started (not today's manifest)."""
     run = RUNS / run_id
     inputs = run / "inputs"
@@ -1461,9 +1566,10 @@ def report(run_id: str) -> dict:
     out.update(run=run_id, manifest_sha256=lock["manifest_sha256"], started=receipt["started"],
                source=receipt["source"], host=receipt["host"], lock=lock,
                reported_by=source())  # the code that summarised it, which can be newer than the run's
-    (DOCS / "results").mkdir(parents=True, exist_ok=True)
-    out["browser_evidence"] = browser_evidence(run / "browser", DOCS / "results" / f"{run_id}-browser")
-    (DOCS / "results" / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    results_dir = results_dir or DOCS / "results"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    out["browser_evidence"] = browser_evidence(run / "browser", results_dir / f"{run_id}-browser")
+    (results_dir / f"{run_id}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     c = out["counts"]
     print(f"{run_id}: {out['denominator']} trials — " + ", ".join(f"{k} {v}" for k, v in c.items()))
     return out
@@ -1504,6 +1610,7 @@ def sources() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
+    ap.add_argument("--manifest", type=Path, default=MANIFEST)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze")
     r = sub.add_parser("run")
@@ -1513,12 +1620,13 @@ def main() -> None:
     p.add_argument("--run", required=True)
     sub.add_parser("sources")
     args = ap.parse_args()
+    lock_path = args.manifest.with_suffix(".lock.json")
     if args.cmd == "freeze":
-        lock = freeze(load_manifest())
+        lock = freeze(load_manifest(args.manifest), lock=lock_path)
         print(f"frozen: {len(lock['trials'])} trials, manifest {lock['manifest_sha256'][:12]}")
     elif args.cmd == "run":
         print(f"run {args.run}", flush=True)
-        Run(args.run, load_manifest(), set(args.only.split(",")) if args.only else None).go()
+        Run(args.run, load_manifest(args.manifest), set(args.only.split(",")) if args.only else None, lock_path).go()
         report(args.run)
     elif args.cmd == "report":
         report(args.run)

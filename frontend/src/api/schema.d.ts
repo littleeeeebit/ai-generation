@@ -1114,6 +1114,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/panoramas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Listing */
+        get: operations["listing_panoramas_get"];
+        put?: never;
+        /** Create */
+        post: operations["create_panoramas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_panoramas_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Legacy */
+        post: operations["import_legacy_panoramas_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get */
+        get: operations["get_panoramas__id__get"];
+        /** Save */
+        put: operations["save_panoramas__id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fork */
+        post: operations["fork_panoramas__id__fork_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** History */
+        get: operations["history_panoramas__id__history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Captures */
+        get: operations["captures_panoramas__id__captures_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_panoramas__id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Capture */
+        post: operations["capture_panoramas__id__capture_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/reinsert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reinsert */
+        post: operations["reinsert_panoramas__id__reinsert_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Export */
+        post: operations["export_panoramas__id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/seam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Seam */
+        post: operations["seam_panoramas__id__seam_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Edits */
+        get: operations["edits_panoramas__id__edits_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/panoramas/{id}/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_panoramas__id__generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1859,6 +2099,11 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** Body_upload_panoramas_assets_post */
+        Body_upload_panoramas_assets_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_uploads_post */
         Body_upload_uploads_post: {
             /** File */
@@ -1923,6 +2168,47 @@ export interface components {
             done: number;
             /** Steps */
             steps: number;
+        };
+        /** Camera */
+        Camera: {
+            /**
+             * Yaw
+             * @default 0
+             */
+            yaw: number;
+            /**
+             * Pitch
+             * @default 0
+             */
+            pitch: number;
+            /**
+             * Roll
+             * @default 0
+             */
+            roll: number;
+            /**
+             * Hfov
+             * @default 90
+             */
+            hfov: number;
+            /** Vfov */
+            vfov?: number | null;
+            /**
+             * Sampling
+             * @default modern
+             * @enum {string}
+             */
+            sampling: "modern" | "legacy";
+            /**
+             * Width
+             * @default 768
+             */
+            width: number;
+            /**
+             * Height
+             * @default 512
+             */
+            height: number;
         };
         /** CandidatesIn */
         CandidatesIn: {
@@ -2302,6 +2588,29 @@ export interface components {
             /** Refuses */
             refuses: boolean;
         };
+        /** Crop */
+        Crop: {
+            /**
+             * X0
+             * @default 0
+             */
+            x0: number;
+            /**
+             * Y0
+             * @default 0
+             */
+            y0: number;
+            /**
+             * X1
+             * @default 1
+             */
+            x1: number;
+            /**
+             * Y1
+             * @default 1
+             */
+            y1: number;
+        };
         /**
          * Detail
          * @description A kept candidate's face detail (phase 14): `done` made `artifact_id` from the raw image,
@@ -2389,7 +2698,7 @@ export interface components {
                 [key: string]: unknown;
             }[];
             /** Scenes */
-            scenes: components["schemas"]["Scene"][];
+            scenes: components["schemas"]["studio__comic__models__Scene"][];
             /** Cast */
             cast: components["schemas"]["Slot"][] | null;
             /** Sheets */
@@ -2842,6 +3151,41 @@ export interface components {
                 boolean
             ][];
         };
+        /** Generate */
+        Generate: {
+            /** Revision */
+            revision: number;
+            /** Capture */
+            capture?: string | null;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Seed
+             * @default 123
+             */
+            seed: number;
+            /**
+             * Steps
+             * @default 25
+             */
+            steps: number;
+            /**
+             * Cache
+             * @default false
+             */
+            cache: boolean;
+            /**
+             * Mode
+             * @default capture
+             * @enum {string}
+             */
+            mode: "capture" | "outpaint" | "seam";
+            /**
+             * Use Mask
+             * @default false
+             */
+            use_mask: boolean;
+        };
         /** GeneratedBalloon */
         GeneratedBalloon: {
             /** Source Id */
@@ -3025,6 +3369,39 @@ export interface components {
              * @default []
              */
             missed: string[];
+        };
+        /** Import */
+        Import: {
+            /** State */
+            state: {
+                [key: string]: unknown;
+            };
+            /** Bindings */
+            bindings?: {
+                [key: string]: number;
+            };
+            /** Background */
+            background?: number | null;
+            /**
+             * Coverage
+             * @default 360
+             */
+            coverage: number;
+            /**
+             * Width
+             * @default 2048
+             */
+            width: number;
+            /**
+             * Megapixels
+             * @default 1
+             */
+            megapixels: number;
+            /**
+             * Title
+             * @default Imported panorama
+             */
+            title: string;
         };
         /** ImportOut */
         ImportOut: {
@@ -3317,6 +3694,29 @@ export interface components {
             features: components["schemas"]["LayoutFeatures"];
             /** Description */
             description: string;
+        };
+        /** Legacy */
+        Legacy: {
+            /**
+             * Node
+             * @default stickers
+             * @enum {string}
+             */
+            node: "stickers" | "cutout" | "studio";
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            };
+            /** Painting */
+            painting?: {
+                [key: string]: unknown;
+            };
+            /** Shots */
+            shots?: components["schemas"]["Camera"][];
+            /** Layers */
+            layers?: {
+                [key: string]: number;
+            };
         };
         /**
          * Lettered
@@ -4121,7 +4521,7 @@ export interface components {
              */
             version: 1;
             /** Scenes */
-            scenes: components["schemas"]["Scene"][];
+            scenes: components["schemas"]["studio__comic__models__Scene"][];
             /**
              * Extras
              * @default []
@@ -4136,6 +4536,26 @@ export interface components {
              * @default []
              */
             settled: components["schemas"]["CraftChange"][];
+        };
+        /** PanoramaCapture */
+        PanoramaCapture: {
+            /** Id */
+            id: string;
+            /** Scene Id */
+            scene_id: string;
+            /** Revision */
+            revision: number;
+            /** Camera */
+            camera: string;
+            /** Image */
+            image: number;
+            /** Mask */
+            mask: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
         };
         /** PipelineInfo */
         PipelineInfo: {
@@ -4174,6 +4594,13 @@ export interface components {
             page: number;
             /** Edited */
             edited: boolean;
+        };
+        /** Point */
+        Point: {
+            /** Yaw */
+            yaw: number;
+            /** Pitch */
+            pitch: number;
         };
         /** PoseAnnotationIn */
         PoseAnnotationIn: {
@@ -4678,6 +5105,15 @@ export interface components {
             /** Review */
             review: string;
         };
+        /** Reinsert */
+        Reinsert: {
+            /** Revision */
+            revision: number;
+            /** Capture */
+            capture: string;
+            /** Asset */
+            asset: number;
+        };
         /** RemovedPage */
         RemovedPage: {
             /** Page */
@@ -4961,41 +5397,53 @@ export interface components {
             current_stage: string | null;
             estimate: components["schemas"]["RunEstimate"];
         };
-        /**
-         * Scene
-         * @description Where and when panels happen: a location sheet (optional) and the scene's own tags. `staging`
-         *     (phase 19.5): who stands where, right to left, the first stage right; empty, it is derived
-         *     (studio.comic.staging.of). Whether each is in the scene's cast is checked where the pages are
-         *     known (staging.problems).
-         */
-        Scene: {
+        /** Save */
+        Save: {
+            /** Revision */
+            revision: number;
+            scene: components["schemas"]["Scene-Input"];
+        };
+        /** Saved */
+        Saved: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            scene: components["schemas"]["studio__panorama__Scene"];
+        };
+        /** Scene */
+        "Scene-Input": {
             /**
-             * Id
-             * Format: uuid
+             * Title
+             * @default Panorama
              */
-            id?: string;
-            /** Location Id */
-            location_id?: number | null;
+            title: string;
             /**
-             * Lighting Tags
-             * @default
+             * Coverage
+             * @default 360
+             * @enum {integer}
              */
-            lighting_tags: string;
+            coverage: 180 | 360;
             /**
-             * Time Tags
-             * @default
+             * Width
+             * @default 2048
              */
-            time_tags: string;
+            width: number;
+            /** Background */
+            background?: number | null;
             /**
-             * Staging
-             * @default []
+             * Background Color
+             * @default #202020
              */
-            staging: string[];
-            /**
-             * Setting
-             * @default
-             */
-            setting: string;
+            background_color: string;
+            camera?: components["schemas"]["Camera"];
+            /** Stickers */
+            stickers?: components["schemas"]["Sticker"][];
+            /** Strokes */
+            strokes?: components["schemas"]["Stroke"][];
+            seam?: components["schemas"]["SeamSettings"];
+            upstream?: components["schemas"]["SceneInput"] | null;
+            legacy?: components["schemas"]["Legacy"] | null;
         };
         /**
          * SceneColour
@@ -5035,6 +5483,17 @@ export interface components {
             /** Strength */
             strength: number;
             run: components["schemas"]["ColourRun"] | null;
+        };
+        /** SceneInput */
+        SceneInput: {
+            /** Id */
+            id: string;
+            /** Revision */
+            revision: number;
+            /** Snapshot */
+            snapshot: {
+                [key: string]: unknown;
+            };
         };
         /**
          * Score
@@ -5127,6 +5586,44 @@ export interface components {
             panels_plan: number[] | null;
             /** Craft */
             craft: components["schemas"]["PageCraft"][];
+        };
+        /** Seam */
+        Seam: {
+            /**
+             * Width
+             * @default 64
+             */
+            width: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Blur
+             * @default 10
+             */
+            blur: number;
+            /** Revision */
+            revision: number;
+        };
+        /** SeamSettings */
+        SeamSettings: {
+            /**
+             * Width
+             * @default 64
+             */
+            width: number;
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /**
+             * Blur
+             * @default 10
+             */
+            blur: number;
         };
         /** Selection */
         Selection: {
@@ -5359,6 +5856,63 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** Sticker */
+        Sticker: {
+            /** Id */
+            id: string;
+            /** Asset */
+            asset: number;
+            camera?: components["schemas"]["Camera"];
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            /** Capture */
+            capture?: string | null;
+            crop?: components["schemas"]["Crop"];
+            /**
+             * Order
+             * @default 0
+             */
+            order: number;
+        };
+        /** Stroke */
+        Stroke: {
+            /** Points */
+            points: components["schemas"]["Point"][];
+            /**
+             * Radius
+             * @default 2
+             */
+            radius: number;
+            /**
+             * Color
+             * @default #ffffff
+             */
+            color: string;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Target
+             * @default paint
+             * @enum {string}
+             */
+            target: "paint" | "mask";
+            /**
+             * Erase
+             * @default false
+             */
+            erase: boolean;
+        };
         /**
          * StyleLora
          * @description A stored Anima ref; the API checks the file when chosen, the queue again when rendered.
@@ -5568,6 +6122,76 @@ export interface components {
             status: "queued" | "running" | "done" | "failed" | "cancelled";
             /** Error */
             error?: string | null;
+        };
+        /**
+         * Scene
+         * @description Where and when panels happen: a location sheet (optional) and the scene's own tags. `staging`
+         *     (phase 19.5): who stands where, right to left, the first stage right; empty, it is derived
+         *     (studio.comic.staging.of). Whether each is in the scene's cast is checked where the pages are
+         *     known (staging.problems).
+         */
+        studio__comic__models__Scene: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Location Id */
+            location_id?: number | null;
+            /**
+             * Lighting Tags
+             * @default
+             */
+            lighting_tags: string;
+            /**
+             * Time Tags
+             * @default
+             */
+            time_tags: string;
+            /**
+             * Staging
+             * @default []
+             */
+            staging: string[];
+            /**
+             * Setting
+             * @default
+             */
+            setting: string;
+        };
+        /** Scene */
+        studio__panorama__Scene: {
+            /**
+             * Title
+             * @default Panorama
+             */
+            title: string;
+            /**
+             * Coverage
+             * @default 360
+             * @enum {integer}
+             */
+            coverage: 180 | 360;
+            /**
+             * Width
+             * @default 2048
+             */
+            width: number;
+            /** Background */
+            background?: number | null;
+            /**
+             * Background Color
+             * @default #202020
+             */
+            background_color: string;
+            camera?: components["schemas"]["Camera"];
+            /** Stickers */
+            stickers?: components["schemas"]["Sticker"][];
+            /** Strokes */
+            strokes?: components["schemas"]["Stroke"][];
+            seam?: components["schemas"]["SeamSettings"];
+            upstream?: components["schemas"]["SceneInput"] | null;
+            legacy?: components["schemas"]["Legacy"] | null;
         };
     };
     responses: never;
@@ -7684,6 +8308,527 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PoseEntryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listing_panoramas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"][];
+                };
+            };
+        };
+    };
+    create_panoramas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Scene-Input"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_panoramas_assets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_panoramas_assets_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_legacy_panoramas_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Import"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_panoramas__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_panoramas__id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Save"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fork_panoramas__id__fork_post: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_panoramas__id__history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    captures_panoramas__id__captures_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanoramaCapture"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_panoramas__id__preview_post: {
+        parameters: {
+            query?: {
+                frame?: boolean;
+                mask?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Save"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capture_panoramas__id__capture_post: {
+        parameters: {
+            query: {
+                revision: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanoramaCapture"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reinsert_panoramas__id__reinsert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reinsert"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Saved"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_panoramas__id__export_post: {
+        parameters: {
+            query: {
+                revision: number;
+                mask?: boolean;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    seam_panoramas__id__seam_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Seam"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edits_panoramas__id__edits_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_panoramas__id__generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Generate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
                 };
             };
             /** @description Validation Error */

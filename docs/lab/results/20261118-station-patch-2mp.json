@@ -1,0 +1,176 @@
+{
+  "source_commit": "f23219b",
+  "visual_acceptance": {
+    "pass": false,
+    "observation": "In the reopened 180-degree capture the sky transition is softer, but the overhead wires break and the rail from the shelter ends against foliage at the join."
+  },
+  "comparison": "20261118-station-seam-4mp.json",
+  "source_artifact": 229,
+  "transfer_mask_artifact": 240,
+  "mask_sha256": "f605a994f4747e6cb09932845087cbef8600e2ba054b8a1d8810a9a321fcc30d",
+  "copy_input_sha256": "37494dfc60426dab3dc71ce1e84200620d221e03aab6cd719203b1060c945dbc",
+  "low_mask_sha256": "13868f08cb25ded78cd0b1b70fe3865fee643291fad41978da249b2a003b56d5",
+  "low_rolled_source_sha256": "9d570666b0792a238155d09654e057db22bdd8b510b795077497be4e0161fc11",
+  "low_seam": {
+    "width": 256,
+    "offset": 0,
+    "blur": 24
+  },
+  "transfer": "Resize while rolled with Lanczos. Composite the enlarged 2 MP edit over the green scene matte, blend through artifact 240 onto the rolled original, then undo its 1440 px roll.",
+  "browser": {
+    "sourceScene": "1bbb3f46cf9645ee96fdc1c9222266aa",
+    "background": 245,
+    "job": 340,
+    "artifact": 249,
+    "finalScene": "4a293d9cd6784eafb49a6d7521f23c8b",
+    "transferredAsset": 250,
+    "frame": 251,
+    "camera": {
+      "yaw": 180,
+      "pitch": -10,
+      "roll": 0,
+      "hfov": 78,
+      "vfov": null,
+      "sampling": "modern",
+      "width": 768,
+      "height": 512
+    },
+    "export": 253,
+    "errors": []
+  },
+  "camera_frame_sha256": "ea5207b072b9b4ce1786540e9dee8605aad2afe026887a73b026a32b56c1e4e5",
+  "lossless_webp_sha256": "50f9791afc31b637b3d218a01f3acd3a70998ea4661b2412452659f3a52429a7",
+  "request": {
+    "source": 246,
+    "mask": 248,
+    "prompt": "Repair the hard vertical join at the center of this rainy railway station panorama. Paint a continuous dusk sky, hillside silhouette, roof, wires and wet platform across that join. Keep the uniformed attendant and her yellow flag and the passenger beside the train exactly where they stand. Match the lighting and perspective on both sides. Keep the whole image opaque.",
+    "seed": 123,
+    "steps": 25,
+    "mode": "seam",
+    "cache": false,
+    "scene_id": "1bbb3f46cf9645ee96fdc1c9222266aa",
+    "capture_id": null,
+    "scene_revision": 2,
+    "seam_shift": 1024
+  },
+  "timings": {
+    "phases": {
+      "model load": 52.737,
+      "text encode": 15.444,
+      "vae encode": 10.899,
+      "sampling": 202.084,
+      "vae decode": 20.746,
+      "tagging": 47.326
+    },
+    "steps": 25,
+    "total": 353.2,
+    "other": 3.963,
+    "peak_vram_gib": 1.9,
+    "memory": {
+      "peak_reserved_gib": 2.09,
+      "resident_allocated_gib": 0.01,
+      "resident_reserved_gib": 0.04
+    }
+  },
+  "host": {
+    "samples": 319,
+    "device_peak_used_gib": 4.902233123779297,
+    "device_total_gib": 10.0,
+    "gpu_util_peak": 100.0,
+    "backend_rss_peak_gib": 10.759517669677734,
+    "system_ram_available_min_gib": 17.681121826171875,
+    "process_dedicated_peak_gib": 2.3509597778320312,
+    "process_shared_peak_gib": 0.080078125
+  },
+  "measurements": {
+    "before": {
+      "size": [
+        2880,
+        1440
+      ],
+      "exact_wrap_jump_255": 48.55393518518518,
+      "worst_near_wrap_jump_255": 48.55393518518518,
+      "near_wrap_offset_px": 0,
+      "worst_in_band_jump_255": 48.55393518518518,
+      "in_band_offset_px": 0,
+      "strongest_outside_band_jump_255": 14.276157407407407,
+      "changed_inside": 0,
+      "changed_outside": 0,
+      "outside_pixels": 3715200,
+      "sha256": "c42555b0275ae47cb86c0eab73c4281ffec1b9a496fec0cf6d9a343b8fdd9848",
+      "lab_problems": [
+        "export.png: wrap jump 48.55/255 exceeds strongest interior jump 14.28/255 by more than one level"
+      ]
+    },
+    "direct_4mp": {
+      "size": [
+        2880,
+        1440
+      ],
+      "exact_wrap_jump_255": 6.656944444444444,
+      "worst_near_wrap_jump_255": 39.434953703703705,
+      "near_wrap_offset_px": -1,
+      "worst_in_band_jump_255": 39.434953703703705,
+      "in_band_offset_px": -1,
+      "strongest_outside_band_jump_255": 14.276157407407407,
+      "changed_inside": 401070,
+      "changed_outside": 0,
+      "outside_pixels": 3715200,
+      "sha256": "9e53fe23cdac8c12d48a4c887284d7ed806cdac925b529b729cdc403a0f7d0e2",
+      "lab_problems": [
+        "export.png: wrap jump 39.43/255 at offset -1 px exceeds strongest interior jump 14.28/255 by more than one level"
+      ]
+    },
+    "masked_2mp": {
+      "size": [
+        2048,
+        1024
+      ],
+      "exact_wrap_jump_255": 3.513671875,
+      "worst_near_wrap_jump_255": 3.8837890625,
+      "near_wrap_offset_px": 1,
+      "worst_in_band_jump_255": 9.868489583333334,
+      "in_band_offset_px": -54,
+      "strongest_outside_band_jump_255": 17.344075520833332,
+      "changed_inside": 290374,
+      "changed_outside": 0,
+      "outside_pixels": 1789952,
+      "sha256": "b810e72aad452d61d2d49d3a40bef1ededb81c5a497875a748af5b682a667a69",
+      "lab_problems": []
+    },
+    "transferred_4mp": {
+      "size": [
+        2880,
+        1440
+      ],
+      "exact_wrap_jump_255": 2.7331018518518517,
+      "worst_near_wrap_jump_255": 2.7331018518518517,
+      "near_wrap_offset_px": 0,
+      "worst_in_band_jump_255": 7.552546296296296,
+      "in_band_offset_px": -76,
+      "strongest_outside_band_jump_255": 14.276157407407407,
+      "changed_inside": 406743,
+      "changed_outside": 0,
+      "outside_pixels": 3715200,
+      "sha256": "3d1fa866e25554f20986207f5fe9f28791239f36382e5b0bf511be3a1a35a204",
+      "lab_problems": []
+    },
+    "studio_export": {
+      "size": [
+        2880,
+        1440
+      ],
+      "exact_wrap_jump_255": 2.7331018518518517,
+      "worst_near_wrap_jump_255": 2.7331018518518517,
+      "near_wrap_offset_px": 0,
+      "worst_in_band_jump_255": 7.552546296296296,
+      "in_band_offset_px": -76,
+      "strongest_outside_band_jump_255": 14.276157407407407,
+      "changed_inside": 406743,
+      "changed_outside": 0,
+      "outside_pixels": 3715200,
+      "sha256": "e95d82d7c07ca502b4e9b8ddecb1979ab3847c6c72d3c86dacebbdda076cc74e",
+      "lab_problems": []
+    }
+  }
+}
