@@ -83,19 +83,18 @@ def compare(folder, case, data, upstream):
     rows = json.loads((folder / "sources.json").read_bytes())
     assert len(rows) == 3
     side = 220
-    sheet = Image.new("RGB", (6 * side, len(rows) * (side + 45) + 35), "#f5f3ef")
+    poses = [
+        ("original", "Original", "before", "before-mask", 0, 0, 0),
+        ("yaw", "Yaw 12°", "yaw-image", "yaw-mask", 12, 0, 0),
+        ("translated", "Moved", "image", "mask", 0, 0, 0.35),
+    ]
+    if case == "desktop-upstream":
+        poses.append(("framed", "Framed 2 MP", "conditioning-image", "conditioning-mask", -8, 3, 0.35))
+    sheet = Image.new("RGB", (2 * len(poses) * side, len(rows) * (side + 45) + 35), "#f5f3ef")
     draw = ImageDraw.Draw(sheet)
-    for index, title in enumerate(
-        (
-            "Original · Studio",
-            "Original · upstream",
-            "Yaw 12° · Studio",
-            "Yaw 12° · upstream",
-            "Moved · Studio",
-            "Moved · upstream",
-        )
-    ):
-        draw.text((index * side + 4, 4), title, font=font(15), fill="#252525")
+    for index, (_, title, *settings) in enumerate(poses):
+        for i, renderer in enumerate(("Studio", "upstream")):
+            draw.text(((2 * index + i) * side + 4, 4), f"{title} · {renderer}", font=font(15), fill="#252525")
     for scene_index, row in enumerate(rows):
         dest = folder / case / row["name"]
         receipt = json.loads((dest / "receipt.json").read_bytes())
@@ -106,12 +105,12 @@ def compare(folder, case, data, upstream):
         assert hashlib.sha256(path.read_bytes()).hexdigest() == path.stem
         with np.load(path, allow_pickle=False) as grid:
             item = reference_item(grid)
-        for pose, yaw, x, shot, mask in [
-            ("original", 0.0, 0.0, "before", "before-mask"),
-            ("yaw", 12.0, 0.0, "yaw-image", "yaw-mask"),
-            ("translated", 0.0, 0.35, "image", "mask"),
-        ]:
-            pixels = np.asarray(Image.open(dest / (shot + ".png")).convert("RGB"))
+        for pose_index, (pose, _, shot, mask, yaw, pitch, x) in enumerate(poses):
+            with Image.open(dest / (shot + ".png")) as captured:
+                camera = json.loads(captured.info["studio"])["request"]["camera"]
+                pixels = np.asarray(captured.convert("RGB"))
+            assert (camera["yaw"], camera["pitch"], camera["roll"]) == (yaw, pitch, 0)
+            assert camera["position"] == [x, 0, 0]
             if pose == "yaw" and (case == "desktop-upstream" or (dest / "yaw-preview.png").exists()):
                 with Image.open(dest / "yaw-preview.png") as preview:
                     np.testing.assert_array_equal(np.asarray(preview.convert("RGB")), pixels)
@@ -121,12 +120,12 @@ def compare(folder, case, data, upstream):
                 kind="perspective",
                 width=w,
                 height=h,
-                hfov_deg=job["hfov"],
-                curve=1.0,
+                hfov_deg=86.9 if pose == "framed" else job["hfov"],
+                curve=0.23 if pose == "framed" else 1.0,
                 coverage=360,
             )
             view = CameraView(
-                np.array([x, 0.0, 0.0]), world_rotation(yaw, 0.0, 0.0), projection
+                np.array([x, 0.0, 0.0]), world_rotation(yaw, pitch, 0.0), projection
             )
             ref, _ = render_mesh(view, item)
             visible = ref[..., 3].numpy() > 0.5
@@ -138,7 +137,7 @@ def compare(folder, case, data, upstream):
                 .astype(np.uint8)
             )
             Image.fromarray(rgb).save(dest / (pose + "-upstream.png"))
-            column = ("original", "yaw", "translated").index(pose) * 2
+            column = pose_index * 2
             top = 35 + scene_index * (side + 45)
             for i, array in enumerate((pixels, rgb)):
                 sheet.paste(

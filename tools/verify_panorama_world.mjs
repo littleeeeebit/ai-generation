@@ -15,12 +15,14 @@ const out = path.resolve(process.env.STUDIO_BENCHMARK_OUTPUT)
 await fs.mkdir(out,{recursive:true})
 const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223') : await chromium.launch({headless:false})
 const page = desktop ? browser.contexts()[0].pages()[0] : await browser.newPage({viewport:{width:1440,height:960}})
+page.setDefaultTimeout(120000)
 const button = name => page.getByRole('button',{name,exact:true})
 const label = name => page.getByLabel(name,{exact:true})
 const previous = process.argv.includes('--resume')
   ? await fs.readFile(path.join(out,'receipt.json'),'utf8').then(JSON.parse).catch(e => {if(e.code!=='ENOENT') throw e})
   : null
 const receipt = previous ?? {desktop, actions:[], requests:[]}
+const submitted = previous?.actions.at(-1) === '월드 복원'
 const click = async name => { await button(name).click(); receipt.actions.push(name) }
 const upload = async (name,file) => { await label(name).setInputFiles(path.join(fixtures,file)); receipt.actions.push([name,file]) }
 const saved = () => page.getByRole('status').filter({hasText:'저장됨'}).waitFor()
@@ -41,14 +43,27 @@ try {
   receipt.source = {name:sceneName, file:input, original:process.env.STUDIO_BENCHMARK_ORIGINAL}
   page.on('response', r => { if (r.request().method() === 'POST') receipt.requests.push([new URL(r.url()).pathname,r.status()]) })
   if (!previous?.['panorama.edit']) {
-    await click('새 파노라마')
-    await saved()
-    await label('파노라마 이름').fill(sceneName+' · '+(desktop?'desktop':'browser'))
-    await label('배경색').fill('#949494')
-    assert.equal(await label('해상도 단계').inputValue(),'9')
-    await label('원본 사진').setInputFiles(input)
-    receipt.actions.push(['원본 사진',path.basename(input)])
-    await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === '/jobs' && r.request().method() === 'POST'), click('월드 복원')])
+    const title = sceneName+' · '+(desktop?'desktop':'browser')
+    if (submitted) {
+      const id = receipt.scene ?? receipt.requests.findLast(([url]) => url.endsWith('/preview'))?.[0].split('/')[2]
+      assert.ok(id)
+      await label('파노라마 선택').selectOption(id); await saved()
+      assert.equal(await label('파노라마 이름').inputValue(), title)
+    } else {
+      await click('새 파노라마')
+      await saved()
+      await label('파노라마 이름').fill(title)
+      await label('배경색').fill('#949494')
+      assert.equal(await label('해상도 단계').inputValue(),'9')
+      await label('원본 사진').setInputFiles(input)
+      receipt.actions.push(['원본 사진',path.basename(input)])
+      receipt.scene = await label('파노라마 선택').inputValue()
+      const [queued] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/jobs' && r.request().method() === 'POST', {timeout:180000}),
+        click('월드 복원'),
+      ])
+      assert.ok(queued.ok(), 'Reconstruction submission returned '+queued.status())
+    }
     const sceneId = await label('파노라마 선택').inputValue()
     receipt.scene = sceneId
     const waitJob = async (pipeline) => {

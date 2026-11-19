@@ -77,7 +77,7 @@ def compare(run: str, case: str):
             sheet.paste(im, (column * side + 3, y))
         draw.text(
             (8, y + side),
-            f"{row['name'].title()}   ·   {missing.mean():.1%} missing after translation   ·   {'Masked completion' if masked else 'Full-frame AnyAngle'}",
+            f"{row['name'].title()}   ·   {missing.mean():.1%} missing in capture   ·   {'Masked completion' if masked else 'Full-frame AnyAngle'}",
             fill="#252525",
             font=font(17),
         )
