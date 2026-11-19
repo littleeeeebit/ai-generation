@@ -33,39 +33,27 @@ run is a server-certified result.
 
 ## Retained execution results
 
-The [committed execution packet](evidence/clothing/28554b5/README.md), named by
-[`evidence/clothing/CURRENT`](evidence/clothing/CURRENT), contains the actual
-emitted receipts for all three registered flows at `28554b5` (rerun after the optimization-lab
-change altered `backend/studio` and `tools`, last by bounding a resumed lab trial's attempts;
-the review-time [`66b57e4` packet](evidence/clothing/66b57e4/README.md)
-is kept), their browser action/request
-records, screenshots, synthetic exports and focused offline output. These are execution
-results, separate from the verifier source. Each file has a SHA-256 entry in the packet
-manifest. The owner and the absence of independent server certification are explicit.
+On the Panorama World branch, the execution owner ran the wardrobe, boundary and dialogue
+flows on Windows with Python 3.12.14 at commit `1076cd6`. Each flow used its own disposable
+store and browser session. Earlier receipts describe their original releases, whose application
+and verifier trees differ from this branch. [Optimization-lab run](evidence/clothing/28554b5/README.md) · [Earlier wardrobe run](evidence/clothing/66b57e4/README.md)
 
-The packet records Git object identities for the application, frontend, tools, fixture data,
-assets, dependencies and flow registration. Its three-case property test checks those
-identities at both the recorded commit and the reviewed `HEAD`, equal build/execution heads,
-complete passing observations and the retained file hashes. The shared assertion refuses
-reuse when any recorded input differs or is missing at `HEAD`. A future runtime change
-therefore requires fresh evidence and an updated packet; a documentation-only head remains
-eligible when all seven runtime inputs are identical.
-This permits review of unchanged runtime results after an evidence-only commit without
-pretending that the earlier run used the later commit. A fresh final-head run is supplied
-only when it was actually executed; repair responses distinguish fresh checks from results
-reused under this gate. Committing an emitted receipt would itself create another head.
-The server still owns independent certification and final verification.
+The tracked pointer contains the SHA-256 digest of the current review archive. The owner
+stores the archive as `results/clothing/<digest>.zip` under `artifacts/review` or a mounted
+`WIKI_VERIFICATION_ARTIFACTS` directory. It contains the original observations, browser
+actions and requests, screenshots, synthetic exports, and focused test outcomes. [Archive digest](evidence/clothing/CURRENT)
 
-Reuse at a later commit also needs an inspectable machine result: a record under the packet's
-`head-checks/` directory, written by an actual run of the packet-integrity, guard and wardrobe
-cases at that commit, with the commit's runtime-input ids and per-case outcomes. The test
-`test_committed_head_checks_validate_the_packet_at_their_heads` holds every record to the packet
-manifest and to Git at the recorded commit. Every required case is an exact collected id (three
-flows, three destinations, three wardrobe forms in both document modes), and
-`test_head_check_cases_are_every_collected_variant` keeps that list equal to what pytest collects.
-Its eleven-form denial table refuses a commit outside `HEAD` history, another packet, a changed,
-missing or extra runtime input, an uncommitted tree, a skipped flow case, a skipped offline case,
-one variant of a parametrized case standing in for all, a failed case and an empty case list.
+The packet tests verify the archive digest and the hashes of its individual exhibits. They
+match the recorded commit and the candidate against all seven groups of inputs, including
+the application, frontend, verifier tools, fixtures, assets, dependencies and flow registration.
+A change to any group requires fresh measurements.
+
+The archive also contains the machine record of a later check against the same inputs.
+For each recorded check, the tests require a commit in the candidate’s history, the recorded
+Git objects, a clean runtime tree and a passing result for every required case. There are
+three flow receipts, three destination checks and six wardrobe request variants.
+`test_head_check_cases_are_every_collected_variant` checks that list against pytest collection.
+The owner supplies these results for independent review. The server owns final verification.
 
 The denial regression uses disposable Git repositories and advances their actual `HEAD`
 after recording a manifest. Its table changes or removes an input in each of the seven
