@@ -8,6 +8,8 @@ import pytest
     ("backend/studio/panorama_splat.py", True),
     ("backend/studio/api/panorama.py", True),
     ("tools/verify_panorama_world.mjs", True),
+    ("verification.json", True),
+    ("tools/verify_round.py", True),
     ("docs/verification/evidence/panorama-world/browser.json", True),
     ("docs/lab/panorama-world.manifest.json", True),
     ("backend/tests/test_panorama_rollback.py", True),

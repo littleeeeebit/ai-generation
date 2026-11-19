@@ -18,7 +18,8 @@ PATTERNS = ("backend/studio/*panorama*", "backend/studio/api/panorama.py", "back
             "backend/studio/engine/qwen21*", "backend/tests/test_panorama*", *FOCUSED,
             "assets/panorama/world-fixtures/*", "docs/lab/panorama-world*", "docs/lab/character-scenes.json",
             "tools/*world*", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs",
-            "frontend/src/Panorama*", PACKET + "/*", "docs/verification/panorama-world.md")
+            "frontend/src/Panorama*", "verification.json", "tools/verify_round.py", "tools/verify_dialogue_local.py",
+            PACKET + "/*", "docs/verification/panorama-world.md")
 DIGEST = re.compile("[0-9a-f]{64}")
 
 
@@ -92,7 +93,11 @@ def check(candidate):
             assert hashlib.sha256(blob(f"{surface}-{image}.jpg")).hexdigest() == r["exhibits"][image]
         print(f"{r['flow']} at {r['head']}: {len(r['requests'])} API observations, {len(r['measurements']['camera'])} camera comparisons")
     lab = json.loads(blob("lab.json"))
-    assert lab["source"] == lab["reported_by"] and not lab["source"]["dirty"]
+    assert not lab["source"]["dirty"] and not lab["reported_by"]["dirty"]
+    equivalent(lab["reported_by"]["head"], ["tools/lab.py"])
+    for identity in (lab["source"], lab["reported_by"]):
+        for path, oid in identity["code"].items():
+            assert git("rev-parse", identity["head"] + ":" + path).decode().strip() == oid
     equivalent(lab["source"]["head"], ["backend/studio", "frontend", "requirements.txt", "assets/panorama",
                 "tools/lab.py", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "docs/lab"])
     assert lab["host"]["gpu"]["memory_gib"] == 10 and lab["denominator"] == lab["counts"]["passed"] == 9
