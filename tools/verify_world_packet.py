@@ -109,6 +109,11 @@ def check(candidate):
     manifest = json.loads(blob("inputs.json"))
     from lab import digest
     assert manifest["sources"] == sources and digest(manifest["programme"]) == lab["manifest_sha256"]
+    assert hashlib.sha256(blob("lab-comparison.jpg")).hexdigest() == manifest["comparison_sha256"]
+    for trial in lab["trials"]:
+        sample = manifest["outputs"][trial["case"]]
+        assert [sample["artifact"]] == trial["metrics"]["artifacts"] and DIGEST.fullmatch(sample["sha256"])
+        assert sample["size"] == manifest["programme"]["workloads"][trial["workload"]]["contract"]["size"]
     workloads = manifest["programme"]["workloads"]
     for s in sources:
         name = s["name"]
