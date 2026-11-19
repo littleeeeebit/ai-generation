@@ -2,7 +2,7 @@
 
 python tools/lab.py freeze                    # hash docs/lab/manifest.json into docs/lab/manifest.lock.json
 python tools/lab.py run [--run ID] [--only CASE,...]   # sequential trials; the same ID resumes
-python tools/lab.py report --run ID           # docs/lab/results/<ID>.json and the contact sheet
+python tools/lab.py report --run ID           # artifacts/lab/runs/<ID>/results report and contact sheet
 python tools/lab.py sources                   # checks every research-register URL -> docs/lab/sources.json
 
 It is not a generation engine. Each trial is a POST /jobs to the studio backend this tool starts on a
@@ -146,7 +146,8 @@ def config(m: dict, case: dict) -> dict:
     w = m["workloads"][case["workload"]]
     return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
             "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"],
-            **({"panorama": w["panorama"]} if "panorama" in w else {})}
+            **({"panorama": w["panorama"]} if "panorama" in w else {}),
+            **({"image_fixture": w["image_fixture"]} if "image_fixture" in w else {})}
 
 
 def trials(m: dict, ident: dict | None = None) -> list[dict]:
@@ -221,6 +222,10 @@ def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
     cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {}
     files = sorted({f for c in m["cases"] for f in model_files(m, c)})
     out = {"models": {f: model_identity(models_dir, f, cache) for f in files}, "packages": packages()}
+    if any(w["pipeline"] in ("panorama.render", "panorama.reconstruct") for w in m["workloads"].values()):
+        import importlib.metadata
+        for package in ("trimesh", "embreex", "plyfile", "flex-gemm", "utils3d_moge"):
+            out["packages"][package] = importlib.metadata.version(package)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     write_atomic(cache_path, json.dumps(cache, indent=1))
     return out
@@ -228,8 +233,14 @@ def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
 
 def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache_path: Path = HASH_CACHE) -> dict:
     for workload in m["workloads"].values():
-        for fixture in workload.get("panorama", {}).get("assets", {}).values():
-            fixture_bytes(fixture)
+        if "image_fixture" in workload:
+            fixture_bytes(workload["image_fixture"][1])
+        assets = workload.get("panorama", {}).get("assets", {})
+        for fixture in assets.values():
+            if "path" in fixture:
+                fixture_bytes(fixture)
+            elif fixture.get("generated") != "image" and fixture.get("reconstruct") not in assets:
+                raise ValueError("Expected an image source, reconstruction or pinned fixture")
     ident = identity(m, models_dir, cache_path)
     data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
             "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
@@ -610,36 +621,84 @@ def http(path: str, body: dict | None = None, method: str | None = None, timeout
 
 def fixture_bytes(fixture: dict) -> bytes:
     path = (ROOT / fixture["path"]).resolve()
-    if not path.is_relative_to((ROOT / "artifacts" / "panorama" / "fixtures").resolve()):
-        raise ValueError("Panorama lab inputs must be synthetic fixtures under artifacts/panorama/fixtures")
+    roots = (ROOT / "artifacts/panorama/fixtures", ROOT / "assets/panorama/world-fixtures")
+    if not any(path.is_relative_to(root.resolve()) for root in roots):
+        raise ValueError("Expected pinned fixtures under a benchmark fixture directory")
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != fixture["sha256"]:
         raise ValueError(f"Panorama fixture changed: {fixture['path']}")
     return data
 
 
+def upload_fixture(fixture: dict):
+    data = fixture_bytes(fixture)
+    boundary = "studio-panorama-lab"
+    suffix = Path(fixture["path"]).suffix.lower()
+    geometry = fixture.get("kind") == "geometry"
+    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic{suffix}"\r\n'
+            'Content-Type: application/octet-stream\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    path = "/panoramas/world-assets" if geometry else "/panoramas/assets"
+    req = urllib.request.Request(API + path, data=body,
+                                 headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        return json.loads(response.read())["geometry" if geometry else "id"]
+
+
 def submit_panorama(cfg: dict) -> dict:
-    """Resolve frozen synthetic inputs into this backend's managed scene and capture IDs."""
+    """Bind content-addressed inputs to this scratch backend's asset IDs."""
     spec = cfg["panorama"]
-    assets = {}
+    assets = {name: upload_fixture(fixture) for name, fixture in spec["assets"].items() if "reconstruct" not in fixture}
     for name, fixture in spec["assets"].items():
-        data = fixture_bytes(fixture)
-        boundary = "studio-panorama-lab"
-        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.png"\r\n'
-                'Content-Type: image/png\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
-        req = urllib.request.Request(API + "/panoramas/assets", data=body,
-                                     headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-        with urllib.request.urlopen(req, timeout=60) as response:
-            assets[name] = json.loads(response.read())["id"]
+        if "reconstruct" not in fixture:
+            continue
+        parent = http("/panoramas", {"title": "Benchmark depth input"})
+        job = http("/jobs", {"pipeline": "panorama.reconstruct", "request": {
+            "scene_id": parent["id"], "source": assets[fixture["reconstruct"]], "resolution_level": fixture["resolution_level"]}})
+        deadline = time.monotonic() + 600
+        while job["status"] not in TERMINAL:
+            if time.monotonic() > deadline:
+                http("/jobs/"+str(job["id"]), method="DELETE")
+                raise RuntimeError("World input reconstruction timed out")
+            time.sleep(1)
+            job = http("/jobs/"+str(job["id"]))
+        if job["status"] != "done":
+            raise RuntimeError(f"World input reconstruction {job['status']}: {job.get('error')}")
+        output, = http(f"/jobs/{job['id']}/artifacts")
+        assets[name] = json.loads(output["request_json"])["geometry"]
     scene = json.loads(json.dumps(spec["scene"]))
     if scene.get("background"):
         scene["background"] = assets[scene["background"]]
     for sticker in scene.get("stickers", []):
         sticker["asset"] = assets[sticker["asset"]]
+    for obj in scene.get("world", []):
+        field = "geometry" if "geometry" in obj else "image"
+        obj[field] = assets[obj[field]]
     saved = http("/panoramas", scene)
     base = f"/panoramas/{saved['id']}"
     payload = {**cfg["request"], "revision": saved["revision"]}
-    if payload.get("mode", "capture") == "capture":
+    if cfg["pipeline"] == "panorama.reconstruct":
+        return http("/jobs", {"pipeline": cfg["pipeline"], "request": {
+            **cfg["request"], "scene_id": saved["id"], "source": assets[cfg["request"]["source"]]}})
+    if cfg["pipeline"] == "panorama.render":
+        from concurrent.futures import ThreadPoolExecutor
+        sampler = Sampler(listener(PORT).pid)
+        try:
+            with ThreadPoolExecutor(1) as executor:
+                start = time.monotonic()
+                shot = executor.submit(http, f"{base}/capture?revision={saved['revision']}", {}, timeout=120)
+                while not shot.done():
+                    sampler.sample()
+                    time.sleep(.1)
+                capture = shot.result()
+            seconds = time.monotonic() - start
+        finally:
+            readings = sampler.close()
+        job = http(f"/jobs/{http('/artifacts/' + str(capture['image']))['job_id']}")
+        job["render_measurement"] = {"host": readings, "seconds": round(seconds, 3), "capture": capture["id"]}
+        return job
+    if payload.get("reference"):
+        payload["reference"] = assets[payload["reference"]]
+    if payload.get("mode", "capture") in ("capture", "anyangle"):
         payload["capture"] = http(f"{base}/capture?revision={saved['revision']}", {}, timeout=120)["id"]
     return http(base + "/generate", payload, timeout=600)  # Cold SHA256 checks read the complete pinned weights.
 
@@ -880,6 +939,11 @@ def scratch_models() -> Path:
         link = models / kind.name
         if kind.is_dir() and kind.name not in ("loras", ".downloads") and not link.exists():
             subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(kind)], check=True, capture_output=True)
+    code = DATA / "vendor/moge3"
+    code.parent.mkdir(parents=True, exist_ok=True)
+    if not code.exists() and (ROOT / "vendor/moge3").is_dir():
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(code), str(ROOT / "vendor/moge3")],
+                       check=True, capture_output=True)
     return models
 
 
@@ -1243,11 +1307,19 @@ class Run:
         t0 = time.time()
         if reattach is None:
             try:
+                request = dict(cfg["request"])
+                if "image_fixture" in cfg:
+                    field, fixture = cfg["image_fixture"]
+                    from image_benchmark import bind_image
+                    request = json.loads(json.dumps(request))
+                    bind_image(request, field, upload_fixture(fixture))
                 job = submit_panorama(cfg) if "panorama" in cfg else http(
-                    "/jobs", {"pipeline": cfg["pipeline"], "request": cfg["request"]}, timeout=600)
+                    "/jobs", {"pipeline": cfg["pipeline"], "request": request}, timeout=600)
             except urllib.error.HTTPError as e:
                 detail = e.read().decode(errors="replace")[:600]
                 return {"reason": "incompatible-request", "error": f"HTTP {e.code}: {detail}"}
+            except RuntimeError as e:
+                return {"reason": "input-preparation", "error": str(e)}
             self.backend.jobs_since_boot += 1
             job_id = job["id"]
         else:
@@ -1263,6 +1335,7 @@ class Run:
             return {"job": job_id, "status": job.get("status"), "reason": ending["ending"],
                     "stalled_at_progress": ending.get("stalled_at"), "reattached": True,
                     "note": "the runner stopped while cancelling this job; the verdict it saved before the cancel"}
+        render_measurement = job.get("render_measurement") if reattach is None else None
         seen = self.observe(job_id, case, t["id"], t0, reattach is not None)
         job = seen["job"] or {}
         if case.get("browser") == "reload" and reattach is not None and not seen["browser"] and job.get("status") == "done":
@@ -1275,6 +1348,9 @@ class Run:
                "error": (job.get("error") or "")[:800] or None, "timings": job.get("timings"), "host": seen["host"],
                "warmth": warmth(health0, self.safe_health(), fresh), "browser": seen["browser"],
                "disk_delta_gib": round((tree_bytes(DATA) - disk0) / GIB, 4), "reattached": reattach is not None}
+        if render_measurement:
+            row["render_measurement"] = render_measurement
+            row["host"] = render_measurement["host"]
         if seen["end"] is not None:
             row["reason"] = seen["end"]
             row["stalled_at_progress"] = seen["stalled_at"]
@@ -1298,7 +1374,7 @@ class Run:
         if case.get("browser") == "reload" and not (b and b.get("ok")):
             row["reason"] = "browser"
         explicit = self.m["workloads"][case["workload"]].get("explicit_offload", False)
-        row["spill"] = spill((row["timings"] or {}).get("memory"), seen["host"], explicit)
+        row["spill"] = spill((row["timings"] or {}).get("memory"), row["host"], explicit)
         if reattach is not None and row["spill"] == "none":
             row["spill"] = "unknown"  # the host was sampled from the reattach on: a spill before it went unseen
         if row["reason"] is None and row["spill"] == "suspected":
@@ -1455,7 +1531,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
         if a.get("reattached"):
             host = {}  # sampled from the reattach on: its peaks, minimum and disk growth miss the job's start
         mem = t.get("memory") or {}
-        return {"total_s": t.get("total"), "phases_s": t.get("phases"), "steps": t.get("steps"),
+        return {"total_s": (a.get("render_measurement") or {}).get("seconds", t.get("total")), "phases_s": t.get("phases"), "steps": t.get("steps"),
                 "peak_allocated_gib": t.get("peak_vram_gib"), "peak_reserved_gib": mem.get("peak_reserved_gib"),
                 "resident_after_gib": mem.get("resident_allocated_gib"), "device_peak_used_gib": host.get("device_peak_used_gib"),
                 "backend_rss_peak_gib": host.get("backend_rss_peak_gib"), "ram_available_min_gib": host.get("system_ram_available_min_gib"),
@@ -1616,6 +1692,7 @@ def main() -> None:
     r = sub.add_parser("run")
     r.add_argument("--run", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
     r.add_argument("--only", help="comma-separated case ids")
+    r.add_argument("--scenes", type=Path, help="Three subject-specific image generation recipes")
     p = sub.add_parser("report")
     p.add_argument("--run", required=True)
     sub.add_parser("sources")
@@ -1626,10 +1703,27 @@ def main() -> None:
         print(f"frozen: {len(lock['trials'])} trials, manifest {lock['manifest_sha256'][:12]}")
     elif args.cmd == "run":
         print(f"run {args.run}", flush=True)
-        Run(args.run, load_manifest(args.manifest), set(args.only.split(",")) if args.only else None, lock_path).go()
-        report(args.run)
+        from image_benchmark import expand_lab, prepare, lab_inputs, run_folder, SCENES
+        m = load_manifest(args.manifest)
+        only = set(args.only.split(",")) if args.only else None
+        run_folder(args.run)
+        if lab_inputs(m):
+            template = check_frozen(m, lock_path)
+            if differences := check_identity(m, template, ROOT / "models"):
+                raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
+            folder, rows = prepare(args.run, args.scenes or SCENES)
+            m = expand_lab(m, folder, rows)
+            lock_path = folder / f"lab-{template['manifest_sha256'][:12]}.lock.json"
+            if not lock_path.exists():
+                freeze(m, lock=lock_path)
+            if only:
+                only = {c["id"] for c in m["cases"] if c["template_case"] in only}
+                if not only:
+                    raise SystemExit("No matching image benchmark cases")
+        Run(args.run, m, only, lock_path).go()
+        report(args.run, RUNS / args.run / "results")
     elif args.cmd == "report":
-        report(args.run)
+        report(args.run, RUNS / args.run / "results")
     else:
         sources()
 

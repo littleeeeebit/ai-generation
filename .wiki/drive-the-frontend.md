@@ -26,6 +26,14 @@ This is a mandatory instruction from the user (2026-09-26) and it does not lapse
 the privacy boundary: the browser points at a scratch data dir, never at the user's gallery, and
 the prompts in it are ones the agent wrote.
 
+## Benchmarks that use images
+
+Image-input benchmarks start with a new three-scene set for each run. Use the repository's
+`tools/image_benchmark.py` runner or the autonomous lab. They generate MOSS Base character
+scenes, redraw each through Anima and run every candidate on all three images. The run retains
+the source artwork, parent IDs, prompts, seeds and results for visual inspection. See
+`AGENTS.md` for the invocation and `docs/lab/character-scenes.json` for the scene descriptions.
+
 ## Why
 
 Only the app shows whether the frontend works — the schema reaching the form, the buttons, the

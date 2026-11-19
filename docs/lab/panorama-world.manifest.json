@@ -1,0 +1,223 @@
+{
+ "about": "Static World benchmarks on three fresh MOSS character scenes and their Anima redraws.",
+ "baseline_env": {
+  "STUDIO_COMPILE": "0"
+ },
+ "workloads": {
+  "world-render": {
+   "pipeline": "panorama.render",
+   "panorama": {
+    "assets": {
+     "original": {
+      "generated": "image",
+      "size": [
+       512,
+       512
+      ]
+     },
+     "grid": {
+      "reconstruct": "original",
+      "resolution_level": 9
+     },
+     "mesh": {
+      "kind": "geometry",
+      "path": "assets/panorama/world-fixtures/triangle.obj",
+      "sha256": "a9ff99284815eb08cb1b1d03a153a946457b044c30e1669e022bc2728607c85f"
+     },
+     "splat": {
+      "kind": "geometry",
+      "path": "assets/panorama/world-fixtures/amber.splat",
+      "sha256": "158da89ec90d061b279f40ed317ba4871261bf6c1d413c7f81f4f45a85a6a607"
+     }
+    },
+    "scene": {
+     "background_color": "#949494",
+     "camera": {
+      "position": [
+       0.35,
+       0,
+       0
+      ],
+      "width": 1888,
+      "height": 1056,
+      "hfov": 86.9,
+      "curve": 0.23
+     },
+     "world": [
+      {
+       "id": "grid",
+       "geometry": "grid"
+      },
+      {
+       "id": "mesh",
+       "geometry": "mesh"
+      },
+      {
+       "id": "splat",
+       "geometry": "splat"
+      }
+     ]
+    }
+   },
+   "request": {},
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1888,
+     1056
+    ]
+   },
+   "requires": {
+    "files": [
+     "depth/moge3",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "explicit_offload": true,
+   "max_s": 2400,
+   "stall_s": 600,
+   "image_input": "original"
+  },
+  "world-reconstruct": {
+   "pipeline": "panorama.reconstruct",
+   "panorama": {
+    "assets": {
+     "original": {
+      "generated": "image",
+      "size": [
+       512,
+       512
+      ]
+     }
+    },
+    "scene": {}
+   },
+   "request": {
+    "source": "original",
+    "resolution_level": 9,
+    "refine_steps": 3,
+    "apply_mask": true,
+    "force_projection": true,
+    "fov_x": 0
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     512,
+     512
+    ]
+   },
+   "requires": {
+    "files": [
+     "depth/moge3",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "explicit_offload": true,
+   "max_s": 2400,
+   "stall_s": 600,
+   "image_input": "original"
+  },
+  "world-anyangle": {
+   "pipeline": "panorama.edit",
+   "panorama": {
+    "assets": {
+     "original": {
+      "generated": "image",
+      "size": [
+       1024,
+       1024
+      ]
+     },
+     "grid": {
+      "reconstruct": "original",
+      "resolution_level": 9
+     }
+    },
+    "scene": {
+     "background_color": "#949494",
+     "camera": {
+      "position": [
+       -1.3840266990310008,
+       -1.603507348571414,
+       -3.519156789296118
+      ],
+      "yaw": 25.513020669378193,
+      "pitch": 26.79260449795178,
+      "roll": -6.5,
+      "width": 1888,
+      "height": 1056,
+      "hfov": 86.9,
+      "curve": 0.23
+     },
+     "world": [
+      {
+       "id": "surface",
+       "geometry": "grid"
+      }
+     ]
+    }
+   },
+   "request": {
+    "mode": "anyangle",
+    "prompt": "Change the camera angle from <image2> to <image1>.",
+    "reference": "original",
+    "use_mask": false,
+    "steps": 25,
+    "seed": 1234,
+    "adapter_strength": 1,
+    "cache": false
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1888,
+     1056
+    ]
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/qwen-image-2.1",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv",
+     "depth/moge3"
+    ]
+   },
+   "explicit_offload": true,
+   "max_s": 2400,
+   "stall_s": 600,
+   "image_input": "original"
+  }
+ },
+ "cases": [
+  {
+   "id": "world-render",
+   "workload": "world-render",
+   "role": "baseline",
+   "candidate": null,
+   "repeats": 1,
+   "attempts": 1
+  },
+  {
+   "id": "world-reconstruct",
+   "workload": "world-reconstruct",
+   "role": "baseline",
+   "candidate": null,
+   "repeats": 1,
+   "attempts": 1
+  },
+  {
+   "id": "world-anyangle",
+   "workload": "world-anyangle",
+   "role": "baseline",
+   "candidate": null,
+   "repeats": 1,
+   "attempts": 1
+  }
+ ]
+}

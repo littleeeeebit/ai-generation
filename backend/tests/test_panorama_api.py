@@ -60,7 +60,7 @@ def test_capture_reopen_reinsert_preserves_saved_geometry_and_history(client, se
     try:
         saved = reopened.get(PanoramaScene, id)
         assert saved.revision == 3
-        assert json.loads(saved.document) == result["scene"]
+        assert reopened.read_panorama(saved, id).model_dump(mode="json") == result["scene"]
         assert len(reopened.panorama_history(id)) == 3
         assert reopened.panorama_captures(id)[0].image == capture["image"]
     finally:

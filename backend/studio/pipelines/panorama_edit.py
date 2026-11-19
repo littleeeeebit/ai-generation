@@ -27,7 +27,7 @@ def check_workload(prompt, w, h, mode, cache, context):
     models = context.get("models_dir")
     if models is None:
         raise ValueError("Model directory is unavailable")
-    if missing := qwen21.missing(Path(models), mode == "outpaint"):
+    if missing := qwen21.missing(Path(models), mode == "outpaint", mode == "anyangle"):
         raise ValueError("Missing pinned Qwen models: " + ", ".join(missing) + "; open Models to recover")
     tagger_available = context.get("tagger_available")
     if tagger_available is None or not tagger_available():
@@ -40,7 +40,9 @@ class EditRequest(Model):
     prompt: str = Field(min_length=1, max_length=4000)
     seed: int = Field(123, ge=0, le=2**63 - 1)
     steps: int = Field(25, ge=1, le=100)
-    mode: Literal["capture", "outpaint", "seam"] = "capture"
+    mode: Literal["capture", "outpaint", "seam", "anyangle"] = "capture"
+    reference: int | None = Field(None, gt=0)
+    adapter_strength: float = Field(1, ge=0, le=2)
     cache: bool = False
     scene_id: str = Field(min_length=1, max_length=64)
     capture_id: str | None = Field(None, max_length=64)
@@ -48,11 +50,20 @@ class EditRequest(Model):
     seam_shift: int = 0
     _source: ArtifactRef | None = PrivateAttr(None)
     _mask: ArtifactRef | None = PrivateAttr(None)
+    _reference: ArtifactRef | None = PrivateAttr(None)
 
     @model_validator(mode="after")
     def inputs(self, info: ValidationInfo):
         self._source = artifact(info, self.source, "image", "source")
         w, h = self._source.width, self._source.height
+        if self.mode == "anyangle":
+            if self.reference is None:
+                raise ValueError("AnyAngle requires the original reference image")
+            self._reference = artifact(info, self.reference, "image", "reference")
+            if self._reference.width * self._reference.height > 4_194_304:
+                raise ValueError("AnyAngle reference exceeds 4 megapixels")
+        elif self.reference is not None:
+            raise ValueError("An additional reference requires AnyAngle mode")
         if self.mask is not None:
             self._mask = artifact(info, self.mask, "mask", "mask")
             if (self._mask.width, self._mask.height) != (w, h):
@@ -70,12 +81,18 @@ class PanoramaEdit:
         with Image.open(req._source.path) as image:
             source = image.convert("RGBA")
         model = ctx.engine.get(qwen21.NAME)
-        result = model.run(source, req.prompt, req.seed, req.steps, req.cache, req.mode == "outpaint", ctx.progress, ctx.check_cancel)
+        extra = {}
+        if req._reference:
+            with Image.open(req._reference.path) as ref:
+                extra = {"reference": ref.convert("RGBA"), "strength": req.adapter_strength}
+        result = model.run(source, req.prompt, req.seed, req.steps, req.cache, req.mode == "outpaint", ctx.progress, ctx.check_cancel, **extra)
         ctx.check_cancel()
         if result.size != qwen21.reference_size(*source.size):
             raise ValueError("Generated size differs from the recorded reference alignment; the result was not reinserted")
         result = result.convert("RGBA")
         parents = [req.source]
+        if req.reference is not None:
+            parents.append(req.reference)
         if req._mask:
             with Image.open(req._mask.path) as mask:
                 result = Image.composite(result, source.resize(result.size, Image.Resampling.LANCZOS),

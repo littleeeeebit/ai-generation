@@ -29,7 +29,8 @@ NODE = Path("C:/Program Files/nodejs/node.exe" if os.name == "nt" else "/usr/bin
 GIT = Path("C:/Program Files/Git/cmd/git.exe" if os.name == "nt" else "/usr/bin/git")
 GIT_COMMAND = (str(GIT), "--no-replace-objects", "-c", "core.autocrlf=true" if os.name == "nt" else "core.autocrlf=false",
                "-c", "core.fsmonitor=false")
-PINNED_DIRS = tuple(f"assets/comic/{name}/" for name in ("fonts", "layouts", "choice", "pose"))
+PINNED_DIRS = (*tuple(f"assets/comic/{name}/" for name in ("fonts", "layouts", "choice", "pose")),
+               "assets/panorama/world-fixtures/")
 PLATFORM_ENV = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "PATHEXT", "TEMP", "TMP", "TMPDIR",
                 "USERPROFILE", "LOCALAPPDATA", "APPDATA", "HOME", "HOMEDRIVE", "HOMEPATH", "OS",
                 "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "LANG", "LC_ALL"}
@@ -416,7 +417,15 @@ if __name__ == "__main__":
     parser.add_argument("--boundaries", action="store_true")
     parser.add_argument('--clothing', action='store_true')
     parser.add_argument('--panorama', choices=('browser', 'desktop'))
+    parser.add_argument('--world', choices=('browser', 'desktop'))
     args = parser.parse_args()
+    if args.world:
+        paths = (*PANORAMA_INPUTS, "docs/lab")
+        assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"], paths)
+        sys.path.insert(0, str(REPO / "tools"))
+        from verify_world_host import run
+        run(sys.modules[__name__], args.world, paths)
+        sys.exit(0)
     if args.panorama:
         assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"], PANORAMA_INPUTS)
         helper = runpy.run_path(str(REPO / "tools/verify_panorama_local.py"))

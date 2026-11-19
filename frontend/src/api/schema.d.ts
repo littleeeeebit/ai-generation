@@ -1149,6 +1149,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/panoramas/world-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Geometry */
+        post: operations["upload_geometry_panoramas_world_assets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/panoramas/import": {
         parameters: {
             query?: never;
@@ -2099,6 +2116,11 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** Body_upload_geometry_panoramas_world_assets_post */
+        Body_upload_geometry_panoramas_world_assets_post: {
+            /** File */
+            file: string;
+        };
         /** Body_upload_panoramas_assets_post */
         Body_upload_panoramas_assets_post: {
             /** File */
@@ -2172,6 +2194,31 @@ export interface components {
         /** Camera */
         Camera: {
             /**
+             * Projection
+             * @default perspective
+             * @enum {string}
+             */
+            projection: "perspective" | "erp";
+            /**
+             * Erp Range
+             * @default 360
+             * @enum {integer}
+             */
+            erp_range: 180 | 360;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
              * Yaw
              * @default 0
              */
@@ -2191,6 +2238,11 @@ export interface components {
              * @default 90
              */
             hfov: number;
+            /**
+             * Curve
+             * @default 1
+             */
+            curve: number;
             /** Vfov */
             vfov?: number | null;
             /**
@@ -3179,7 +3231,14 @@ export interface components {
              * @default capture
              * @enum {string}
              */
-            mode: "capture" | "outpaint" | "seam";
+            mode: "capture" | "outpaint" | "seam" | "anyangle";
+            /** Reference */
+            reference?: number | null;
+            /**
+             * Adapter Strength
+             * @default 1
+             */
+            adapter_strength: number;
             /**
              * Use Mask
              * @default false
@@ -3379,6 +3438,10 @@ export interface components {
             /** Bindings */
             bindings?: {
                 [key: string]: number;
+            };
+            /** Geometry Bindings */
+            geometry_bindings?: {
+                [key: string]: string;
             };
             /** Background */
             background?: number | null;
@@ -3717,6 +3780,19 @@ export interface components {
             layers?: {
                 [key: string]: number;
             };
+        };
+        /** Lens */
+        Lens: {
+            /**
+             * Hfov
+             * @default 90
+             */
+            hfov: number;
+            /**
+             * Curve
+             * @default 1
+             */
+            curve: number;
         };
         /**
          * Lettered
@@ -5439,6 +5515,8 @@ export interface components {
             camera?: components["schemas"]["Camera"];
             /** Stickers */
             stickers?: components["schemas"]["Sticker"][];
+            /** World */
+            world?: components["schemas"]["WorldObject"][];
             /** Strokes */
             strokes?: components["schemas"]["Stroke"][];
             seam?: components["schemas"]["SeamSettings"];
@@ -6087,6 +6165,58 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /** WorldObject */
+        WorldObject: {
+            /** Id */
+            id: string;
+            /** Image */
+            image?: number | null;
+            /** Geometry */
+            geometry?: string | null;
+            /**
+             * Position
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            position: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Rotation
+             * @default [
+             *       0,
+             *       0,
+             *       0
+             *     ]
+             */
+            rotation: [
+                number,
+                number,
+                number
+            ];
+            /**
+             * Scale
+             * @default 1
+             */
+            scale: number;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Visible
+             * @default true
+             */
+            visible: boolean;
+            crop?: components["schemas"]["Crop"];
+            lens?: components["schemas"]["Lens"] | null;
+        };
         /** Candidate */
         studio__api__comic__Candidate: {
             /** Layout Id */
@@ -6187,6 +6317,8 @@ export interface components {
             camera?: components["schemas"]["Camera"];
             /** Stickers */
             stickers?: components["schemas"]["Sticker"][];
+            /** World */
+            world?: components["schemas"]["WorldObject"][];
             /** Strokes */
             strokes?: components["schemas"]["Stroke"][];
             seam?: components["schemas"]["SeamSettings"];
@@ -8394,6 +8526,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_geometry_panoramas_world_assets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_geometry_panoramas_world_assets_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

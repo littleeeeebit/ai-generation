@@ -33,6 +33,7 @@ from studio.pipelines.i2v_wan22 import I2VWan22
 from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.panorama_edit import PanoramaEdit
+from studio.pipelines.panorama_reconstruct import PanoramaReconstruct
 from studio.pipelines.hybrid import HybridCrop, HybridMask, HybridComposite
 from studio.recipes.hybrid import ComicHybrid
 from studio.pipelines.t2i_anima import T2IAnima
@@ -121,6 +122,7 @@ def main() -> None:
         settings,
         registry(
             PanoramaEdit(),
+            PanoramaReconstruct(),
             T2IAnima(**anima, detailer=detailer),
             T2IMoss(),
             I2IAnima(**anima, detailer=detailer),

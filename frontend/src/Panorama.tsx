@@ -10,6 +10,8 @@ type Saved = { id: string; revision: number; scene: Scene }
 type Capture = components['schemas']['PanoramaCapture']
 type Job = components['schemas']['Job']
 type Stroke = components['schemas']['Stroke']
+type World = components['schemas']['WorldObject']
+type Vector = [number, number, number]
 const field = 'h-8 rounded-md border bg-background px-2 text-sm'
 const wrap = (n: number) => ((n + 540) % 360) - 180
 const statusLabel: Record<string, string> = { queued: '대기', running: '진행 중', done: '완료', failed: '실패', cancelled: '취소됨' }
@@ -33,6 +35,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [frame, setFrame] = useState('')
   const [erp, setErp] = useState('')
   const [mask, setMask] = useState('')
+  const previewUrls = useRef(new Map<string, string>())
   const [tool, setTool] = useState<'look' | 'paint' | 'mask' | 'erase' | 'erase-mask'>('look')
   const [radius, setRadius] = useState(3)
   const [color, setColor] = useState('#ffffff')
@@ -44,7 +47,15 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [steps, setSteps] = useState(25)
   const [cache, setCache] = useState(false)
   const [useMask, setUseMask] = useState(false)
-  const [mode, setMode] = useState<'capture' | 'outpaint' | 'seam'>('capture')
+  const [mode, setMode] = useState<'capture' | 'outpaint' | 'seam' | 'anyangle'>('capture')
+  const [worldId, setWorldId] = useState('')
+  const [reference, setReference] = useState<number | null>(null)
+  const [level, setLevel] = useState(9)
+  const [refine, setRefine] = useState(3)
+  const [fov, setFov] = useState(0)
+  const [project, setProject] = useState(true)
+  const [applyMask, setApplyMask] = useState(true)
+  const [strength, setStrength] = useState(1)
   const [jobs, setJobs] = useState<Job[]>([])
   const [results, setResults] = useState<Record<number, Artifact[]>>({})
   const [poll, setPoll] = useState(0)
@@ -109,6 +120,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   }, [saved?.id, host, poll])
 
   function accept(next: Saved) {
+    if (next.id !== saved?.id) { setWorldId(''); setReference(null) }
     setSaved(next); setScene(next.scene)
     setScenes((rows) => [next, ...rows.filter((row) => row.id !== next.id)])
   }
@@ -148,9 +160,14 @@ export function Panorama({ onModels }: { onModels: () => void }) {
 
   useEffect(() => {
     setFrame(''); setErp(''); setMask('')
+    const urls = previewUrls.current
+    return () => { urls.forEach(URL.revokeObjectURL); urls.clear() }
+  }, [saved?.id])
+
+  useEffect(() => {
+    setMask('')
     if (!saved || !scene) return
     const controller = new AbortController()
-    const urls: string[] = []
     const timer = setTimeout(() => {
       const draw = async (query: string, setter: (url: string) => void) => {
         try {
@@ -161,14 +178,17 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           if (!response.ok) throw new Error((await response.json()).detail)
           const blob = await response.blob()
           if (controller.signal.aborted) return
-          const url = URL.createObjectURL(blob); urls.push(url); setter(url)
+          const url = URL.createObjectURL(blob)
+          const previous = previewUrls.current.get(query)
+          previewUrls.current.set(query, url); setter(url)
+          if (previous) URL.revokeObjectURL(previous)
         } catch (e) { if (!controller.signal.aborted) setError(String(e)) }
       }
       void draw('frame=true', setFrame)
       void draw('frame=false', setErp)
       if (tool === 'mask' || tool === 'erase-mask') void draw('frame=false&mask=true', setMask)
     }, 180)
-    return () => { clearTimeout(timer); controller.abort(); urls.forEach(URL.revokeObjectURL) }
+    return () => { clearTimeout(timer); controller.abort() }
   }, [host, saved, scene, tool])
 
   async function upload(file: File, kind: 'background' | 'sticker' | 'return') {
@@ -204,12 +224,45 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     {number(`${prefix} 좌우`, camera.yaw, (yaw) => update({ ...camera, yaw }), -180, 180)}
     {number(`${prefix} 상하`, camera.pitch, (pitch) => update({ ...camera, pitch }), -90, 90)}
     {number(`${prefix} 회전`, camera.roll, (roll) => update({ ...camera, roll }), -180, 180)}
-    {number(`${prefix} 화각`, camera.hfov, (hfov) => update({ ...camera, hfov }), .1, 179, .1)}
+    {number(`${prefix} 화각`, camera.hfov, (hfov) => update({ ...camera, hfov }), .1, Math.min(360, 179 / camera.curve), .1)}
+    {camera.sampling !== 'legacy' && camera.vfov == null && number(`${prefix} 렌즈 곡률`, camera.curve,
+      (curve) => update({ ...camera, curve, hfov: Math.min(camera.hfov, 179 / curve) }), 0, 1, .01)}
     {camera.vfov != null && number(`${prefix} 세로 화각`, camera.vfov, (vfov) => update({ ...camera, vfov }), .1, 179, .1)}
     {number(`${prefix} 너비`, camera.width, (width) => update({ ...camera, width }), 16, 4096, 16)}
     {number(`${prefix} 높이`, camera.height, (height) => update({ ...camera, height }), 16, 4096, 16)}
   </div>
   const sticker = scene?.stickers.find((s) => s.id === selected)
+  const worldObject = scene?.world.find((obj) => obj.id === worldId)
+  const vectorFields = (label: string, value: Vector, update: (v: Vector) => void, limit = 1000000) =>
+    <div className="grid grid-cols-3 gap-2">{['X', 'Y', 'Z'].map((axis, index) =>
+      number(`${label} ${axis}`, value[index], (n) => { const v: Vector = [...value]; v[index] = n; update(v) }, -limit, limit, .1))}</div>
+  function updateWorld(patch: Partial<World>) {
+    if (scene) change({ ...scene, world: scene.world.map((obj) => obj.id === worldId ? { ...obj, ...patch } : obj) })
+  }
+  function addWorld(obj: Partial<World>, camera?: Camera) {
+    if (!scene) return
+    const item: World = { id: crypto.randomUUID(), position: [0, 0, 0], rotation: [0, 0, 0], scale: 1, opacity: 1, visible: true, crop: { x0: 0, y0: 0, x1: 1, y1: 1 }, ...obj }
+    change({ ...scene, camera: camera ?? scene.camera, world: [...scene.world, item] })
+    setWorldId(item.id)
+  }
+  const worldFile = (label: string, kind: 'mesh' | 'plane' | 'reference') =>
+    <label className={`${field} inline-flex items-center cursor-pointer`}>{label}<input type="file" aria-label={label} className="sr-only" disabled={busy}
+      accept={kind === 'mesh' ? '.glb,.gltf,.obj,.stl,.ply,.splat,.ksplat,.spz,.npz' : 'image/png,image/jpeg,image/webp'} onChange={(e) => {
+        const file = e.target.files?.[0]; e.target.value = ''
+        if (file) void action(async (ticket) => {
+          const form = new FormData(); form.append('file', file)
+          if (kind === 'mesh') {
+            const { geometry } = await request<{ geometry: string }>('/world-assets', 'POST', form)
+            if (ticket === generation.current) addWorld({ geometry })
+          } else {
+            const art = await request<Artifact>('/assets', 'POST', form)
+            if (ticket !== generation.current) return
+            if (kind === 'plane') addWorld({ image: art.id, position: [0, 0, -2] })
+            else setReference(art.id!)
+          }
+        })
+      }} /></label>
+  const isFrameEdit = mode === 'capture' || mode === 'anyangle'
   const capture = captures.find((c) => c.id === captureId)
   function finishGesture() {
     const before = gesture.current?.before
@@ -311,14 +364,51 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           {!!scene.legacy?.shots?.length && <select aria-label="가져온 카메라" className={field} value="" disabled={busy} onChange={(e) => { const camera = scene.legacy?.shots?.[Number(e.target.value)]; if (camera) change({ ...scene, camera }) }}>
             <option value="">가져온 카메라</option>{scene.legacy.shots.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}
           </select>}
+          <label className="text-sm">카메라 투영 <select aria-label="카메라 투영" className={field} value={scene.camera.projection} onChange={(e) => change({ ...scene, camera: { ...scene.camera, projection: e.target.value as Camera['projection'] } })}>
+            <option value="perspective">프레임</option><option value="erp">파노라마</option></select></label>
+          {scene.camera.projection === 'erp' && <select aria-label="카메라 파노라마 범위" className={field} value={scene.camera.erp_range} onChange={(e) => change({ ...scene, camera: { ...scene.camera, erp_range: Number(e.target.value) as 180 | 360 } })}><option value={360}>360°</option><option value={180}>180°</option></select>}
           {cameraFields(scene.camera, (camera) => change({ ...scene, camera }), '카메라')}
+          {vectorFields('카메라 위치', scene.camera.position, (position) => change({ ...scene, camera: { ...scene.camera, position } }))}
           <Button size="sm" disabled={busy} onClick={() => void action(async (ticket) => {
             const next = dirty ? await persist(ticket) : saved
             const shot = await request<Capture>(`/${next.id}/capture?revision=${next.revision}`, 'POST')
             if (ticket === generation.current) { setCaptures((rows) => [...rows, shot]); setCaptureId(shot.id) }
           })}>현재 뷰 캡처</Button>
         </section>
-        <section className="space-y-2"><h2 className="text-sm font-medium">스티커 · {scene.stickers.length}</h2>
+        <section className="space-y-2"><h2 className="text-sm font-medium">월드 · {scene.world.length}</h2>
+          <div className="flex flex-wrap gap-2">{worldFile('3D 파일 추가', 'mesh')}{worldFile('평면 그림 추가', 'plane')}</div>
+          <select aria-label="월드 개체" className={field} value={worldId} onChange={(e) => setWorldId(e.target.value)}>
+            <option value="">개체 선택</option>{scene.world.map((obj, i) => <option key={obj.id} value={obj.id}>{i+1} · {obj.geometry?.split('.').at(-1)?.toUpperCase() ?? '그림'}</option>)}</select>
+          {worldObject && <>{vectorFields('개체 위치', worldObject.position, (position) => updateWorld({ position }))}
+            <label className="block text-sm"><input type="checkbox" checked={worldObject.visible} onChange={(e) => updateWorld({ visible: e.target.checked })} /> 개체 표시</label>
+            {worldObject.image && <>
+              <div className="grid grid-cols-2 gap-2">{(['x0','y0','x1','y1'] as const).map((key) => number(`자르기 ${key}`, worldObject.crop![key], (v) => updateWorld({ crop: { ...worldObject.crop!, [key]: v } }), 0, 1, .01))}</div>
+              <label className="text-sm"><input type="checkbox" checked={!!worldObject.lens} onChange={(e) => updateWorld({ lens: e.target.checked ? { hfov: 90, curve: 1 } : null })} /> 곡면 렌즈</label>
+              {worldObject.lens && <div className="flex gap-2">{number('개체 렌즈 화각', worldObject.lens.hfov, (hfov) => updateWorld({ lens: { ...worldObject.lens!, hfov } }), .1, Math.min(360, 179/worldObject.lens.curve), .1)}
+                {number('개체 렌즈 곡률', worldObject.lens.curve, (curve) => updateWorld({ lens: { hfov: Math.min(worldObject.lens!.hfov, 179/curve), curve } }), 0, 1, .01)}</div>}</>}
+            <div className="grid grid-cols-3 gap-2">{['좌우', '상하', '회전'].map((name, i) => number(`개체 ${name}`, worldObject.rotation[i], (v) => {
+              const rotation: Vector = [...worldObject.rotation]; rotation[i] = v; updateWorld({ rotation })
+            }, i === 1 ? -90 : -180, i === 1 ? 90 : 180))}</div>
+            <div className="flex gap-2">{number('개체 크기', worldObject.scale, (scale) => updateWorld({ scale }), .001, 1000000, .1)}
+              {number('개체 불투명도', worldObject.opacity, (opacity) => updateWorld({ opacity }), 0, 1, .05)}</div>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => change({ ...scene, world: scene.world.filter((obj) => obj.id !== worldId) })}>개체 제거</Button></>}
+        </section>
+        <section className="space-y-2"><h2 className="text-sm font-medium">사진으로 월드 만들기 · MoGe 3</h2>
+          {worldFile('원본 사진', 'reference')}{reference && <span className="ml-2 text-xs">#{reference}</span>}
+          <div className="grid grid-cols-3 gap-2">{number('해상도 단계', level, setLevel, 0, 9)}{number('정밀화 횟수', refine, setRefine, 0, 10)}
+            {number('원본 화각 · 0 자동', fov, setFov, 0, 178, .1)}</div>
+          <label className="block text-sm"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} /> 카메라 투영 적용</label>
+          <label className="block text-sm"><input type="checkbox" checked={applyMask} onChange={(e) => setApplyMask(e.target.checked)} /> 유효 영역 마스크 적용</label>
+          <Button size="sm" disabled={!reference || busy} onClick={() => void action(async (ticket) => {
+            const next = dirty ? await persist(ticket) : saved
+            const response = await fetch(`${host}/jobs`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({
+              pipeline: 'panorama.reconstruct', request: { source: reference, scene_id: next.id, resolution_level: level, refine_steps: refine, fov_x: fov, force_projection: project, apply_mask: applyMask },
+            }) })
+            if (!response.ok) throw new Error(JSON.stringify((await response.json()).detail))
+            if (ticket === generation.current) setPoll((n) => n+1)
+          })}>월드 복원</Button>
+        </section>
+        <section className="space-y-2"><h2 className="text-sm font-medium">스카이 스티커 · {scene.stickers.length}</h2>
           <select aria-label="스티커 선택" className={`${field} w-full`} value={selected} onChange={(e) => setSelected(e.target.value)}><option value="">스티커 선택</option>{scene.stickers.map((s, i) => <option key={s.id} value={s.id}>{i + 1} · #{s.asset}</option>)}</select>
           {sticker && <>{cameraFields(sticker.camera!, (camera) => change({ ...scene, stickers: scene.stickers.map((s) => s.id === selected ? { ...s, camera } : s) }), '스티커')}
             {number('불투명도', sticker.opacity, (opacity) => change({ ...scene, stickers: scene.stickers.map((s) => s.id === selected ? { ...s, opacity } : s) }), 0, 1, .05)}
@@ -340,15 +430,23 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           })}>모델 관리</Button>
         </section>
         <section className="space-y-2"><h2 className="text-sm font-medium">Qwen-Image 2.1 수정</h2>
-          <select aria-label="수정 방식" className={`${field} w-full`} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}><option value="capture">캡처 수정</option><option value="outpaint">360° 배경 채우기</option><option value="seam">이음새 수정</option></select>
+          <select aria-label="수정 방식" className={`${field} w-full`} value={mode} onChange={(e) => {
+            setMode(e.target.value as typeof mode)
+            if (e.target.value === 'anyangle' && !prompt) setPrompt('Change the camera angle from <image2> to <image1>.')
+          }}><option value="capture">캡처 수정</option><option value="anyangle">새 시점 채우기 · AnyAngle</option><option value="outpaint">360° 배경 채우기</option><option value="seam">이음새 수정</option></select>
+          {mode === 'anyangle' && <>{worldFile('시점 참조 사진', 'reference')}{reference && <span className="ml-2 text-xs">#{reference}</span>}
+            {jobs.some((j) => j.pipeline === 'panorama.reconstruct') && <select aria-label="복원에 사용한 사진" className={field} value={reference ?? ''} onChange={(e) => setReference(Number(e.target.value) || null)}><option value="">복원에 사용한 사진</option>
+              {[...new Set(jobs.filter((j) => j.pipeline === 'panorama.reconstruct').map((j) => Number(JSON.parse(j.request_json).source)))].map((id) => <option key={id} value={id}>#{id}</option>)}</select>}
+            {number('AnyAngle 강도', strength, setStrength, 0, 2, .05)}</>}
           <textarea aria-label="수정 프롬프트" className="min-h-24 w-full rounded-md border bg-background p-2 text-sm" value={prompt} onChange={(e) => setPrompt(e.target.value)} />
           <div className="flex gap-2">{number('시드', seed, setSeed, 0, 2147483647)}{number('단계', steps, setSteps, 1, 100)}</div>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useMask} onChange={(e) => setUseMask(e.target.checked)} disabled={mode === 'seam'} />그린 마스크만 수정</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={useMask} onChange={(e) => setUseMask(e.target.checked)} disabled={mode === 'seam'} />{mode === 'anyangle' ? '빈 영역과 마스크만 채우기' : '그린 마스크만 수정'}</label>
           <label className="flex items-center gap-2 text-sm" title="10GB GPU에서 2MP 이하만 지원합니다. 더 큰 그림은 캐시를 끄세요."><input type="checkbox" checked={cache} onChange={(e) => setCache(e.target.checked)} />조건 캐시 실험 · 2MP 이하</label>
-          <Button size="sm" disabled={busy || !prompt.trim() || (mode === 'capture' && !capture) || (mode !== 'capture' && scene.coverage !== 360)} onClick={() => void action(async (ticket) => {
+          <Button size="sm" disabled={busy || !prompt.trim() || (isFrameEdit && !capture) || (mode === 'anyangle' && !reference) || (!isFrameEdit && scene.coverage !== 360)} onClick={() => void action(async (ticket) => {
             const next = dirty ? await persist(ticket) : saved
             if (ticket !== generation.current) return
-            await request<Job>(`/${next.id}/generate`, 'POST', { revision: next.revision, capture: captureId || null, prompt, seed, steps, cache, mode, use_mask: useMask })
+            await request<Job>(`/${next.id}/generate`, 'POST', { revision: next.revision, capture: captureId || null, prompt, seed, steps, cache, mode, use_mask: useMask,
+              ...(mode === 'anyangle' && { reference, adapter_strength: strength }) })
             if (ticket === generation.current) setPoll((n) => n + 1)
           })}>수정 생성</Button>
           {jobs.slice().reverse().map((job) => <div key={job.id} className="rounded-md border p-2 space-y-2 text-xs">
@@ -358,16 +456,21 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             {results[job.id!]?.map((art) => <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
                 const params = JSON.parse(job.request_json)
-                if (params.mode === 'capture') {
+                if (job.pipeline === 'panorama.reconstruct') {
+                  const output = JSON.parse(art.request_json)
+                  const scale = Math.min(1, 4096 / Math.max(art.width, art.height))
+                  addWorld({ geometry: output.geometry }, { ...scene.camera, projection: 'perspective', sampling: 'modern', position: [0,0,0], yaw: 0, pitch: 0, roll: 0, curve: 1, vfov: null, hfov: output.hfov, width: Math.max(16, Math.round(art.width*scale)), height: Math.max(16, Math.round(art.height*scale)) })
+                  setReference(params.source)
+                } else if (params.mode === 'capture' || params.mode === 'anyangle') {
                   const next = dirty ? await persist(ticket) : saved
                   if (ticket !== generation.current) return
                   const returned = await request<Saved>(`/${next.id}/reinsert`, 'POST', { revision: next.revision, capture: params.capture_id, asset: art.id })
                   if (ticket === generation.current) { accept(returned); setHistory((rows) => [...rows, returned]) }
                 } else {
-                  const next = await request<Saved>('', 'POST', { ...scene, upstream: null, legacy: null, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [] })
+                  const next = await request<Saved>('', 'POST', { ...scene, upstream: null, legacy: null, title: `${scene.title.slice(0, 95)} 결과`, background: art.id, coverage: 360, width: art.width, stickers: [], strokes: [], world: [] })
                   if (ticket === generation.current) await open(next.id)
                 }
-              }, JSON.parse(job.request_json).mode === 'capture' ? generation.current : ++generation.current)}>{JSON.parse(job.request_json).mode === 'capture' ? '수정 결과 되넣기' : '결과로 새 장면'}</Button>
+              }, ['seam', 'outpaint'].includes(JSON.parse(job.request_json).mode) ? ++generation.current : generation.current)}>{job.pipeline === 'panorama.reconstruct' ? '복원한 월드 배치' : ['capture','anyangle'].includes(JSON.parse(job.request_json).mode) ? '수정 결과 되넣기' : '결과로 새 장면'}</Button>
             </div>)}
           </div>)}
         </section>

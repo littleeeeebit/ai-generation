@@ -27,6 +27,16 @@ class Entry:
 
 
 ENTRIES = {
+    "moge3-vitg": Entry(
+        "Comfy-Org/MoGe", "1484985258ba7ef45c314144fcf0e90924ffbf44",
+        ("geometry_estimation/moge_3_vitg_fp16.safetensors",), "depth/moge3",
+        sha256="a587e42936ae7080b419df4c047b0f0b075d3492418f76ce81fb0779925a1fe6",
+    ),
+    "qwen21-anyangle": Entry(
+        "lilylilith/QI_2.1_AnyAngle", "5c8b4c8e05ba6328d54bf8d34ec724fef5a414ae",
+        ("QI2.1_AnyAngle.safetensors",), "diffusion_models/qwen-image-2.1",
+        sha256="e4d7a0d44a45ed62daabd0f2484a1a59046618a4c47e76b1eab5e386a7a35d8a",
+    ),
     "qwen21-transformer": Entry(
         "Comfy-Org/Qwen-Image-2.1", "aacf31a6d48e707f352ecba714cee0680da3479b",
         ("diffusion_models/qwen_image_2.1_int8_convrot.safetensors",), "diffusion_models/qwen-image-2.1",
@@ -304,6 +314,7 @@ class Code:
 
 
 CODE = {
+    "moge3-code": Code("microsoft/MoGe", "74fbce054ebed49800de42d0ad0e83495065719a", "moge3"),
     # Apache-2.0. SeedVR2's standalone CLI, run as a subprocess (phase 7). v2.5.24 has no tag
     # upstream; this is the commit that set version = "2.5.24" (2025-12-24).
     "seedvr2-code": Code(
@@ -356,6 +367,10 @@ def specs(s: Settings) -> list[Spec]:
                               ("qwen21-encoder", "Qwen3-VL 8B (INT8 ConvRot)"),
                               ("qwen21-vae", "Qwen-Image 2.1 VAE"), ("qwen21-configs", "Qwen-Image 2.1 설정"))),
         fetched("qwen21-panorama-lora", "Qwen 파노라마 확장 LoRA", "image"),
+        fetched("qwen21-anyangle", "Qwen AnyAngle LoRA", "image"),
+        fetched("moge3-vitg", "MoGe 3 ViT-G", "image", ("panorama.reconstruct",), "moge3-vitg"),
+        Spec("moge3-code", "MoGe 3 추론 코드", "image", (s.data_dir / "vendor/moge3" / STAMP,),
+             ("panorama.reconstruct",), "python tools/fetch_models.py moge3-code"),
         Spec("anima-2.9b", "Anima 2.9B (변환본)", "image",
              (anima / "modular_model_index.json", anima / BLOCK_MAP,
               *(anima / d for d in ("transformer", "text_conditioner", "text_encoder", "vae", "tokenizer",

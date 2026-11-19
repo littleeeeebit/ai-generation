@@ -2,11 +2,13 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shlex
 import subprocess
 import sys
+import zipfile
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,13 +21,30 @@ local = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(local)
 
 
-# The current packet is named in a document, so pointing at a fresh packet changes no code a lab run measured.
-CLOTHING = Path(__file__).parents[2] / 'docs/verification/evidence/clothing'
-PACKET = CLOTHING / (CLOTHING / 'CURRENT').read_text(encoding='utf-8').strip()
-RETAINED_INPUTS = tuple(json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))['runtime_inputs'])
+RETAINED_INPUTS = ('backend/studio', 'backend/tests/fixtures', 'frontend', 'tools', 'assets',
+                   'requirements.txt', 'verification.json')
+
+
+@pytest.fixture(scope='module')
+def clothing_packet():
+    digest = local.git_output('show', 'HEAD:docs/verification/evidence/clothing/CURRENT').decode('ascii').strip()
+    assert len(digest) == 64 and set(digest) <= set('0123456789abcdef'), 'Invalid clothing archive digest'
+    relative = Path('results/clothing') / (digest + '.zip')
+    if root := os.environ.get('WIKI_VERIFICATION_ARTIFACTS'):
+        path = Path(root) / relative
+    else:
+        path = local.REPO / 'artifacts/review' / relative
+        if not path.is_file():
+            main = local.git_output('worktree', 'list', '--porcelain', '-z').split(b'\0', 1)[0]
+            path = Path(main.removeprefix(b'worktree ').decode()) / 'artifacts/review' / relative
+    data = path.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == digest, 'Clothing archive differs from the reviewed packet'
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        yield zipfile.Path(archive)
 
 
 def assert_retained_runtime_inputs(manifest):
+    assert set(manifest['runtime_inputs']) == set(RETAINED_INPUTS), 'Incomplete runtime input inventory'
     for path, oid in manifest['runtime_inputs'].items():
         for revision in (manifest['head'], 'HEAD'):
             try:
@@ -36,8 +55,8 @@ def assert_retained_runtime_inputs(manifest):
 
 
 @pytest.mark.parametrize('flow_id', ['comic-clothing-editor', 'comic-boundary-editor', 'comic-dialogue-editor'])
-def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id):
-    evidence = PACKET
+def test_committed_clothing_evidence_preserves_emitted_results_and_runtime_inputs(flow_id, clothing_packet):
+    evidence = clothing_packet
     manifest = json.loads((evidence / 'manifest.json').read_text(encoding='utf-8'))
     packet = next(p for p in manifest['packets'] if p['flow'] == flow_id)
     receipt = json.loads((evidence / flow_id / 'receipt.json').read_text(encoding='utf-8'))
@@ -93,9 +112,9 @@ def assert_head_check(check, manifest):
     assert all(outcome == 'passed' for outcome in outcomes.values()), 'head check recorded a failure'
 
 
-def test_committed_head_checks_validate_the_packet_at_their_heads():
-    manifest = json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))
-    checks = sorted((PACKET / 'head-checks').glob('*.json'))
+def test_committed_head_checks_validate_the_packet_at_their_heads(clothing_packet):
+    manifest = json.loads((clothing_packet / 'manifest.json').read_text(encoding='utf-8'))
+    checks = [p for p in (clothing_packet / 'head-checks').iterdir() if p.suffix == '.json']
     assert checks, 'no recorded head check'
     for path in checks:
         check = json.loads(path.read_text(encoding='utf-8'))
@@ -103,8 +122,7 @@ def test_committed_head_checks_validate_the_packet_at_their_heads():
         assert_head_check(check, manifest)
 
 
-def _head_check(**change):
-    manifest = json.loads((PACKET / 'manifest.json').read_text(encoding='utf-8'))
+def _head_check(manifest, **change):
     check = {'head': manifest['head'], 'packet_head': manifest['head'], 'uncommitted_runtime_inputs': 0,
              'runtime_inputs': dict(manifest['runtime_inputs']), 'exit_code': 0,
              'cases': [{'id': f'backend/tests/x.py::{name}', 'outcome': 'passed'} for name in HEAD_CHECK_CASES]}
@@ -132,13 +150,13 @@ def _head_check(**change):
     ('negative exit', {'exit_code': lambda _: -1}),
     ('missing exit code', {'exit_code': lambda _: ...}),
 ])
-def test_head_check_denies_reuse_without_matching_passing_run(form, change):
+def test_head_check_denies_reuse_without_matching_passing_run(form, change, retained_input_repo):
     with pytest.raises(AssertionError):
-        assert_head_check(*_head_check(**change))
+        assert_head_check(*_head_check(retained_input_repo[1], **change))
 
 
-def test_head_check_accepts_a_passing_run_on_the_packet_inputs():
-    assert_head_check(*_head_check())
+def test_head_check_accepts_a_passing_run_on_the_packet_inputs(retained_input_repo):
+    assert_head_check(*_head_check(retained_input_repo[1]))
 
 
 def test_head_check_cases_are_every_collected_variant():
