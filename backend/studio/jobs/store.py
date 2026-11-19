@@ -339,11 +339,64 @@ class Store:
             return row
 
     def read_panorama(self, row, id: str):
-        from studio.panorama import Scene, restore_scene
+        from studio.panorama import Scene
 
-        fields = self.panorama_fields(id, row.revision)
+        with Session(self._engine) as session:
+            return Scene.model_validate(self._panorama_document(session, row, id, ()))
+
+    def _panorama_document(self, session, row, id, parents):
+        from studio.panorama import restore_scene
+
         document = json.loads(row.document)
-        return Scene.model_validate(restore_scene(document, fields) if fields else document)
+        state = session.exec(select(PanoramaWorldState).where(
+            PanoramaWorldState.owner == id, PanoramaWorldState.revision <= row.revision
+        ).order_by(PanoramaWorldState.revision.desc()).limit(1)).first()
+        fields = json.loads(state.fields) if state else {}
+        if state is None or state.revision != row.revision:
+            self._restore_rollback_stickers(session, id, row.revision, document, state, fields, parents)
+        return restore_scene(document, fields) if fields else document
+
+    def _restore_rollback_stickers(self, session, id, revision, document, state, fields, parents):
+        """Recover new capture links in a revision written by the still release."""
+        from studio.panorama import split_camera
+
+        source = document.get("upstream")
+        snapshot = source["snapshot"].get("stickers", []) if source else []
+        returned = [st for st in document.get("stickers", []) if st.get("capture")]
+        if not returned and not any(st.get("capture") for st in snapshot):
+            return
+        known = set()
+        if state:
+            previous = session.get(PanoramaRevision, (id, state.revision))
+            known = {(st["id"], st.get("capture")) for st in json.loads(previous.document)["stickers"]}
+
+        # A still-release fork copied the pinned input, including its sticker-specific edits.
+        inherited = {}
+        if source and source["id"] not in (*parents, id) and len(parents) < 16:
+            parent = session.get(PanoramaRevision, (source["id"], source["revision"]))
+            if parent:
+                original = self._panorama_document(session, parent, source["id"], (*parents, id))
+                cameras = {(st["id"], st["capture"]): split_camera(st["camera"].copy())
+                           for st in original["stickers"] if st.get("capture")}
+                for st in snapshot:
+                    key = (st["id"], st.get("capture"))
+                    if key in cameras:
+                        snapshot_fields = fields.setdefault("upstream", {}).setdefault(source["id"], {})
+                        snapshot_fields.setdefault("stickers", {})[st["id"]] = cameras[key]
+                        inherited[key] = cameras[key]
+
+        new = [st for st in returned if (st["id"], st["capture"]) not in known]
+        captures = {st["capture"] for st in new}
+        if captures:
+            extras = session.exec(select(PanoramaCapture.id, PanoramaWorldState.fields).join(
+                PanoramaWorldState, PanoramaWorldState.owner == "capture:" + PanoramaCapture.id
+            ).where(PanoramaCapture.scene_id == id, PanoramaCapture.revision <= revision,
+                    PanoramaWorldState.revision == PanoramaCapture.revision, PanoramaCapture.id.in_(captures)))
+            capture_fields = {key: json.loads(value) for key, value in extras}
+            for st in new:
+                extra = inherited.get((st["id"], st["capture"]), capture_fields.get(st["capture"]))
+                if extra is not None:
+                    fields.setdefault("stickers", {})[st["id"]] = extra
 
     def panorama_history(self, id: str) -> list[PanoramaRevision]:
         with Session(self._engine) as s:

@@ -28,7 +28,7 @@ def test_still_release_can_list_open_edit_and_return_a_world_capture(client, set
     archive = subprocess.check_output(["git", "archive", "--format=zip", "db1f27998003", "backend/studio"], cwd=root)
     with zipfile.ZipFile(io.BytesIO(archive)) as checkout:
         checkout.extractall(tmp_path / "still")
-    probe = """
+    still_app = """
 import sys
 from pathlib import Path
 from fastapi.testclient import TestClient
@@ -38,6 +38,13 @@ from studio.settings import Settings
 data, parent, child, flat, capture, image = sys.argv[1:]
 app = create_app(Settings(data_dir=Path(data)), {}, ModelRegistry({}))
 with TestClient(app, base_url="http://127.0.0.1") as api:
+"""
+    def on_still_release(actions):
+        env = dict(os.environ, PYTHONPATH=str(tmp_path / "still/backend"), STUDIO_ENV_FILE=str(tmp_path / "scratch.env"))
+        subprocess.run([sys.executable, "-c", still_app + actions, str(settings.data_dir), parent["id"],
+                        child["id"], flat["id"], capture["id"], str(image)], cwd=tmp_path, env=env, check=True)
+
+    on_still_release("""
     assert {row["id"] for row in api.get("/panoramas").json()} == {parent, child, flat}
     for key in (parent, child, flat):
         assert api.get("/panoramas/" + key).json()["id"] == key
@@ -47,21 +54,53 @@ with TestClient(app, base_url="http://127.0.0.1") as api:
     assert saved["scene"]["camera"]["hfov"] == 179
     saved["scene"]["title"] = "Edited on the still release"
     assert api.put(path, json={"revision": 1, "scene": saved["scene"]}).json()["revision"] == 2
-    assert api.post(path + "/reinsert", json={"revision": 2, "capture": capture, "asset": int(image)}).json()["revision"] == 3
-"""
-    env = dict(os.environ, PYTHONPATH=str(tmp_path / "still/backend"), STUDIO_ENV_FILE=str(tmp_path / "scratch.env"))
-    subprocess.run([sys.executable, "-c", probe, str(settings.data_dir), parent["id"], child["id"],
-                    flat["id"], capture["id"], str(image)], cwd=tmp_path, env=env, check=True)
+    for revision in (2, 3):
+        returned = api.post(path + "/reinsert", json={"revision": revision, "capture": capture, "asset": int(image)}).json()
+        assert returned["revision"] == revision + 1
+    returned["scene"]["stickers"][-1]["camera"].update(yaw=25, hfov=120)
+    assert api.put(path, json={"revision": 4, "scene": returned["scene"]}).json()["revision"] == 5
+    assert api.post(path + "/fork?revision=5").json()["revision"] == 1
+""")
     reopened = client.get(path).json()["scene"]
     assert reopened["title"] == "Edited on the still release"
     assert reopened["world"] == parent["scene"]["world"]
     for actual in (reopened["camera"], reopened["stickers"][0]["camera"], reopened["legacy"]["shots"][0]):
         assert all(actual[k] == v for k, v in camera.items())
-    assert len(reopened["stickers"]) == 2
-    assert all(row["scene"]["world"] == reopened["world"] for row in client.get(path + "/history").json())
+    history = client.get(path + "/history").json()
+    assert all(row["scene"]["world"] == reopened["world"] for row in history)
     assert client.get("/panoramas/" + child["id"]).json()["scene"]["world"] == reopened["world"]
     restored, = client.get(path + "/captures").json()
-    assert json.loads(restored["camera"]) == json.loads(capture["camera"])
+    captured = json.loads(capture["camera"])
+    assert json.loads(restored["camera"]) == captured
+    edited = dict(captured, yaw=25, hfov=120)
+    listing = {row["id"]: row["scene"] for row in client.get("/panoramas").json()}
+    fork_id, = listing.keys() - {parent["id"], child["id"], flat["id"]}
+    for document, expected in (
+        (history[2]["scene"], [captured]), (history[3]["scene"], [captured, captured]),
+        (history[4]["scene"], [captured, edited]), (listing[parent["id"]], [captured, edited]),
+        (reopened, [captured, edited]), (listing[fork_id]["upstream"]["snapshot"], [captured, edited]),
+        (client.get("/panoramas/" + fork_id).json()["scene"], [captured, edited]),
+    ):
+        returned = [s for s in document["stickers"] if s["capture"] == capture["id"]]
+        assert len({s["id"] for s in returned}) == len(expected)
+        assert [s["camera"] for s in returned] == expected
+
+    # A World save can deliberately reset a returned sticker while retaining its capture link.
+    reset = dict(reopened["stickers"][1], camera={})
+    reopened.update(camera={}, world=[], legacy=None, stickers=[reset])
+    saved = client.put(path, json={"revision": 5, "scene": reopened}).json()
+    default = saved["scene"]["stickers"][0]["camera"]
+    assert default["position"] == [0, 0, 0]
+    assert client.get(path + "/history").json()[2]["scene"]["stickers"][1]["camera"] == captured
+    # Re-saving that explicit reset on the still release must not reapply the capture's lens.
+    on_still_release("""
+    path = "/panoramas/" + parent
+    doc = api.get(path).json()
+    assert api.post(path + "/reinsert", json={"revision": doc["revision"], "capture": capture, "asset": int(image)}).json()["revision"] == 7
+""")
+    retained, returned = client.get(path).json()["scene"]["stickers"]
+    assert retained == saved["scene"]["stickers"][0]
+    assert returned["camera"] == captured
 
 
 def test_early_world_documents_survive_storage_upgrade_and_explicit_clear(client, settings):
