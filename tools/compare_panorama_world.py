@@ -112,6 +112,9 @@ def compare(folder, case, data, upstream):
             ("translated", 0.0, 0.35, "image", "mask"),
         ]:
             pixels = np.asarray(Image.open(dest / (shot + ".png")).convert("RGB"))
+            if pose == "yaw" and (case == "desktop-upstream" or (dest / "yaw-preview.png").exists()):
+                with Image.open(dest / "yaw-preview.png") as preview:
+                    np.testing.assert_array_equal(np.asarray(preview.convert("RGB")), pixels)
             known = np.asarray(Image.open(dest / (mask + ".png")).convert("L")) == 0
             h, w = pixels.shape[:2]
             projection = SimpleNamespace(

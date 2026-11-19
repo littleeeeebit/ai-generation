@@ -35,6 +35,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [frame, setFrame] = useState('')
   const [erp, setErp] = useState('')
   const [mask, setMask] = useState('')
+  const previewUrls = useRef(new Map<string, string>())
   const [tool, setTool] = useState<'look' | 'paint' | 'mask' | 'erase' | 'erase-mask'>('look')
   const [radius, setRadius] = useState(3)
   const [color, setColor] = useState('#ffffff')
@@ -159,9 +160,14 @@ export function Panorama({ onModels }: { onModels: () => void }) {
 
   useEffect(() => {
     setFrame(''); setErp(''); setMask('')
+    const urls = previewUrls.current
+    return () => { urls.forEach(URL.revokeObjectURL); urls.clear() }
+  }, [saved?.id])
+
+  useEffect(() => {
+    setMask('')
     if (!saved || !scene) return
     const controller = new AbortController()
-    const urls: string[] = []
     const timer = setTimeout(() => {
       const draw = async (query: string, setter: (url: string) => void) => {
         try {
@@ -172,14 +178,17 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           if (!response.ok) throw new Error((await response.json()).detail)
           const blob = await response.blob()
           if (controller.signal.aborted) return
-          const url = URL.createObjectURL(blob); urls.push(url); setter(url)
+          const url = URL.createObjectURL(blob)
+          const previous = previewUrls.current.get(query)
+          previewUrls.current.set(query, url); setter(url)
+          if (previous) URL.revokeObjectURL(previous)
         } catch (e) { if (!controller.signal.aborted) setError(String(e)) }
       }
       void draw('frame=true', setFrame)
       void draw('frame=false', setErp)
       if (tool === 'mask' || tool === 'erase-mask') void draw('frame=false&mask=true', setMask)
     }, 180)
-    return () => { clearTimeout(timer); controller.abort(); urls.forEach(URL.revokeObjectURL) }
+    return () => { clearTimeout(timer); controller.abort() }
   }, [host, saved, scene, tool])
 
   async function upload(file: File, kind: 'background' | 'sticker' | 'return') {

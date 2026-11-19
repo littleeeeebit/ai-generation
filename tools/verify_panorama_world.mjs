@@ -73,7 +73,24 @@ try {
     await fs.writeFile(path.join(out,'before.png'),await (await page.request.get(host+'/artifacts/'+before.image+'/file')).body())
     await fs.writeFile(path.join(out,'before-mask.png'),await (await page.request.get(host+'/artifacts/'+before.mask+'/file')).body())
     await page.getByAltText('저장된 캡처').waitFor()
+    const preview = page.getByAltText('카메라 미리보기')
+    await preview.waitFor()
+    await preview.evaluate(img => img.decode())
+    const previousFrame = await preview.elementHandle()
+    const previousUrl = await preview.getAttribute('src')
     await label('카메라 좌우').fill('12')
+    assert.ok(await previousFrame.evaluate(img => img.isConnected && img.naturalWidth > 0))
+    await page.waitForFunction(({url,alt}) => {
+      const img = Array.from(document.images).find(i => i.alt === alt)
+      return img && img.currentSrc !== url && img.complete && img.naturalWidth > 0
+    }, {url:previousUrl,alt:'카메라 미리보기'})
+    const displayed = await preview.evaluate(img => {
+      const canvas = document.createElement('canvas')
+      canvas.width = img.naturalWidth; canvas.height = img.naturalHeight
+      canvas.getContext('2d').drawImage(img,0,0)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await fs.writeFile(path.join(out,'yaw-preview.png'),Buffer.from(displayed,'base64'))
     await click('저장'); await saved()
     const [rotated] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/capture')),click('현재 뷰 캡처')])
     const turn = await rotated.json()
