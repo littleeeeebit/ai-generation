@@ -1,5 +1,6 @@
 // Drive a scratch Studio, retaining the exact frames and requests used in the check.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
@@ -15,6 +16,8 @@ const out = path.resolve(process.env.STUDIO_BENCHMARK_OUTPUT)
 await fs.mkdir(out,{recursive:true})
 const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223') : await chromium.launch({headless:false})
 const page = desktop ? browser.contexts()[0].pages()[0] : await browser.newPage({viewport:{width:1440,height:960}})
+const pageErrors = []
+page.on('pageerror', error => pageErrors.push(String(error)))
 page.setDefaultTimeout(120000)
 const button = name => page.getByRole('button',{name,exact:true})
 const label = name => page.getByLabel(name,{exact:true})
@@ -31,6 +34,17 @@ try {
   else await page.goto('http://localhost:5173')
   const [listing] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname === '/panoramas'), click('파노라마')])
   const host = new URL(listing.url()).origin
+  if (process.env.PANORAMA_BUNDLE) {
+    assert.equal(host, process.env.STUDIO_BENCHMARK_API)
+    const head = await page.locator('meta[name="verification-head"]').getAttribute('content')
+    assert.equal(head, process.env.WIKI_VERIFICATION_HEAD)
+    const src = await page.locator('script[type="module"][src]').first().getAttribute('src')
+    const script = await page.request.get(new URL(src, page.url()).href)
+    const bundle = createHash('sha256').update(await script.body()).digest('hex')
+    assert.equal(bundle, process.env.PANORAMA_BUNDLE)
+    assert.equal(await page.evaluate(() => '__TAURI_INTERNALS__' in window), desktop)
+    receipt.build = {head, bundle, browser:browser.version(), desktop}
+  }
   const settings = await (await page.request.get(host+'/settings')).json()
   assert.equal(path.resolve(settings.find(s => s.name === 'STUDIO_DATA_DIR').running), scratch)
   if (previous) {
@@ -186,6 +200,7 @@ try {
   receipt.missing = await missing.json()
   assert.match(receipt.missing.detail,/Missing World asset/)
   await page.screenshot({path:path.join(out,'reopened.png')})
+  assert.deepEqual(pageErrors, [])
   delete receipt.error
   delete receipt.alerts
   receipt.reopened = true

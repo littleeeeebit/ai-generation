@@ -1,10 +1,12 @@
 """Run bounded checks on the proposed changes; the server records the candidate's verdict."""
 
 import subprocess
+import sys
 import tomllib
 from fnmatch import fnmatchcase
 
 from verify_panorama_packet import FILES, REPO, check
+from verify_world_packet import FOCUSED, check as check_world, selected_paths
 
 
 def main():
@@ -18,6 +20,9 @@ def main():
     paths = set(git("diff", "--no-renames", "--name-only", "-z", base, head, *scope).decode().split("\0")[:-1])
     if paths & FILES:
         check(head)
+    if selected_paths(paths):
+        check_world(head)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", *FOCUSED], cwd=REPO, check=True)
     # Retain the adapter's fast path for frontend-only changes.
     frontend = tomllib.loads((REPO / ".wiki/adapter.toml").read_text(encoding="utf-8"))["checks"]["frontend"]
     if paths and all(any(fnmatchcase(p, pattern) for pattern in frontend["paths"]) for p in paths):
