@@ -1,0 +1,1362 @@
+{
+  "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+  "build_head": "634354d5e79002dfcefe15897876ce98fce735dd",
+  "flow": "panorama-world-browser",
+  "environment_id": "isolated-windows-rtx3080",
+  "test_scope": "three generated World scenes, camera parity and full-frame AnyAngle",
+  "browser_tool": "playwright-chromium",
+  "run": "world-round1",
+  "sources": [
+    {
+      "name": "greenhouse",
+      "moss": {
+        "file": "greenhouse-moss.png",
+        "job": 429,
+        "artifact": 334,
+        "seed": 318197568,
+        "sha256": "b8119ee300f80170d3cb9c198bd5aa87e0b9a9dc18a364882722a1af7be39ad0"
+      },
+      "anima": {
+        "file": "greenhouse-anima.png",
+        "job": 432,
+        "artifact": 337,
+        "seed": 2769003431,
+        "sha256": "ec4a5355ce268f516e8f1704f75e8e6fb907777b6ed56a64e4d72a661b305d10"
+      }
+    },
+    {
+      "name": "observatory",
+      "moss": {
+        "file": "observatory-moss.png",
+        "job": 430,
+        "artifact": 335,
+        "seed": 720861821,
+        "sha256": "22985e80c7a2a72143c03609e61133a3df4448721051a4962a1637dd72ac77c9"
+      },
+      "anima": {
+        "file": "observatory-anima.png",
+        "job": 433,
+        "artifact": 338,
+        "seed": 2318410781,
+        "sha256": "33c3ffa2434e24a750971484ae8fa4ad3f5cfe6a6ab9e2407e71a3f369887df7"
+      }
+    },
+    {
+      "name": "ferry",
+      "moss": {
+        "file": "ferry-moss.png",
+        "job": 431,
+        "artifact": 336,
+        "seed": 413696903,
+        "sha256": "2a1cebec411edd0b788029e9cd8a15b978f67d23eb60da4ab88bf092cc93e88d"
+      },
+      "anima": {
+        "file": "ferry-anima.png",
+        "job": 434,
+        "artifact": 339,
+        "seed": 2993549056,
+        "sha256": "f4a99f5ab87a4a722520d2a018059cd131898f39cf883dc58b06c6de69073550"
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "name": "greenhouse",
+      "scene": "4e6c18b81ab44317bda85b9fc8782927",
+      "build": {
+        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
+        "browser": "149.0.7827.55",
+        "desktop": false
+      },
+      "actions": [
+        "\ud30c\ub178\ub77c\ub9c8",
+        "\uc0c8 \ud30c\ub178\ub77c\ub9c8",
+        [
+          "\uc6d0\ubcf8 \uc0ac\uc9c4",
+          "input.png"
+        ],
+        "\uc6d4\ub4dc \ubcf5\uc6d0",
+        "\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc218\uc815 \uc0dd\uc131",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "triangle.obj"
+        ],
+        "\uc800\uc7a5",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "amber.splat"
+        ],
+        "\uc800\uc7a5",
+        "\uc800\uc7a5",
+        "\ud30c\ub178\ub77c\ub9c8",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "unsupported.fbx"
+        ]
+      ],
+      "requests": [
+        [
+          "/panoramas",
+          200
+        ],
+        [
+          "/panoramas/assets",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/jobs",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/capture",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/capture",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/capture",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/generate",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          422
+        ]
+      ],
+      "reconstructed": {
+        "job": 2,
+        "timings": {
+          "phases": {
+            "model load": 2.772,
+            "tagging": 17.31
+          },
+          "steps": 0,
+          "total": 22.876,
+          "other": 2.794,
+          "peak_vram_gib": 3.64,
+          "memory": {
+            "peak_reserved_gib": 3.8,
+            "resident_allocated_gib": 2.34,
+            "resident_reserved_gib": 3.8
+          }
+        },
+        "artifact": 2,
+        "params": {
+          "source": 1,
+          "scene_id": "4e6c18b81ab44317bda85b9fc8782927",
+          "resolution_level": 9,
+          "fov_x": 0,
+          "refine_steps": 3,
+          "force_projection": true,
+          "apply_mask": true,
+          "geometry": "d264ea49969b790115847d49f7a9330327c8739280441f3fa8aefa97c95c4863.npz",
+          "hfov": 55.01884841918945,
+          "valid_pixels": 262144
+        }
+      },
+      "completed": {
+        "job": 9,
+        "timings": {
+          "phases": {
+            "model load": 21.692,
+            "text encode": 3.284,
+            "vae encode": 0.518,
+            "sampling": 58.1,
+            "vae decode": 1.638,
+            "tagging": 21.007
+          },
+          "steps": 25,
+          "total": 107.68,
+          "other": 1.441,
+          "peak_vram_gib": 2.34,
+          "memory": {
+            "peak_reserved_gib": 3.8,
+            "resident_allocated_gib": 0.02,
+            "resident_reserved_gib": 0.08
+          }
+        },
+        "artifact": 9,
+        "params": {
+          "source": 7,
+          "mask": null,
+          "prompt": "Change the camera angle from <image2> to <image1>.",
+          "seed": 1234,
+          "steps": 25,
+          "mode": "anyangle",
+          "reference": 1,
+          "adapter_strength": 1,
+          "cache": false,
+          "scene_id": "4e6c18b81ab44317bda85b9fc8782927",
+          "capture_id": "b6f2e624a27f4ef0a357fbd585291679",
+          "scene_revision": 5,
+          "seam_shift": 0,
+          "input_size": [
+            512,
+            512
+          ],
+          "reference_size": [
+            512,
+            512
+          ],
+          "reference_resampling": "none"
+        }
+      },
+      "unsupported": "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
+      "missing": {
+        "detail": "Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb"
+      },
+      "reopened": true,
+      "hashes": {
+        "input": "b2b03f1957e4bc3c8fb607c1fd0b589dc68f6476eb08f2dfc5be7162238e21f0",
+        "before": "b2680bfd8174e48ff6dfb30172d79d15c4f3acd66471cd9edb6254d49c2009b4",
+        "yaw-preview": "2a1364945a018dd32a389421f5f44623519969962cc5c7b882bb5828fe20d106",
+        "yaw-image": "3761b4aac087e32d967a6c05f18f920eb631325c100a33af06d2b9a278ee9faa",
+        "image": "e02a15abed40c26f5e1175c776cd9be95ad1b03f8e8292976ee7a274ac84b74a",
+        "mask": "55a5654b95f74824eb66399fa02a13ef74a592fe11b6953e48e457058ef6e965",
+        "completed": "69d9b7a791a080d8b13daa00fca71a52df02b49877275b60cce660ac5a63b903",
+        "reopened": "4367e340c74a882d6b338b84ebb64d548b3a0579a443e125f781c71ad931c971"
+      }
+    },
+    {
+      "name": "observatory",
+      "scene": "fac7a06a650147d1a82e3a68695b484f",
+      "build": {
+        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
+        "browser": "149.0.7827.55",
+        "desktop": false
+      },
+      "actions": [
+        "\ud30c\ub178\ub77c\ub9c8",
+        "\uc0c8 \ud30c\ub178\ub77c\ub9c8",
+        [
+          "\uc6d0\ubcf8 \uc0ac\uc9c4",
+          "input.png"
+        ],
+        "\uc6d4\ub4dc \ubcf5\uc6d0",
+        "\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc218\uc815 \uc0dd\uc131",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "triangle.obj"
+        ],
+        "\uc800\uc7a5",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "amber.splat"
+        ],
+        "\uc800\uc7a5",
+        "\uc800\uc7a5",
+        "\ud30c\ub178\ub77c\ub9c8",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "unsupported.fbx"
+        ]
+      ],
+      "requests": [
+        [
+          "/panoramas",
+          200
+        ],
+        [
+          "/panoramas/assets",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/jobs",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/capture",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/capture",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/capture",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/generate",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          422
+        ]
+      ],
+      "reconstructed": {
+        "job": 11,
+        "timings": {
+          "phases": {
+            "model load": 6.031,
+            "tagging": 12.906
+          },
+          "steps": 0,
+          "total": 20.237,
+          "other": 1.3,
+          "peak_vram_gib": 3.66,
+          "memory": {
+            "peak_reserved_gib": 3.84,
+            "resident_allocated_gib": 2.35,
+            "resident_reserved_gib": 3.84
+          }
+        },
+        "artifact": 11,
+        "params": {
+          "source": 10,
+          "scene_id": "fac7a06a650147d1a82e3a68695b484f",
+          "resolution_level": 9,
+          "fov_x": 0,
+          "refine_steps": 3,
+          "force_projection": true,
+          "apply_mask": true,
+          "geometry": "2ca3f0ed3c88f6d29899cbe0f1dfef4dc9190995509a045f2a1f23502e8d57b0.npz",
+          "hfov": 66.85903930664062,
+          "valid_pixels": 189625
+        }
+      },
+      "completed": {
+        "job": 18,
+        "timings": {
+          "phases": {
+            "model load": 16.647,
+            "text encode": 3.601,
+            "vae encode": 0.505,
+            "sampling": 59.704,
+            "vae decode": 1.541,
+            "tagging": 21.017
+          },
+          "steps": 25,
+          "total": 104.595,
+          "other": 1.579,
+          "peak_vram_gib": 2.35,
+          "memory": {
+            "peak_reserved_gib": 3.84,
+            "resident_allocated_gib": 0.03,
+            "resident_reserved_gib": 0.1
+          }
+        },
+        "artifact": 18,
+        "params": {
+          "source": 16,
+          "mask": null,
+          "prompt": "Change the camera angle from <image2> to <image1>.",
+          "seed": 1234,
+          "steps": 25,
+          "mode": "anyangle",
+          "reference": 10,
+          "adapter_strength": 1,
+          "cache": false,
+          "scene_id": "fac7a06a650147d1a82e3a68695b484f",
+          "capture_id": "15076c1c590549b68bd23b2d01ecd764",
+          "scene_revision": 5,
+          "seam_shift": 0,
+          "input_size": [
+            512,
+            512
+          ],
+          "reference_size": [
+            512,
+            512
+          ],
+          "reference_resampling": "none"
+        }
+      },
+      "unsupported": "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
+      "missing": {
+        "detail": "Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb"
+      },
+      "reopened": true,
+      "hashes": {
+        "input": "511c4c91519f821d6d9708fc58d5dc820728e6951aa9114b59cdfe1113418645",
+        "before": "8f090a4b1308165c909403d548f6fa0770b3d069660a32884a89618edba60ce6",
+        "yaw-preview": "6289060cbab41d13b2c067a6d92411efdb8a438b19db86eeeb0eac11012253c5",
+        "yaw-image": "d639d5b642b81d10db9e794c40324f0d8018a8a3c31f964bb8bc6a5c3dfbbf03",
+        "image": "55ecf8545353fc7f53f05dd52dd019486b5256d5087412831ca964c2ad7cda13",
+        "mask": "a01052a8dfc7c8cb48bc68893d83ff62d79033e28eeb470e50519c38b16fe29a",
+        "completed": "4d4da4920c277f376d1200f993f60b6fbf058d7389f4dc8af84a7f84395c10f9",
+        "reopened": "b7419bc2939602ed5c8c1a6f445577ac830c66786d2207e3b16cc68c2be03084"
+      }
+    },
+    {
+      "name": "ferry",
+      "scene": "7dfa6b72d42c485188a7b4519879ec71",
+      "build": {
+        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
+        "browser": "149.0.7827.55",
+        "desktop": false
+      },
+      "actions": [
+        "\ud30c\ub178\ub77c\ub9c8",
+        "\uc0c8 \ud30c\ub178\ub77c\ub9c8",
+        [
+          "\uc6d0\ubcf8 \uc0ac\uc9c4",
+          "input.png"
+        ],
+        "\uc6d4\ub4dc \ubcf5\uc6d0",
+        "\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc800\uc7a5",
+        "\ud604\uc7ac \ubdf0 \ucea1\ucc98",
+        "\uc218\uc815 \uc0dd\uc131",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "triangle.obj"
+        ],
+        "\uc800\uc7a5",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "amber.splat"
+        ],
+        "\uc800\uc7a5",
+        "\uc800\uc7a5",
+        "\ud30c\ub178\ub77c\ub9c8",
+        [
+          "3D \ud30c\uc77c \ucd94\uac00",
+          "unsupported.fbx"
+        ]
+      ],
+      "requests": [
+        [
+          "/panoramas",
+          200
+        ],
+        [
+          "/panoramas/assets",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/jobs",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/capture",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/capture",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/capture",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/generate",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+          200
+        ],
+        [
+          "/panoramas/world-assets",
+          422
+        ]
+      ],
+      "reconstructed": {
+        "job": 20,
+        "timings": {
+          "phases": {
+            "model load": 6.089,
+            "tagging": 12.454
+          },
+          "steps": 0,
+          "total": 19.744,
+          "other": 1.201,
+          "peak_vram_gib": 3.67,
+          "memory": {
+            "peak_reserved_gib": 3.84,
+            "resident_allocated_gib": 2.37,
+            "resident_reserved_gib": 3.84
+          }
+        },
+        "artifact": 20,
+        "params": {
+          "source": 19,
+          "scene_id": "7dfa6b72d42c485188a7b4519879ec71",
+          "resolution_level": 9,
+          "fov_x": 0,
+          "refine_steps": 3,
+          "force_projection": true,
+          "apply_mask": true,
+          "geometry": "96a9cbe87acf2caa8032cb24ec5528f3dcee4d006cca99b1923ae486a9a92dbe.npz",
+          "hfov": 59.4947624206543,
+          "valid_pixels": 187539
+        }
+      },
+      "completed": {
+        "job": 27,
+        "timings": {
+          "phases": {
+            "model load": 16.69,
+            "text encode": 3.24,
+            "vae encode": 0.619,
+            "sampling": 58.276,
+            "vae decode": 1.489,
+            "tagging": 21.489
+          },
+          "steps": 25,
+          "total": 103.305,
+          "other": 1.503,
+          "peak_vram_gib": 2.37,
+          "memory": {
+            "peak_reserved_gib": 3.84,
+            "resident_allocated_gib": 0.04,
+            "resident_reserved_gib": 0.12
+          }
+        },
+        "artifact": 27,
+        "params": {
+          "source": 25,
+          "mask": null,
+          "prompt": "Change the camera angle from <image2> to <image1>.",
+          "seed": 1234,
+          "steps": 25,
+          "mode": "anyangle",
+          "reference": 19,
+          "adapter_strength": 1,
+          "cache": false,
+          "scene_id": "7dfa6b72d42c485188a7b4519879ec71",
+          "capture_id": "a82a1e2b34a740c180469252bf2d4294",
+          "scene_revision": 5,
+          "seam_shift": 0,
+          "input_size": [
+            512,
+            512
+          ],
+          "reference_size": [
+            512,
+            512
+          ],
+          "reference_resampling": "none"
+        }
+      },
+      "unsupported": "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
+      "missing": {
+        "detail": "Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb"
+      },
+      "reopened": true,
+      "hashes": {
+        "input": "96f581797f445b55fe7051dabc65a9695f08cd1b7de1b1551fd232ad80cd074d",
+        "before": "f42691ad15b7b80dc95c97ccafb8fea8b9dd6c875fc3ce7fad366076a5467443",
+        "yaw-preview": "6d4fda0dc4743ae0537e8359b6b7000ea9c6bb91a3120303d3b5ced332403dcd",
+        "yaw-image": "69bd41e0d285047dd8680385229ed334a66c77a0a6a3ac51b8b071198bf0e9c1",
+        "image": "62dbeaaaedf4929cf3f90c3dcc3152d907c425b9bafd7b7cbc284b8a9717225b",
+        "mask": "92eac29c970a350fa69c141a21de1ed7e5ddcf3f3d10bd7c02d17829e220e7be",
+        "completed": "c252879502d126c40f1a88ff65433ace09ba41047b111e83215d0a0094372bd0",
+        "reopened": "ef8e16bf42be639c95e5c235d144becbe79e3872c990dbfea5c0f335a2b3fd2c"
+      }
+    }
+  ],
+  "measurements": {
+    "reconstruction": [
+      {
+        "source": 1,
+        "scene_id": "4e6c18b81ab44317bda85b9fc8782927",
+        "resolution_level": 9,
+        "fov_x": 0,
+        "refine_steps": 3,
+        "force_projection": true,
+        "apply_mask": true,
+        "geometry": "d264ea49969b790115847d49f7a9330327c8739280441f3fa8aefa97c95c4863.npz",
+        "hfov": 55.01884841918945,
+        "valid_pixels": 262144
+      },
+      {
+        "source": 10,
+        "scene_id": "fac7a06a650147d1a82e3a68695b484f",
+        "resolution_level": 9,
+        "fov_x": 0,
+        "refine_steps": 3,
+        "force_projection": true,
+        "apply_mask": true,
+        "geometry": "2ca3f0ed3c88f6d29899cbe0f1dfef4dc9190995509a045f2a1f23502e8d57b0.npz",
+        "hfov": 66.85903930664062,
+        "valid_pixels": 189625
+      },
+      {
+        "source": 19,
+        "scene_id": "7dfa6b72d42c485188a7b4519879ec71",
+        "resolution_level": 9,
+        "fov_x": 0,
+        "refine_steps": 3,
+        "force_projection": true,
+        "apply_mask": true,
+        "geometry": "96a9cbe87acf2caa8032cb24ec5528f3dcee4d006cca99b1923ae486a9a92dbe.npz",
+        "hfov": 59.4947624206543,
+        "valid_pixels": 187539
+      }
+    ],
+    "reshoot": [
+      {
+        "scene": "greenhouse",
+        "pixels": 262144,
+        "missing": 107493,
+        "filled_changed": 107493,
+        "known_changed": 154183,
+        "masked": false,
+        "moved_pixels": 249698,
+        "reconstruction_job": 2,
+        "completion_job": 9
+      },
+      {
+        "scene": "observatory",
+        "pixels": 262144,
+        "missing": 144517,
+        "filled_changed": 144517,
+        "known_changed": 117134,
+        "masked": false,
+        "moved_pixels": 186107,
+        "reconstruction_job": 11,
+        "completion_job": 18
+      },
+      {
+        "scene": "ferry",
+        "pixels": 262144,
+        "missing": 129392,
+        "filled_changed": 129392,
+        "known_changed": 131592,
+        "masked": false,
+        "moved_pixels": 190864,
+        "reconstruction_job": 20,
+        "completion_job": 27
+      }
+    ],
+    "camera": [
+      {
+        "scene": "greenhouse",
+        "pose": "original",
+        "pixels": 262144,
+        "upstream_missing": 25969,
+        "studio_missing": 25968,
+        "coverage_disagreement": 1,
+        "overlap_rgb_mae": 0.00016372040506686426,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "greenhouse",
+        "pose": "yaw",
+        "pixels": 262144,
+        "upstream_missing": 92561,
+        "studio_missing": 92561,
+        "coverage_disagreement": 0,
+        "overlap_rgb_mae": 0.000200491794578466,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "greenhouse",
+        "pose": "translated",
+        "pixels": 262144,
+        "upstream_missing": 107494,
+        "studio_missing": 107493,
+        "coverage_disagreement": 3,
+        "overlap_rgb_mae": 0.0001961430939309878,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "observatory",
+        "pose": "original",
+        "pixels": 262144,
+        "upstream_missing": 95191,
+        "studio_missing": 95190,
+        "coverage_disagreement": 1,
+        "overlap_rgb_mae": 0.00012778047314713323,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "observatory",
+        "pose": "yaw",
+        "pixels": 262144,
+        "upstream_missing": 138611,
+        "studio_missing": 138611,
+        "coverage_disagreement": 0,
+        "overlap_rgb_mae": 0.00012412337863836653,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "observatory",
+        "pose": "translated",
+        "pixels": 262144,
+        "upstream_missing": 144520,
+        "studio_missing": 144517,
+        "coverage_disagreement": 3,
+        "overlap_rgb_mae": 0.00012469110612346686,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "ferry",
+        "pose": "original",
+        "pixels": 262144,
+        "upstream_missing": 94224,
+        "studio_missing": 94223,
+        "coverage_disagreement": 1,
+        "overlap_rgb_mae": 0.00011116404637128792,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "ferry",
+        "pose": "yaw",
+        "pixels": 262144,
+        "upstream_missing": 130140,
+        "studio_missing": 130140,
+        "coverage_disagreement": 0,
+        "overlap_rgb_mae": 9.595668818116623e-05,
+        "overlap_rgb_p99": 0.0
+      },
+      {
+        "scene": "ferry",
+        "pose": "translated",
+        "pixels": 262144,
+        "upstream_missing": 129392,
+        "studio_missing": 129392,
+        "coverage_disagreement": 0,
+        "overlap_rgb_mae": 8.788317062392029e-05,
+        "overlap_rgb_p99": 0.0
+      }
+    ],
+    "reopen": [
+      [
+        "4e6c18b81ab44317bda85b9fc8782927",
+        true,
+        "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
+        {
+          "detail": "Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb"
+        }
+      ],
+      [
+        "fac7a06a650147d1a82e3a68695b484f",
+        true,
+        "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
+        {
+          "detail": "Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb"
+        }
+      ],
+      [
+        "7dfa6b72d42c485188a7b4519879ec71",
+        true,
+        "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
+        {
+          "detail": "Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb"
+        }
+      ]
+    ],
+    "identity": {
+      "os": "Windows-11-10.0.26200-SP0",
+      "python": "3.12.14 | packaged by Anaconda, Inc. | (main, Aug 27 2026, 14:37:13) [MSC v.1942 64 bit (AMD64)]",
+      "backend_pid": 7112,
+      "port": 8765,
+      "build": {
+        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
+        "browser": "149.0.7827.55",
+        "desktop": false
+      },
+      "native_sha256": null,
+      "scratch": "C:\\Users\\dasdk\\PycharmProjects\\ai-generation\\artifacts\\panorama-world\\results\\browser-0e8gabzq\\data",
+      "closed": true
+    }
+  },
+  "exhibits": {
+    "comparison": "5eabde535ad5820b7b7314eaf61a26c2baa2188fb167c2dcae885caa8dbdd61f",
+    "upstream-comparison": "26ff682698563b128e01f91adae61ac8bf4d669871b1c959c7065051c10fecac"
+  },
+  "observations": [
+    {
+      "id": "reconstruction",
+      "expected": "Three fresh redraws produce content-addressed depth assets",
+      "actual": "[{\"source\": 1, \"scene_id\": \"4e6c18b81ab44317bda85b9fc8782927\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"d264ea49969b790115847d49f7a9330327c8739280441f3fa8aefa97c95c4863.npz\", \"hfov\": 55.01884841918945, \"valid_pixels\": 262144}, {\"source\": 10, \"scene_id\": \"fac7a06a650147d1a82e3a68695b484f\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"2ca3f0ed3c88f6d29899cbe0f1dfef4dc9190995509a045f2a1f23502e8d57b0.npz\", \"hfov\": 66.85903930664062, \"valid_pixels\": 189625}, {\"source\": 19, \"scene_id\": \"7dfa6b72d42c485188a7b4519879ec71\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"96a9cbe87acf2caa8032cb24ec5528f3dcee4d006cca99b1923ae486a9a92dbe.npz\", \"hfov\": 59.4947624206543, \"valid_pixels\": 187539}]",
+      "pass": true
+    },
+    {
+      "id": "reshoot",
+      "expected": "Full-frame AnyAngle completes the translated captures and changes revealed pixels",
+      "actual": "[{\"scene\": \"greenhouse\", \"pixels\": 262144, \"missing\": 107493, \"filled_changed\": 107493, \"known_changed\": 154183, \"masked\": false, \"moved_pixels\": 249698, \"reconstruction_job\": 2, \"completion_job\": 9}, {\"scene\": \"observatory\", \"pixels\": 262144, \"missing\": 144517, \"filled_changed\": 144517, \"known_changed\": 117134, \"masked\": false, \"moved_pixels\": 186107, \"reconstruction_job\": 11, \"completion_job\": 18}, {\"scene\": \"ferry\", \"pixels\": 262144, \"missing\": 129392, \"filled_changed\": 129392, \"known_changed\": 131592, \"masked\": false, \"moved_pixels\": 190864, \"reconstruction_job\": 20, \"completion_job\": 27}]",
+      "pass": true
+    },
+    {
+      "id": "camera",
+      "expected": "Original, rotated and translated captures match the pinned renderer",
+      "actual": "[{\"scene\": \"greenhouse\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 25969, \"studio_missing\": 25968, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00016372040506686426, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 92561, \"studio_missing\": 92561, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.000200491794578466, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 107494, \"studio_missing\": 107493, \"coverage_disagreement\": 3, \"overlap_rgb_mae\": 0.0001961430939309878, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 95191, \"studio_missing\": 95190, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00012778047314713323, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 138611, \"studio_missing\": 138611, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.00012412337863836653, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 144520, \"studio_missing\": 144517, \"coverage_disagreement\": 3, \"overlap_rgb_mae\": 0.00012469110612346686, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 94224, \"studio_missing\": 94223, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00011116404637128792, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 130140, \"studio_missing\": 130140, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 9.595668818116623e-05, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 129392, \"studio_missing\": 129392, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 8.788317062392029e-05, \"overlap_rgb_p99\": 0.0}]",
+      "pass": true
+    },
+    {
+      "id": "reopen",
+      "expected": "Four World objects reopen with the moved camera and invalid inputs return errors",
+      "actual": "[[\"4e6c18b81ab44317bda85b9fc8782927\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}], [\"fac7a06a650147d1a82e3a68695b484f\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}], [\"7dfa6b72d42c485188a7b4519879ec71\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}]]",
+      "pass": true
+    },
+    {
+      "id": "identity",
+      "expected": "The editor loads the measured bundle and its own scratch API on the requested host",
+      "actual": "{\"os\": \"Windows-11-10.0.26200-SP0\", \"python\": \"3.12.14 | packaged by Anaconda, Inc. | (main, Aug 27 2026, 14:37:13) [MSC v.1942 64 bit (AMD64)]\", \"backend_pid\": 7112, \"port\": 8765, \"build\": {\"head\": \"634354d5e79002dfcefe15897876ce98fce735dd\", \"bundle\": \"afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2\", \"browser\": \"149.0.7827.55\", \"desktop\": false}, \"native_sha256\": null, \"scratch\": \"C:\\\\Users\\\\dasdk\\\\PycharmProjects\\\\ai-generation\\\\artifacts\\\\panorama-world\\\\results\\\\browser-0e8gabzq\\\\data\", \"closed\": true}",
+      "pass": true
+    }
+  ],
+  "requests": [
+    {
+      "method": "POST",
+      "url": "/panoramas",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/jobs",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/generate",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/4e6c18b81ab44317bda85b9fc8782927/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 422
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/jobs",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/generate",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/fac7a06a650147d1a82e3a68695b484f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 422
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/jobs",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/generate",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/7dfa6b72d42c485188a7b4519879ec71/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/world-assets",
+      "status": 422
+    }
+  ],
+  "actions": [
+    {
+      "action": "['\ud30c\ub178\ub77c\ub9c8', '\uc0c8 \ud30c\ub178\ub77c\ub9c8', ['\uc6d0\ubcf8 \uc0ac\uc9c4', 'input.png'], '\uc6d4\ub4dc \ubcf5\uc6d0', '\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc218\uc815 \uc0dd\uc131', ['3D \ud30c\uc77c \ucd94\uac00', 'triangle.obj'], '\uc800\uc7a5', ['3D \ud30c\uc77c \ucd94\uac00', 'amber.splat'], '\uc800\uc7a5', '\uc800\uc7a5', '\ud30c\ub178\ub77c\ub9c8', ['3D \ud30c\uc77c \ucd94\uac00', 'unsupported.fbx']]",
+      "actual": "4e6c18b81ab44317bda85b9fc8782927",
+      "expected": "Reopened with four World objects"
+    },
+    {
+      "action": "['\ud30c\ub178\ub77c\ub9c8', '\uc0c8 \ud30c\ub178\ub77c\ub9c8', ['\uc6d0\ubcf8 \uc0ac\uc9c4', 'input.png'], '\uc6d4\ub4dc \ubcf5\uc6d0', '\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc218\uc815 \uc0dd\uc131', ['3D \ud30c\uc77c \ucd94\uac00', 'triangle.obj'], '\uc800\uc7a5', ['3D \ud30c\uc77c \ucd94\uac00', 'amber.splat'], '\uc800\uc7a5', '\uc800\uc7a5', '\ud30c\ub178\ub77c\ub9c8', ['3D \ud30c\uc77c \ucd94\uac00', 'unsupported.fbx']]",
+      "actual": "fac7a06a650147d1a82e3a68695b484f",
+      "expected": "Reopened with four World objects"
+    },
+    {
+      "action": "['\ud30c\ub178\ub77c\ub9c8', '\uc0c8 \ud30c\ub178\ub77c\ub9c8', ['\uc6d0\ubcf8 \uc0ac\uc9c4', 'input.png'], '\uc6d4\ub4dc \ubcf5\uc6d0', '\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc218\uc815 \uc0dd\uc131', ['3D \ud30c\uc77c \ucd94\uac00', 'triangle.obj'], '\uc800\uc7a5', ['3D \ud30c\uc77c \ucd94\uac00', 'amber.splat'], '\uc800\uc7a5', '\uc800\uc7a5', '\ud30c\ub178\ub77c\ub9c8', ['3D \ud30c\uc77c \ucd94\uac00', 'unsupported.fbx']]",
+      "actual": "7dfa6b72d42c485188a7b4519879ec71",
+      "expected": "Reopened with four World objects"
+    }
+  ]
+}

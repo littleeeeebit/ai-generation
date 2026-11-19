@@ -1,0 +1,1134 @@
+{
+ "sources": [
+  {
+   "name": "greenhouse",
+   "moss": {
+    "file": "greenhouse-moss.png",
+    "job": 429,
+    "artifact": 334,
+    "seed": 318197568,
+    "sha256": "b8119ee300f80170d3cb9c198bd5aa87e0b9a9dc18a364882722a1af7be39ad0"
+   },
+   "anima": {
+    "file": "greenhouse-anima.png",
+    "job": 432,
+    "artifact": 337,
+    "seed": 2769003431,
+    "sha256": "ec4a5355ce268f516e8f1704f75e8e6fb907777b6ed56a64e4d72a661b305d10"
+   }
+  },
+  {
+   "name": "observatory",
+   "moss": {
+    "file": "observatory-moss.png",
+    "job": 430,
+    "artifact": 335,
+    "seed": 720861821,
+    "sha256": "22985e80c7a2a72143c03609e61133a3df4448721051a4962a1637dd72ac77c9"
+   },
+   "anima": {
+    "file": "observatory-anima.png",
+    "job": 433,
+    "artifact": 338,
+    "seed": 2318410781,
+    "sha256": "33c3ffa2434e24a750971484ae8fa4ad3f5cfe6a6ab9e2407e71a3f369887df7"
+   }
+  },
+  {
+   "name": "ferry",
+   "moss": {
+    "file": "ferry-moss.png",
+    "job": 431,
+    "artifact": 336,
+    "seed": 413696903,
+    "sha256": "2a1cebec411edd0b788029e9cd8a15b978f67d23eb60da4ab88bf092cc93e88d"
+   },
+   "anima": {
+    "file": "ferry-anima.png",
+    "job": 434,
+    "artifact": 339,
+    "seed": 2993549056,
+    "sha256": "f4a99f5ab87a4a722520d2a018059cd131898f39cf883dc58b06c6de69073550"
+   }
+  }
+ ],
+ "jobs": {
+  "greenhouse-t2i.moss": {
+   "job": 429,
+   "prompt": "An anime film still in an old glass greenhouse just after sunrise. A young adult woman florist with short auburn hair and a cream head scarf wears a moss-green apron over a pale blue cotton shirt, sleeves rolled up. She is standing behind a wooden potting table, leaning over to tie a thin ochre ribbon around a bouquet of orange poppies. The open bouquet and her fingers are visible below her face in three-quarter view. A blue watering can at the near left edge partly overlaps the table. Behind her a narrow aisle runs between fern benches to a half-open garden door, with sunlit glass panes and long shadows. Medium-wide shot at eye level, natural perspective, delicate hand-painted backgrounds and readable silhouettes. One coherent illustrated moment, no text or borders.",
+   "parent": null,
+   "timings": {
+    "phases": {
+     "model load": 50.095,
+     "text encode": 17.725,
+     "sampling": 81.778,
+     "VAE decode": 1.13,
+     "tagging": 9.749
+    },
+    "steps": 50,
+    "total": 160.698,
+    "other": 0.221,
+    "peak_vram_gib": 6,
+    "memory": {
+     "peak_reserved_gib": 6.16,
+     "resident_allocated_gib": 0.93,
+     "resident_reserved_gib": 1.1
+    }
+   },
+   "artifact": 334,
+   "seed": 318197568,
+   "size": [
+    1024,
+    1024
+   ],
+   "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "An anime film still in an old glass greenhouse just after sunrise. A young adult woman florist with short auburn hair and a cream head scarf wears a moss-green apron over a pale blue cotton shirt, sleeves rolled up. She is standing behind a wooden potting table, leaning over to tie a thin ochre ribbon around a bouquet of orange poppies. The open bouquet and her fingers are visible below her face in three-quarter view. A blue watering can at the near left edge partly overlaps the table. Behind her a narrow aisle runs between fern benches to a half-open garden door, with sunlit glass panes and long shadows. Medium-wide shot at eye level, natural perspective, delicate hand-painted backgrounds and readable silhouettes. One coherent illustrated moment, no text or borders.",
+    "negative_prompt": "",
+    "variant": "base",
+    "ratios": [
+     "1:1"
+    ],
+    "megapixels": 1,
+    "steps": 50,
+    "cfg": 3,
+    "shift": 5,
+    "uncond_skip_layer": 22,
+    "seed": 318197568,
+    "batch": 1,
+    "reference": null,
+    "reference_strength": 1,
+    "init": null,
+    "strength": 1
+   }
+  },
+  "observatory-t2i.moss": {
+   "job": 430,
+   "prompt": "An anime film still inside a hillside observatory at night. A young adult woman astronomer with a dark pixie cut and a mustard knitted sweater leans close to the eyepiece of a long blue brass-mounted telescope. Her left hand turns a large focus wheel while she looks up, her face clearly visible in side profile. A paper star chart and a small red reading lamp occupy the near corner of the desk, closer to the viewer than the astronomer. The brass telescope points through an open slit in the domed roof; the Milky Way and a distant ridge are visible outside. Medium-wide composition from beside the desk, cool indigo starlight balanced with amber light on her face and hands, delicate linework, one coherent illustration without lettering or panels.",
+   "parent": null,
+   "timings": {
+    "phases": {
+     "model move": 1.552,
+     "text encode": 2.899,
+     "sampling": 81.577,
+     "VAE decode": 0.7,
+     "tagging": 2.588
+    },
+    "steps": 50,
+    "total": 89.689,
+    "other": 0.374,
+    "peak_vram_gib": 6.01,
+    "memory": {
+     "peak_reserved_gib": 6.18,
+     "resident_allocated_gib": 0.94,
+     "resident_reserved_gib": 1.12
+    }
+   },
+   "artifact": 335,
+   "seed": 720861821,
+   "size": [
+    1024,
+    1024
+   ],
+   "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "An anime film still inside a hillside observatory at night. A young adult woman astronomer with a dark pixie cut and a mustard knitted sweater leans close to the eyepiece of a long blue brass-mounted telescope. Her left hand turns a large focus wheel while she looks up, her face clearly visible in side profile. A paper star chart and a small red reading lamp occupy the near corner of the desk, closer to the viewer than the astronomer. The brass telescope points through an open slit in the domed roof; the Milky Way and a distant ridge are visible outside. Medium-wide composition from beside the desk, cool indigo starlight balanced with amber light on her face and hands, delicate linework, one coherent illustration without lettering or panels.",
+    "negative_prompt": "",
+    "variant": "base",
+    "ratios": [
+     "1:1"
+    ],
+    "megapixels": 1,
+    "steps": 50,
+    "cfg": 3,
+    "shift": 5,
+    "uncond_skip_layer": 22,
+    "seed": 720861821,
+    "batch": 1,
+    "reference": null,
+    "reference_strength": 1,
+    "init": null,
+    "strength": 1
+   }
+  },
+  "ferry-t2i.moss": {
+   "job": 431,
+   "prompt": "A Japanese animated film still on the open deck of a small island ferry approaching the harbour in a strong afternoon breeze. A young adult courier with a long black ponytail tied with a white ribbon wears a coral windbreaker and a navy canvas satchel; she steadies a large folded paper map against the wind with both hands, glancing up toward shore. Her silhouette and the map are clearly visible. A thick green mooring rope and painted blue railing cross the near lower left of the frame. Sunlit fishing boats, a white lighthouse and the hilly port town lie beyond her across the water. Three-quarter medium-wide shot, warm reflected light, expressive hand-drawn anime background and natural perspective, single composition, no lettering.",
+   "parent": null,
+   "timings": {
+    "phases": {
+     "model move": 1.377,
+     "text encode": 2.975,
+     "sampling": 81.539,
+     "VAE decode": 0.698,
+     "tagging": 2.403
+    },
+    "steps": 50,
+    "total": 89.312,
+    "other": 0.32,
+    "peak_vram_gib": 6.02,
+    "memory": {
+     "peak_reserved_gib": 6.18,
+     "resident_allocated_gib": 0.94,
+     "resident_reserved_gib": 1.12
+    }
+   },
+   "artifact": 336,
+   "seed": 413696903,
+   "size": [
+    1024,
+    1024
+   ],
+   "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "A Japanese animated film still on the open deck of a small island ferry approaching the harbour in a strong afternoon breeze. A young adult courier with a long black ponytail tied with a white ribbon wears a coral windbreaker and a navy canvas satchel; she steadies a large folded paper map against the wind with both hands, glancing up toward shore. Her silhouette and the map are clearly visible. A thick green mooring rope and painted blue railing cross the near lower left of the frame. Sunlit fishing boats, a white lighthouse and the hilly port town lie beyond her across the water. Three-quarter medium-wide shot, warm reflected light, expressive hand-drawn anime background and natural perspective, single composition, no lettering.",
+    "negative_prompt": "",
+    "variant": "base",
+    "ratios": [
+     "1:1"
+    ],
+    "megapixels": 1,
+    "steps": 50,
+    "cfg": 3,
+    "shift": 5,
+    "uncond_skip_layer": 22,
+    "seed": 413696903,
+    "batch": 1,
+    "reference": null,
+    "reference_strength": 1,
+    "init": null,
+    "strength": 1
+   }
+  },
+  "greenhouse-i2i.anima": {
+   "job": 432,
+   "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, auburn hair, short hair, cream headscarf, green apron, blue shirt, rolled up sleeves, florist, holding bouquet, orange poppies, tying ribbon, looking down, three-quarter view, wooden table, watering can, greenhouse, ferns, glass ceiling, open door, morning sunlight, medium wide shot",
+   "parent": 334,
+   "timings": {
+    "phases": {
+     "model load": 11.442,
+     "VAE encode": 0.984,
+     "text encode": 0.256,
+     "sampling": 25.035,
+     "VAE decode": 1.12,
+     "tagging": 2.458
+    },
+    "steps": 30,
+    "total": 41.917,
+    "other": 0.621,
+    "peak_vram_gib": 6.03,
+    "memory": {
+     "peak_reserved_gib": 6.08,
+     "resident_allocated_gib": 0.99,
+     "resident_reserved_gib": 1.16
+    }
+   },
+   "artifact": 337,
+   "seed": 2769003431,
+   "size": [
+    1024,
+    1024
+   ],
+   "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, auburn hair, short hair, cream headscarf, green apron, blue shirt, rolled up sleeves, florist, holding bouquet, orange poppies, tying ribbon, looking down, three-quarter view, wooden table, watering can, greenhouse, ferns, glass ceiling, open door, morning sunlight, medium wide shot",
+    "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+    "loras": [],
+    "controls": [],
+    "steps": 30,
+    "cfg": 4.5,
+    "cfg_end": 0.6,
+    "sampler": "euler",
+    "scheduler": "sgm_uniform",
+    "shift": 3,
+    "seed": 2769003431,
+    "batch": 1,
+    "expand": null,
+    "origin": null,
+    "engine": 2,
+    "source": 334,
+    "megapixels": null,
+    "strength": 0.6,
+    "detail_faces": null
+   }
+  },
+  "observatory-i2i.anima": {
+   "job": 433,
+   "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, dark pixie cut, mustard sweater, astronomer, looking into telescope, side profile, adjusting focus wheel, brass telescope, star chart, red desk lamp, observatory dome, mountain ridge, stars, blue hour, medium wide shot",
+   "parent": 335,
+   "timings": {
+    "phases": {
+     "model move": 1.438,
+     "VAE encode": 0.694,
+     "text encode": 0.211,
+     "sampling": 25.105,
+     "VAE decode": 1.082,
+     "tagging": 2.412
+    },
+    "steps": 30,
+    "total": 31.28,
+    "other": 0.339,
+    "peak_vram_gib": 6.08,
+    "memory": {
+     "peak_reserved_gib": 6.13,
+     "resident_allocated_gib": 0.99,
+     "resident_reserved_gib": 1.16
+    }
+   },
+   "artifact": 338,
+   "seed": 2318410781,
+   "size": [
+    1024,
+    1024
+   ],
+   "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, dark pixie cut, mustard sweater, astronomer, looking into telescope, side profile, adjusting focus wheel, brass telescope, star chart, red desk lamp, observatory dome, mountain ridge, stars, blue hour, medium wide shot",
+    "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+    "loras": [],
+    "controls": [],
+    "steps": 30,
+    "cfg": 4.5,
+    "cfg_end": 0.6,
+    "sampler": "euler",
+    "scheduler": "sgm_uniform",
+    "shift": 3,
+    "seed": 2318410781,
+    "batch": 1,
+    "expand": null,
+    "origin": null,
+    "engine": 2,
+    "source": 335,
+    "megapixels": null,
+    "strength": 0.6,
+    "detail_faces": null
+   }
+  },
+  "ferry-i2i.anima": {
+   "job": 434,
+   "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, black ponytail, white hair ribbon, coral windbreaker, navy shoulder bag, holding folded map, wind, three-quarter view, standing on ferry deck, rope, blue railing, fishing boats, lighthouse, harbour town, ocean, afternoon sunlight, medium wide shot",
+   "parent": 336,
+   "timings": {
+    "phases": {
+     "model move": 1.054,
+     "VAE encode": 0.636,
+     "text encode": 0.228,
+     "sampling": 25.19,
+     "VAE decode": 1.058,
+     "tagging": 2.096
+    },
+    "steps": 30,
+    "total": 30.637,
+    "other": 0.375,
+    "peak_vram_gib": 6.08,
+    "memory": {
+     "peak_reserved_gib": 6.13,
+     "resident_allocated_gib": 0.99,
+     "resident_reserved_gib": 1.16
+    }
+   },
+   "artifact": 339,
+   "seed": 2993549056,
+   "size": [
+    1024,
+    1024
+   ],
+   "request": {
+    "characters": [],
+    "cast": [],
+    "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, black ponytail, white hair ribbon, coral windbreaker, navy shoulder bag, holding folded map, wind, three-quarter view, standing on ferry deck, rope, blue railing, fishing boats, lighthouse, harbour town, ocean, afternoon sunlight, medium wide shot",
+    "negative_prompt": "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration",
+    "loras": [],
+    "controls": [],
+    "steps": 30,
+    "cfg": 4.5,
+    "cfg_end": 0.6,
+    "sampler": "euler",
+    "scheduler": "sgm_uniform",
+    "shift": 3,
+    "seed": 2993549056,
+    "batch": 1,
+    "expand": null,
+    "origin": null,
+    "engine": 2,
+    "source": 336,
+    "megapixels": null,
+    "strength": 0.6,
+    "detail_faces": null
+   }
+  }
+ },
+ "programme": {
+  "about": "Static World benchmarks on three fresh MOSS character scenes and their Anima redraws.",
+  "baseline_env": {
+   "STUDIO_COMPILE": "0"
+  },
+  "workloads": {
+   "world-render-greenhouse": {
+    "pipeline": "panorama.render",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/greenhouse-512x512.png",
+       "sha256": "b2b03f1957e4bc3c8fb607c1fd0b589dc68f6476eb08f2dfc5be7162238e21f0"
+      },
+      "grid": {
+       "reconstruct": "original",
+       "resolution_level": 9
+      },
+      "mesh": {
+       "kind": "geometry",
+       "path": "assets/panorama/world-fixtures/triangle.obj",
+       "sha256": "a9ff99284815eb08cb1b1d03a153a946457b044c30e1669e022bc2728607c85f"
+      },
+      "splat": {
+       "kind": "geometry",
+       "path": "assets/panorama/world-fixtures/amber.splat",
+       "sha256": "158da89ec90d061b279f40ed317ba4871261bf6c1d413c7f81f4f45a85a6a607"
+      }
+     },
+     "scene": {
+      "background_color": "#949494",
+      "camera": {
+       "position": [
+        0.35,
+        0,
+        0
+       ],
+       "width": 1888,
+       "height": 1056,
+       "hfov": 86.9,
+       "curve": 0.23
+      },
+      "world": [
+       {
+        "id": "grid",
+        "geometry": "grid"
+       },
+       {
+        "id": "mesh",
+        "geometry": "mesh"
+       },
+       {
+        "id": "splat",
+        "geometry": "splat"
+       }
+      ]
+     }
+    },
+    "request": {},
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      1888,
+      1056
+     ]
+    },
+    "requires": {
+     "files": [
+      "depth/moge3",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-render-observatory": {
+    "pipeline": "panorama.render",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/observatory-512x512.png",
+       "sha256": "511c4c91519f821d6d9708fc58d5dc820728e6951aa9114b59cdfe1113418645"
+      },
+      "grid": {
+       "reconstruct": "original",
+       "resolution_level": 9
+      },
+      "mesh": {
+       "kind": "geometry",
+       "path": "assets/panorama/world-fixtures/triangle.obj",
+       "sha256": "a9ff99284815eb08cb1b1d03a153a946457b044c30e1669e022bc2728607c85f"
+      },
+      "splat": {
+       "kind": "geometry",
+       "path": "assets/panorama/world-fixtures/amber.splat",
+       "sha256": "158da89ec90d061b279f40ed317ba4871261bf6c1d413c7f81f4f45a85a6a607"
+      }
+     },
+     "scene": {
+      "background_color": "#949494",
+      "camera": {
+       "position": [
+        0.35,
+        0,
+        0
+       ],
+       "width": 1888,
+       "height": 1056,
+       "hfov": 86.9,
+       "curve": 0.23
+      },
+      "world": [
+       {
+        "id": "grid",
+        "geometry": "grid"
+       },
+       {
+        "id": "mesh",
+        "geometry": "mesh"
+       },
+       {
+        "id": "splat",
+        "geometry": "splat"
+       }
+      ]
+     }
+    },
+    "request": {},
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      1888,
+      1056
+     ]
+    },
+    "requires": {
+     "files": [
+      "depth/moge3",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-render-ferry": {
+    "pipeline": "panorama.render",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/ferry-512x512.png",
+       "sha256": "96f581797f445b55fe7051dabc65a9695f08cd1b7de1b1551fd232ad80cd074d"
+      },
+      "grid": {
+       "reconstruct": "original",
+       "resolution_level": 9
+      },
+      "mesh": {
+       "kind": "geometry",
+       "path": "assets/panorama/world-fixtures/triangle.obj",
+       "sha256": "a9ff99284815eb08cb1b1d03a153a946457b044c30e1669e022bc2728607c85f"
+      },
+      "splat": {
+       "kind": "geometry",
+       "path": "assets/panorama/world-fixtures/amber.splat",
+       "sha256": "158da89ec90d061b279f40ed317ba4871261bf6c1d413c7f81f4f45a85a6a607"
+      }
+     },
+     "scene": {
+      "background_color": "#949494",
+      "camera": {
+       "position": [
+        0.35,
+        0,
+        0
+       ],
+       "width": 1888,
+       "height": 1056,
+       "hfov": 86.9,
+       "curve": 0.23
+      },
+      "world": [
+       {
+        "id": "grid",
+        "geometry": "grid"
+       },
+       {
+        "id": "mesh",
+        "geometry": "mesh"
+       },
+       {
+        "id": "splat",
+        "geometry": "splat"
+       }
+      ]
+     }
+    },
+    "request": {},
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      1888,
+      1056
+     ]
+    },
+    "requires": {
+     "files": [
+      "depth/moge3",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-reconstruct-greenhouse": {
+    "pipeline": "panorama.reconstruct",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/greenhouse-512x512.png",
+       "sha256": "b2b03f1957e4bc3c8fb607c1fd0b589dc68f6476eb08f2dfc5be7162238e21f0"
+      }
+     },
+     "scene": {}
+    },
+    "request": {
+     "source": "original",
+     "resolution_level": 9,
+     "refine_steps": 3,
+     "apply_mask": true,
+     "force_projection": true,
+     "fov_x": 0
+    },
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      512,
+      512
+     ]
+    },
+    "requires": {
+     "files": [
+      "depth/moge3",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-reconstruct-observatory": {
+    "pipeline": "panorama.reconstruct",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/observatory-512x512.png",
+       "sha256": "511c4c91519f821d6d9708fc58d5dc820728e6951aa9114b59cdfe1113418645"
+      }
+     },
+     "scene": {}
+    },
+    "request": {
+     "source": "original",
+     "resolution_level": 9,
+     "refine_steps": 3,
+     "apply_mask": true,
+     "force_projection": true,
+     "fov_x": 0
+    },
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      512,
+      512
+     ]
+    },
+    "requires": {
+     "files": [
+      "depth/moge3",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-reconstruct-ferry": {
+    "pipeline": "panorama.reconstruct",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/ferry-512x512.png",
+       "sha256": "96f581797f445b55fe7051dabc65a9695f08cd1b7de1b1551fd232ad80cd074d"
+      }
+     },
+     "scene": {}
+    },
+    "request": {
+     "source": "original",
+     "resolution_level": 9,
+     "refine_steps": 3,
+     "apply_mask": true,
+     "force_projection": true,
+     "fov_x": 0
+    },
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      512,
+      512
+     ]
+    },
+    "requires": {
+     "files": [
+      "depth/moge3",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-anyangle-greenhouse": {
+    "pipeline": "panorama.edit",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/greenhouse-1024x1024.png",
+       "sha256": "91f0c5df70d5893fa3cd1a6023969fc1e191b298db0859578c4f3524bb8157a8"
+      },
+      "grid": {
+       "reconstruct": "original",
+       "resolution_level": 9
+      }
+     },
+     "scene": {
+      "background_color": "#949494",
+      "camera": {
+       "position": [
+        -1.3840266990310008,
+        -1.603507348571414,
+        -3.519156789296118
+       ],
+       "yaw": 25.513020669378193,
+       "pitch": 26.79260449795178,
+       "roll": -6.5,
+       "width": 1888,
+       "height": 1056,
+       "hfov": 86.9,
+       "curve": 0.23
+      },
+      "world": [
+       {
+        "id": "surface",
+        "geometry": "grid"
+       }
+      ]
+     }
+    },
+    "request": {
+     "mode": "anyangle",
+     "prompt": "Change the camera angle from <image2> to <image1>.",
+     "reference": "original",
+     "use_mask": false,
+     "steps": 25,
+     "seed": 1234,
+     "adapter_strength": 1,
+     "cache": false
+    },
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      1888,
+      1056
+     ]
+    },
+    "requires": {
+     "files": [
+      "diffusion_models/qwen-image-2.1",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv",
+      "depth/moge3"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-anyangle-observatory": {
+    "pipeline": "panorama.edit",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/observatory-1024x1024.png",
+       "sha256": "3f2dc44be22b08ecbb927ba138ff1fa57af2b5d1b64d19e37e68fb9a7c7f42ff"
+      },
+      "grid": {
+       "reconstruct": "original",
+       "resolution_level": 9
+      }
+     },
+     "scene": {
+      "background_color": "#949494",
+      "camera": {
+       "position": [
+        -1.3840266990310008,
+        -1.603507348571414,
+        -3.519156789296118
+       ],
+       "yaw": 25.513020669378193,
+       "pitch": 26.79260449795178,
+       "roll": -6.5,
+       "width": 1888,
+       "height": 1056,
+       "hfov": 86.9,
+       "curve": 0.23
+      },
+      "world": [
+       {
+        "id": "surface",
+        "geometry": "grid"
+       }
+      ]
+     }
+    },
+    "request": {
+     "mode": "anyangle",
+     "prompt": "Change the camera angle from <image2> to <image1>.",
+     "reference": "original",
+     "use_mask": false,
+     "steps": 25,
+     "seed": 1234,
+     "adapter_strength": 1,
+     "cache": false
+    },
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      1888,
+      1056
+     ]
+    },
+    "requires": {
+     "files": [
+      "diffusion_models/qwen-image-2.1",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv",
+      "depth/moge3"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   },
+   "world-anyangle-ferry": {
+    "pipeline": "panorama.edit",
+    "panorama": {
+     "assets": {
+      "original": {
+       "path": "artifacts/panorama/fixtures/world-round1/ferry-1024x1024.png",
+       "sha256": "f6e3752b06ea8c19531267762fa0a9824ba247a2a4df50da56af34f8c017ab32"
+      },
+      "grid": {
+       "reconstruct": "original",
+       "resolution_level": 9
+      }
+     },
+     "scene": {
+      "background_color": "#949494",
+      "camera": {
+       "position": [
+        -1.3840266990310008,
+        -1.603507348571414,
+        -3.519156789296118
+       ],
+       "yaw": 25.513020669378193,
+       "pitch": 26.79260449795178,
+       "roll": -6.5,
+       "width": 1888,
+       "height": 1056,
+       "hfov": 86.9,
+       "curve": 0.23
+      },
+      "world": [
+       {
+        "id": "surface",
+        "geometry": "grid"
+       }
+      ]
+     }
+    },
+    "request": {
+     "mode": "anyangle",
+     "prompt": "Change the camera angle from <image2> to <image1>.",
+     "reference": "original",
+     "use_mask": false,
+     "steps": 25,
+     "seed": 1234,
+     "adapter_strength": 1,
+     "cache": false
+    },
+    "contract": {
+     "kind": "image",
+     "count": 1,
+     "size": [
+      1888,
+      1056
+     ]
+    },
+    "requires": {
+     "files": [
+      "diffusion_models/qwen-image-2.1",
+      "taggers/pixai-tagger-v1.0",
+      "taggers/gelbooru.csv",
+      "depth/moge3"
+     ]
+    },
+    "explicit_offload": true,
+    "max_s": 2400,
+    "stall_s": 600,
+    "image_input": "original"
+   }
+  },
+  "cases": [
+   {
+    "id": "world-render-greenhouse",
+    "workload": "world-render-greenhouse",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-render"
+   },
+   {
+    "id": "world-render-observatory",
+    "workload": "world-render-observatory",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-render"
+   },
+   {
+    "id": "world-render-ferry",
+    "workload": "world-render-ferry",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-render"
+   },
+   {
+    "id": "world-reconstruct-greenhouse",
+    "workload": "world-reconstruct-greenhouse",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-reconstruct"
+   },
+   {
+    "id": "world-reconstruct-observatory",
+    "workload": "world-reconstruct-observatory",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-reconstruct"
+   },
+   {
+    "id": "world-reconstruct-ferry",
+    "workload": "world-reconstruct-ferry",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-reconstruct"
+   },
+   {
+    "id": "world-anyangle-greenhouse",
+    "workload": "world-anyangle-greenhouse",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-anyangle"
+   },
+   {
+    "id": "world-anyangle-observatory",
+    "workload": "world-anyangle-observatory",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-anyangle"
+   },
+   {
+    "id": "world-anyangle-ferry",
+    "workload": "world-anyangle-ferry",
+    "role": "baseline",
+    "candidate": null,
+    "repeats": 1,
+    "attempts": 1,
+    "template_case": "world-anyangle"
+   }
+  ],
+  "image_sources": [
+   {
+    "name": "greenhouse",
+    "moss": {
+     "file": "greenhouse-moss.png",
+     "job": 429,
+     "artifact": 334,
+     "seed": 318197568,
+     "sha256": "b8119ee300f80170d3cb9c198bd5aa87e0b9a9dc18a364882722a1af7be39ad0"
+    },
+    "anima": {
+     "file": "greenhouse-anima.png",
+     "job": 432,
+     "artifact": 337,
+     "seed": 2769003431,
+     "sha256": "ec4a5355ce268f516e8f1704f75e8e6fb907777b6ed56a64e4d72a661b305d10"
+    }
+   },
+   {
+    "name": "observatory",
+    "moss": {
+     "file": "observatory-moss.png",
+     "job": 430,
+     "artifact": 335,
+     "seed": 720861821,
+     "sha256": "22985e80c7a2a72143c03609e61133a3df4448721051a4962a1637dd72ac77c9"
+    },
+    "anima": {
+     "file": "observatory-anima.png",
+     "job": 433,
+     "artifact": 338,
+     "seed": 2318410781,
+     "sha256": "33c3ffa2434e24a750971484ae8fa4ad3f5cfe6a6ab9e2407e71a3f369887df7"
+    }
+   },
+   {
+    "name": "ferry",
+    "moss": {
+     "file": "ferry-moss.png",
+     "job": 431,
+     "artifact": 336,
+     "seed": 413696903,
+     "sha256": "2a1cebec411edd0b788029e9cd8a15b978f67d23eb60da4ab88bf092cc93e88d"
+    },
+    "anima": {
+     "file": "ferry-anima.png",
+     "job": 434,
+     "artifact": 339,
+     "seed": 2993549056,
+     "sha256": "f4a99f5ab87a4a722520d2a018059cd131898f39cf883dc58b06c6de69073550"
+    }
+   }
+  ]
+ },
+ "outputs": {
+  "world-render-greenhouse": {
+   "job": 447,
+   "artifact": 352,
+   "size": [
+    1888,
+    1056
+   ],
+   "sha256": "01eb9f24db51b064c319109d4f38c91e670216d9a9402258fb674718129f4eb1"
+  },
+  "world-reconstruct-greenhouse": {
+   "job": 458,
+   "artifact": 363,
+   "size": [
+    512,
+    512
+   ],
+   "sha256": "742af6f670b0b9f595e175027e106ef6c5335e9e0b1c0dd04f88b12d67e47462"
+  },
+  "world-anyangle-greenhouse": {
+   "job": 467,
+   "artifact": 372,
+   "size": [
+    1888,
+    1056
+   ],
+   "sha256": "eee3d388d51a6866ebb33ca867b2360a27b4e300452400878c3874de3cc286e6"
+  },
+  "world-render-observatory": {
+   "job": 451,
+   "artifact": 356,
+   "size": [
+    1888,
+    1056
+   ],
+   "sha256": "249d4bfbdbfb42566a9c032e4e01a0b92bddc7ca071e9c57933d489a9d604afb"
+  },
+  "world-reconstruct-observatory": {
+   "job": 460,
+   "artifact": 365,
+   "size": [
+    512,
+    512
+   ],
+   "sha256": "dac3b47db79d38ef4db127080570e89d032c14adfee6b9f3d0fa8d32a443ec4e"
+  },
+  "world-anyangle-observatory": {
+   "job": 472,
+   "artifact": 377,
+   "size": [
+    1888,
+    1056
+   ],
+   "sha256": "a745219b3cedeb980e3783750b720ba3d4d2abcf22c44a3d11dd86e75f49ff95"
+  },
+  "world-render-ferry": {
+   "job": 455,
+   "artifact": 360,
+   "size": [
+    1888,
+    1056
+   ],
+   "sha256": "7191f2496cba2be6ffa1ac671e4b5b6b5a06d6ad494dd045b265fbd45377f09e"
+  },
+  "world-reconstruct-ferry": {
+   "job": 462,
+   "artifact": 367,
+   "size": [
+    512,
+    512
+   ],
+   "sha256": "39f3586cb6564578b9314fc6d6815960853842710334baf8440b40e3781de271"
+  },
+  "world-anyangle-ferry": {
+   "job": 477,
+   "artifact": 382,
+   "size": [
+    1888,
+    1056
+   ],
+   "sha256": "f8fc956798a8ecdaae3c730f9ef7f38ea8ace23d8b47fd9e1f40e1d5d6a50c16"
+  }
+ },
+ "comparison_sha256": "80e878b33f3cd6c29939fa73145a4d0ed5b2e2be80eae5e8d87dc23f074257ad"
+}

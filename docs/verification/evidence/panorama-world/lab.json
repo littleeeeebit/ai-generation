@@ -1,0 +1,724 @@
+{
+ "denominator": 9,
+ "counts": {
+  "passed": 9,
+  "failed": 0,
+  "timed-out": 0,
+  "incompatible": 0,
+  "unexecuted": 0,
+  "not yet run": 0
+ },
+ "trials": [
+  {
+   "trial": "world-render-greenhouse-565109550de5-r0",
+   "case": "world-render-greenhouse",
+   "role": "baseline",
+   "workload": "world-render-greenhouse",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 3.907,
+    "phases_s": null,
+    "steps": null,
+    "peak_allocated_gib": null,
+    "peak_reserved_gib": null,
+    "resident_after_gib": null,
+    "device_peak_used_gib": 5.852287292480469,
+    "backend_rss_peak_gib": 4.1559295654296875,
+    "ram_available_min_gib": 30.07242202758789,
+    "disk_delta_gib": 0.0057,
+    "spill": "unknown",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 4.075580596923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 447,
+    "artifacts": [
+     352
+    ],
+    "files": [
+     "outputs\\352.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-render-observatory-714ecad6a307-r0",
+   "case": "world-render-observatory",
+   "role": "baseline",
+   "workload": "world-render-observatory",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 3.437,
+    "phases_s": null,
+    "steps": null,
+    "peak_allocated_gib": null,
+    "peak_reserved_gib": null,
+    "resident_after_gib": null,
+    "device_peak_used_gib": 5.847343444824219,
+    "backend_rss_peak_gib": 4.1223602294921875,
+    "ram_available_min_gib": 30.023338317871094,
+    "disk_delta_gib": 0.0056,
+    "spill": "unknown",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 4.075580596923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 451,
+    "artifacts": [
+     356
+    ],
+    "files": [
+     "outputs\\356.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-render-ferry-cdf005e55e17-r0",
+   "case": "world-render-ferry",
+   "role": "baseline",
+   "workload": "world-render-ferry",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 3.219,
+    "phases_s": null,
+    "steps": null,
+    "peak_allocated_gib": null,
+    "peak_reserved_gib": null,
+    "resident_after_gib": null,
+    "device_peak_used_gib": 5.849296569824219,
+    "backend_rss_peak_gib": 4.126209259033203,
+    "ram_available_min_gib": 30.149311065673828,
+    "disk_delta_gib": 0.0053,
+    "spill": "unknown",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 4.077533721923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 455,
+    "artifacts": [
+     360
+    ],
+    "files": [
+     "outputs\\360.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-reconstruct-greenhouse-98bfb654a1e4-r0",
+   "case": "world-reconstruct-greenhouse",
+   "role": "baseline",
+   "workload": "world-reconstruct-greenhouse",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 12.288,
+    "phases_s": {
+     "tagging": 11.297
+    },
+    "steps": 0,
+    "peak_allocated_gib": 3.64,
+    "peak_reserved_gib": 3.8,
+    "resident_after_gib": 2.34,
+    "device_peak_used_gib": 5.862846374511719,
+    "backend_rss_peak_gib": 4.078834533691406,
+    "ram_available_min_gib": 30.2030029296875,
+    "disk_delta_gib": 0.0008,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 4.077533721923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 458,
+    "artifacts": [
+     363
+    ],
+    "files": [
+     "outputs\\363.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-reconstruct-observatory-980aba1fc6a5-r0",
+   "case": "world-reconstruct-observatory",
+   "role": "baseline",
+   "workload": "world-reconstruct-observatory",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 13.127,
+    "phases_s": {
+     "tagging": 12.266
+    },
+    "steps": 0,
+    "peak_allocated_gib": 3.64,
+    "peak_reserved_gib": 3.8,
+    "resident_after_gib": 2.34,
+    "device_peak_used_gib": 5.873527526855469,
+    "backend_rss_peak_gib": 4.043994903564453,
+    "ram_available_min_gib": 30.230777740478516,
+    "disk_delta_gib": 0.0008,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 4.077533721923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 460,
+    "artifacts": [
+     365
+    ],
+    "files": [
+     "outputs\\365.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-reconstruct-ferry-27136493a0fd-r0",
+   "case": "world-reconstruct-ferry",
+   "role": "baseline",
+   "workload": "world-reconstruct-ferry",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 15.699,
+    "phases_s": {
+     "tagging": 14.807
+    },
+    "steps": 0,
+    "peak_allocated_gib": 3.65,
+    "peak_reserved_gib": 3.82,
+    "resident_after_gib": 2.35,
+    "device_peak_used_gib": 5.927299499511719,
+    "backend_rss_peak_gib": 4.107234954833984,
+    "ram_available_min_gib": 30.08257293701172,
+    "disk_delta_gib": 0.0007,
+    "spill": "none",
+    "warmth": "warm-resident",
+    "process_dedicated_peak_gib": 4.141986846923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 462,
+    "artifacts": [
+     367
+    ],
+    "files": [
+     "outputs\\367.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-anyangle-greenhouse-74a31d0fbdcf-r0",
+   "case": "world-anyangle-greenhouse",
+   "role": "baseline",
+   "workload": "world-anyangle-greenhouse",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 292.969,
+    "phases_s": {
+     "model load": 23.632,
+     "text encode": 5.525,
+     "vae encode": 0.948,
+     "sampling": 225.908,
+     "vae decode": 10.897,
+     "tagging": 23.541
+    },
+    "steps": 25,
+    "peak_allocated_gib": 2.41,
+    "peak_reserved_gib": 3.82,
+    "resident_after_gib": 0.02,
+    "device_peak_used_gib": 5.961174011230469,
+    "backend_rss_peak_gib": 17.95343017578125,
+    "ram_available_min_gib": 15.522045135498047,
+    "disk_delta_gib": 0.0221,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 4.141986846923828,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 467,
+    "artifacts": [
+     372
+    ],
+    "files": [
+     "outputs\\372.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-anyangle-observatory-f8b367adfd03-r0",
+   "case": "world-anyangle-observatory",
+   "role": "baseline",
+   "workload": "world-anyangle-observatory",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 281.247,
+    "phases_s": {
+     "model load": 16.373,
+     "text encode": 4.524,
+     "vae encode": 0.932,
+     "sampling": 225.4,
+     "vae decode": 10.037,
+     "tagging": 21.635
+    },
+    "steps": 25,
+    "peak_allocated_gib": 2.41,
+    "peak_reserved_gib": 3.84,
+    "resident_after_gib": 0.02,
+    "device_peak_used_gib": 5.960685729980469,
+    "backend_rss_peak_gib": 18.290000915527344,
+    "ram_available_min_gib": 15.950477600097656,
+    "disk_delta_gib": 0.0216,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 3.028697967529297,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 472,
+    "artifacts": [
+     377
+    ],
+    "files": [
+     "outputs\\377.png"
+    ]
+   }
+  },
+  {
+   "trial": "world-anyangle-ferry-f19edf6e0366-r0",
+   "case": "world-anyangle-ferry",
+   "role": "baseline",
+   "workload": "world-anyangle-ferry",
+   "candidate": null,
+   "status": "passed",
+   "reason": null,
+   "detail": null,
+   "expect": null,
+   "attempts": 1,
+   "attempt_reasons": [
+    null
+   ],
+   "metrics": {
+    "total_s": 277.199,
+    "phases_s": {
+     "model load": 14.33,
+     "text encode": 4.244,
+     "vae encode": 0.969,
+     "sampling": 225.315,
+     "vae decode": 11.14,
+     "tagging": 19.066
+    },
+    "steps": 25,
+    "peak_allocated_gib": 2.41,
+    "peak_reserved_gib": 3.84,
+    "resident_after_gib": 0.02,
+    "device_peak_used_gib": 5.962455749511719,
+    "backend_rss_peak_gib": 18.453166961669922,
+    "ram_available_min_gib": 15.868228912353516,
+    "disk_delta_gib": 0.0209,
+    "spill": "none",
+    "warmth": "cold-load",
+    "process_dedicated_peak_gib": 3.028697967529297,
+    "process_shared_peak_gib": 0.080078125,
+    "job": 477,
+    "artifacts": [
+     382
+    ],
+    "files": [
+     "outputs\\382.png"
+    ]
+   }
+  }
+ ],
+ "comparisons": [],
+ "blockers": {},
+ "processes": [
+  {
+   "at": "2026-11-19T13:26:00+00:00",
+   "event": "start",
+   "role": "backend",
+   "pid": 43304,
+   "created": 1795094760.94637,
+   "was_running": null,
+   "boot": 1,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:26:34+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 29316,
+   "created": 1795094794.6752827,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-render-greenhouse-565109550de5-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:26:34+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 29316,
+   "created": 1795094794.6752827,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-render-greenhouse-565109550de5-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:26:53+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 15304,
+   "created": 1795094813.8244596,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-render-observatory-714ecad6a307-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:26:53+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 15304,
+   "created": 1795094813.8244596,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-render-observatory-714ecad6a307-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:09+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 39600,
+   "created": 1795094829.672449,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-render-ferry-cdf005e55e17-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:09+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 39600,
+   "created": 1795094829.672449,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-render-ferry-cdf005e55e17-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:10+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 18128,
+   "created": 1795094830.102142,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-reconstruct-greenhouse-98bfb654a1e4-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:22+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 18128,
+   "created": 1795094830.102142,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-reconstruct-greenhouse-98bfb654a1e4-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:22+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 23160,
+   "created": 1795094842.854844,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-reconstruct-observatory-980aba1fc6a5-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:36+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 23160,
+   "created": 1795094842.854844,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-reconstruct-observatory-980aba1fc6a5-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:36+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 16288,
+   "created": 1795094856.4553852,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-reconstruct-ferry-27136493a0fd-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:27:52+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 16288,
+   "created": 1795094856.4553852,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-reconstruct-ferry-27136493a0fd-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:29:15+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 43720,
+   "created": 1795094955.8775465,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-anyangle-greenhouse-74a31d0fbdcf-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:34:08+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 43720,
+   "created": 1795094955.8775465,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-anyangle-greenhouse-74a31d0fbdcf-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:34:36+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 33672,
+   "created": 1795095276.4855287,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-anyangle-observatory-f8b367adfd03-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:39:18+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 33672,
+   "created": 1795095276.4855287,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-anyangle-observatory-f8b367adfd03-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:39:44+00:00",
+   "event": "start",
+   "role": "sampler",
+   "pid": 38788,
+   "created": 1795095584.1692345,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-anyangle-ferry-f19edf6e0366-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:44:22+00:00",
+   "event": "stop",
+   "role": "sampler",
+   "pid": 38788,
+   "created": 1795095584.1692345,
+   "was_running": null,
+   "boot": null,
+   "trial": "world-anyangle-ferry-f19edf6e0366-r0",
+   "by": null,
+   "exit_code": null
+  },
+  {
+   "at": "2026-11-19T13:44:24+00:00",
+   "event": "stop",
+   "role": "backend",
+   "pid": 43304,
+   "created": 1795094760.94637,
+   "was_running": true,
+   "boot": null,
+   "trial": null,
+   "by": null,
+   "exit_code": null
+  }
+ ],
+ "run": "world-round1-repair",
+ "manifest_sha256": "3f91d55b892caf94089e3678d1a482dc92722a5f24cf4a458e8d98f260e7c3bd",
+ "started": "2026-11-19T13:26:00+00:00",
+ "source": {
+  "head": "dac82fee7f845f253eb7697e5f5f10a3b95cf44d",
+  "code": {
+   "backend": "718b3aa01910e3773360e92016f3bcc6627ec952",
+   "tools": "e29a786af1f76ea54dbb13bf991e6a9934d27ee0",
+   "frontend/src": "e6400ec47d4ce1e9829a78d4b6b60b965fab153c",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "host": {
+  "os": "Windows-11-10.0.26200-SP0",
+  "cpu": "Intel64 Family 6 Model 151 Stepping 2, GenuineIntel",
+  "ram_gib": 63.8,
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  },
+  "gpu": {
+   "name": "NVIDIA GeForce RTX 3080",
+   "driver": "610.88",
+   "memory_gib": 10.0,
+   "compute_capability": [
+    8,
+    6
+   ]
+  }
+ },
+ "lock": {
+  "manifest_sha256": "3f91d55b892caf94089e3678d1a482dc92722a5f24cf4a458e8d98f260e7c3bd",
+  "frozen_at": "2026-11-19T13:24:40+00:00",
+  "identity": {
+   "models": {
+    "depth/moge3": "tree:48f6e4d538e51c6e73b549265264b20430a6bcc8c94eb5205c842032d393d7ba",
+    "diffusion_models/qwen-image-2.1": "tree:57c5d2f14a2f24f94b8df92b96bdb297e3bc4073068939afe5c1f1ab060c210c",
+    "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+    "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+   },
+   "packages": {
+    "python": "3.12.14",
+    "torch": "2.14.0+cu130",
+    "diffusers": "0.43.0",
+    "transformers": "5.17.0",
+    "accelerate": "1.15.0",
+    "safetensors": "0.8.0",
+    "comfy-kitchen": "0.2.35",
+    "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+    "numpy": "2.5.3",
+    "pillow": "12.3.0",
+    "av": null,
+    "trimesh": "4.12.2",
+    "embreex": "4.4.0.post1",
+    "plyfile": "1.1.5",
+    "flex-gemm": "1.0.0",
+    "utils3d_moge": "1.7"
+   }
+  },
+  "trials": {
+   "world-render-greenhouse-565109550de5-r0": "565109550de5",
+   "world-render-observatory-714ecad6a307-r0": "714ecad6a307",
+   "world-render-ferry-cdf005e55e17-r0": "cdf005e55e17",
+   "world-reconstruct-greenhouse-98bfb654a1e4-r0": "98bfb654a1e4",
+   "world-reconstruct-observatory-980aba1fc6a5-r0": "980aba1fc6a5",
+   "world-reconstruct-ferry-27136493a0fd-r0": "27136493a0fd",
+   "world-anyangle-greenhouse-74a31d0fbdcf-r0": "74a31d0fbdcf",
+   "world-anyangle-observatory-f8b367adfd03-r0": "f8b367adfd03",
+   "world-anyangle-ferry-f19edf6e0366-r0": "f19edf6e0366"
+  }
+ },
+ "reported_by": {
+  "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+  "code": {
+   "backend": "593c314015f5538215738d8de160b3bdfcb544f5",
+   "tools": "a87696ac40b5635a91df8adcf1bad55f84a0da0d",
+   "frontend/src": "e6400ec47d4ce1e9829a78d4b6b60b965fab153c",
+   "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
+   "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
+   "frontend/package.json": "af968448bf443242dc63739b7f2caf7d131e4cda",
+   "frontend/package-lock.json": "222e2ab1c00512f15b59ec5c0e9a0c48deeb948a"
+  },
+  "dirty": []
+ },
+ "browser_evidence": []
+}

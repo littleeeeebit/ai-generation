@@ -71,3 +71,27 @@ python tools/lab.py --manifest docs/lab/panorama-world.manifest.json run --run <
 ```
 
 The lab renders a 1888 × 1056 view with a mesh and splat, reconstructs a 512 × 512 image at MoGe resolution level 9, and completes a translated 1888 × 1056 capture with the AnyAngle adapter. Each case uses the three generated scenes. The input resolution, render resolution and CPU/GPU memory measurements are separate in the report. [Frozen programme](../lab/panorama-world.manifest.json)
+
+## Review round 1
+
+The still release at `db1f27998003` can now list, open, edit and reinsert a capture in the same database after a World save. Its document contains the flat view it understands. The additional camera fields and geometry are stored with their revision in the same transaction. Reopening in the World editor restores them alongside edits saved during rollback. The regression test starts the actual still-release API against the scratch database and reads the edited history back through the World API. [Rollback tests](../../backend/tests/test_panorama_rollback.py)
+
+An opaque surface between a red foreground splat and a blue background splat used to show 64 units of blue on the center ray. The renderer now sorts the individual contributions on each ray across files. The regression covers opaque mesh and translucent image surfaces with both splats in one file, reversed in that file, and split across two files. [Depth-order tests](../../backend/tests/test_panorama_world.py)
+
+Studio generated three new originals in jobs 429–431 and redrew them in jobs 432–434. The browser, native editor and lab use this same cohort, `world-round1`. The retained input record includes the prompts, seeds, artifact parents, source hashes, frozen workload and output identities. Full-resolution source art and host captures live under `artifacts/panorama/character-scenes/results/world-round1/`. [Generation and input record](evidence/panorama-world/inputs.json)
+
+The first lab attempt returned HTTP 500 for all nine cases while the save/read repair was in progress. Its scratch records remain under `artifacts/lab/runs/world-round1/`. The lab replayed the frozen programme on the corrected service at `dac82fee` in `world-round1-repair` and all nine cases passed. The reporter at `634354d5` records both revisions, the Windows environment, the GPU driver, and the measured package and model identities. [Lab owner report](evidence/panorama-world/lab.json)
+
+| Workload on three scenes | Elapsed | Device memory peak | Backend RSS peak |
+| --- | ---: | ---: | ---: |
+| Mixed 1888 × 1056 capture | 3.22–3.91 s | 5.85 GiB | 4.12–4.16 GiB |
+| MoGe reconstruction | 12.29–15.70 s | 5.86–5.93 GiB | 4.04–4.11 GiB |
+| Full-frame 1888 × 1056 AnyAngle | 277.20–292.97 s | 5.96 GiB | 17.95–18.45 GiB |
+
+The lab's example camera sees only a small part of the ferry scene. Its completion shows the courier and map, but the limited visible input cannot establish the exact viewpoint. The contact sheet includes the raw input for each completion. [Nine lab outputs and camera inputs](evidence/panorama-world/lab-comparison.jpg)
+
+The browser compared the original pose, a 12° yaw and a translation for each subject. Pure yaw had zero coverage disagreements in all three images. The largest coverage difference over the nine poses was three pixels out of 262,144. The 512-pixel translated observatory frame crops most of the astronomer at the left edge. The upstream pair shows the sampled surface and the completion sheet shows what the model generated beyond it. [Browser owner receipt](evidence/panorama-world/browser.json) · [Paired raw views](evidence/panorama-world/browser-upstream-comparison.jpg) · [Browser completions](evidence/panorama-world/browser-comparison.jpg)
+
+The native editor also captured a 1888 × 1056 frame looking back toward each subject. Studio and upstream disagreed on two coverage pixels for the florist, two for the astronomer and zero for the courier. The completed frames show the florist with her bouquet, the astronomer with the telescope, and the courier with the map. The two hosts exercised separate scratch databases and recorded six reconstruction jobs, six full-frame edit jobs, missing-asset and unsupported-format errors, and reopening after reload. Browser Chromium 149 and native WebView2 157 loaded the same measured JavaScript bundle. The native receipt includes the executable hash and the port and process of its own backend. [Native owner receipt](evidence/panorama-world/desktop.json) · [Paired raw views](evidence/panorama-world/desktop-upstream-comparison.jpg) · [Native completions](evidence/panorama-world/desktop-comparison.jpg)
+
+The round command checks both registered owner receipts, compares their execution inputs with the candidate Git tree, verifies the retained comparison images and lab report, and runs the affected tests. The offline record identifies its execution revision in the suite name. The full PNGs stay in the local run directory. [Packet check](../../tools/verify_world_packet.py) · [Offline test results](evidence/panorama-world/offline.xml) · [Registered host commands](../../verification.json)
