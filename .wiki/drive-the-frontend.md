@@ -26,6 +26,12 @@ This is a mandatory instruction from the user (2026-09-26) and it does not lapse
 the privacy boundary: the browser points at a scratch data dir, never at the user's gallery, and
 the prompts in it are ones the agent wrote.
 
+## Video footage
+
+Never create or use mock videos, including in tests, benchmarks, previews and app verification. Obtain a real clip from a Studio video generation job using an agent-authored prompt, or use footage the user explicitly supplies for the task. Keep its provenance and file hash with the run. For generated footage, keep the pipeline, job ID, seed and parent artifact IDs.
+
+The Panorama timeline check previously used a generated clock pattern and a tone. A camera pan over a single illustration also leaves the subject stationary. Neither exercises motion in the source video. Withdraw results that depend on such stand-ins and rerun them with genuine footage. When the source is missing, record the check as pending.
+
 ## Benchmarks that use images
 
 Image-input benchmarks start with a new three-scene set for each run. Use the repository's
