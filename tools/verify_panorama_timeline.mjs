@@ -50,6 +50,21 @@ try {
   assert.equal(path.resolve(settings.find(s=>s.name==='STUDIO_DATA_DIR').running),scratch)
   assert.equal(await page.evaluate(()=> '__TAURI_INTERNALS__' in window),desktop)
   const get = async route => (await page.request.get(host + route)).json()
+  const playJob = async (id, timeout=600000) => {
+    const row = page.locator('div.rounded-md.border').filter({has:page.locator('span').filter({hasText:new RegExp('^#'+id+' ·')})})
+    const media = row.getByLabel('렌더링한 동영상',{exact:true})
+    await media.waitFor({timeout})
+    const [art] = await get('/jobs/'+id+'/artifacts')
+    assert.equal(art.job_id,id)
+    return media.evaluate(async (el,artifact) => {
+      if (!new URL(el.currentSrc || el.src).pathname.endsWith('/artifacts/'+artifact+'/file')) throw Error('Wrong job output opened')
+      el.muted=true
+      await el.play()
+      const info=[el.videoWidth,el.videoHeight,el.duration]
+      el.pause()
+      return info
+    },art.id)
+  }
   const submit = async () => {
     const [response] = await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/video')),click('동영상 내보내기')])
     assert.ok(response.ok(),await response.text())
@@ -77,7 +92,7 @@ try {
     const [response] = await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/jobs' && r.request().method()==='POST'),click(`작업 ${job} 다시 렌더링`)])
     const retried = await response.json()
     assert.equal(retried.request_json,failed.request_json)
-    await page.waitForFunction(()=>document.querySelectorAll('video[aria-label="렌더링한 동영상"]').length===4,null,{timeout:240000})
+    await playJob(retried.id)
     assert.equal((await get('/jobs/'+retried.id)).status,'done')
     assert.equal((await get('/jobs/'+retried.id+'/artifacts')).length,1)
     console.log(JSON.stringify({id,interrupted:job,recovered:retried.id,errors}))
@@ -99,7 +114,7 @@ try {
     scene.world[0].depth_times.forEach((time,i)=>assert.ok(Math.abs(time-i/fps)<1e-5))
     assert.equal(scene.world[0].depth_frames.length,count-1)
     const job = await submit()
-    await label('렌더링한 동영상').waitFor({timeout:120000})
+    await playJob(job.id)
     console.log(JSON.stringify({id,depthFrames:count,job:job.id,source:source.sha256,errors}))
     assert.deepEqual(errors,[])
   } else {
@@ -121,20 +136,24 @@ try {
   const id=await label('파노라마 선택').inputValue()
   await page.reload(); await click('파노라마'); await label('파노라마 선택').selectOption(id)
   assert.equal(await label('현재 프레임').inputValue(),'7')
-  const samples = page.evaluate(async last => {
-    const slider = document.querySelector('input[aria-label="타임라인 탐색"]')
-    const frames = []
-    while (Number(slider.value) < last) {
-      if (frames.at(-1) !== Number(slider.value)) frames.push(Number(slider.value))
-      await new Promise(resolve => requestAnimationFrame(resolve))
-    }
-    return [...frames, Number(slider.value)]
+  await page.getByRole('button',{name:'재생',exact:true}).evaluate((button,last) => {
+    button.addEventListener('click', () => {
+      const start=performance.now(), slider=document.querySelector('input[aria-label="타임라인 탐색"]')
+      window.playbackCheck = new Promise(resolve => {
+        const frames = []
+        function sample() {
+          const frame = Number(slider.value)
+          if (frames.at(-1) !== frame) frames.push(frame)
+          if (frame === last) resolve({displayed:frames,playbackSeconds:(performance.now()-start)/1000})
+          else requestAnimationFrame(sample)
+        }
+        sample()
+      })
+    }, {once:true})
   }, count-1)
-  const playbackStart = performance.now()
   await click('재생')
   await page.waitForFunction(last=>document.querySelector('input[aria-label="타임라인 탐색"]')?.value===last,String(count-1),{timeout:600000})
-  const playbackSeconds = (performance.now()-playbackStart)/1000
-  const displayed = await samples
+  const {displayed,playbackSeconds} = await page.evaluate(()=>window.playbackCheck)
   assert.ok(displayed.length >= 3 && displayed.every((frame,i) => !i || frame > displayed[i-1]))
   const requestedSeconds = (count-1 - displayed[0]) / fps
   assert.ok(playbackSeconds >= requestedSeconds-1/fps && playbackSeconds < requestedSeconds+5,
@@ -148,14 +167,7 @@ try {
     const [submitted]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/video')),click('동영상 내보내기')])
     assert.ok(submitted.ok(),await submitted.text())
     const job=await submitted.json()
-    const media=label('렌더링한 동영상').first()
-    await page.waitForFunction(count=>document.querySelectorAll('video[aria-label="렌더링한 동영상"]').length===count,outputs.length+1,{timeout:600000})
-    const result=await media.evaluate(async el=>{
-      el.muted=true
-      await el.play()
-      const info=[el.videoWidth,el.videoHeight,el.duration]
-      el.pause();return info
-    })
+    const result=await playJob(job.id)
     assert.deepEqual(result.slice(0,2),[width,height])
     assert.ok(Math.abs(result[2]-count/fps)<1/fps)
     outputs.push({projection,job:job.id,media:result})

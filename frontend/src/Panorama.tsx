@@ -36,6 +36,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [error, setError] = useState('')
   const [playing, setPlaying] = useState(false)
   const playbackStart = useRef(0)
+  const previewLatency = useRef(0)
   const [frame, setFrame] = useState('')
   const displayedFrame = useRef(0)
   const [previewPort, setPreviewPort] = useState<BroadcastChannel | null>(null)
@@ -220,7 +221,8 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     const render = async () => {
       const queries = ['frame=true','frame=false', ...(['mask','erase-mask'].includes(tool) ? ['frame=false&mask=true'] : [])]
       const {frame: current, fps, length} = scene.timeline
-      const elapsed = Math.floor((performance.now() - playbackStart.current) * fps / 1000)
+      const started = performance.now()
+      const elapsed = Math.floor((started + previewLatency.current - playbackStart.current) * fps / 1000)
       const index = playing ? Math.min(length-1, Math.max(current+1, elapsed)) : current
       const draft = {...scene, timeline:{...scene.timeline, frame:index}}
       try {
@@ -245,7 +247,10 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             if (index === scene.timeline.length-1) setPlaying(false)
           }
         }
-        if (playing && !controller.signal.aborted) timer = setTimeout(show, Math.max(0, playbackStart.current + index * 1000/fps - performance.now()))
+        if (playing && !controller.signal.aborted) {
+          previewLatency.current = performance.now() - started
+          timer = setTimeout(show, Math.max(0, playbackStart.current + index * 1000/fps - performance.now()))
+        }
         else show()
       } catch (e) { if (!controller.signal.aborted) { setPlaying(false); setError(String(e)) } }
     }
@@ -403,6 +408,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
           play={() => {
             if (!playing) {
               const start = scene.timeline.frame===scene.timeline.length-1 ? 0 : scene.timeline.frame
+                previewLatency.current = 0
               playbackStart.current = performance.now() - start * 1000/scene.timeline.fps
               if (start !== scene.timeline.frame) setScene({...scene,timeline:{...scene.timeline,frame:start}})
             }
