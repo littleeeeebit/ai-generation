@@ -7006,11 +7006,11 @@
   },
   {
    "id": "impl-pano-panoramapreview",
-   "studio": "still"
+   "studio": "still and timeline"
   },
   {
    "id": "impl-pano-panoramapreviewnode",
-   "studio": "still"
+   "studio": "still and timeline"
   },
   {
    "id": "impl-pano-panoramaseamprep",
@@ -7030,7 +7030,7 @@
   },
   {
    "id": "impl-pano-preview",
-   "studio": "still and timeline (embedded preview)"
+   "studio": "still and timeline"
   },
   {
    "id": "impl-pano-scene-chaining",

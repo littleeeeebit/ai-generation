@@ -366,7 +366,8 @@ def inventory() -> dict:
         stage = {
             "keyframes-video": "timeline", "video-background": "timeline",
             "world-reshoot": "World and timeline", "world-mesh-splat": "World and timeline",
-            "preview": "still and timeline (embedded preview)", "PanoramaStudio": "still, World and timeline",
+            "preview": "still and timeline", "PanoramaPreview": "still and timeline",
+            "PanoramaPreviewNode": "still and timeline", "PanoramaStudio": "still, World and timeline",
             "h3-crossview": "open: original H3 video/audio and warp conditioning",
             "ltx-360vr": "open: original LTX 2.3 22B three-stage generation",
         }.get(item["id"], "still")
