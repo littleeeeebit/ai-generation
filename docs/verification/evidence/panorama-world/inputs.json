@@ -4,70 +4,70 @@
    "name": "greenhouse",
    "moss": {
     "file": "greenhouse-moss.png",
-    "job": 429,
-    "artifact": 334,
-    "seed": 318197568,
-    "sha256": "b8119ee300f80170d3cb9c198bd5aa87e0b9a9dc18a364882722a1af7be39ad0"
+    "job": 478,
+    "artifact": 383,
+    "seed": 3162577955,
+    "sha256": "651f7d58d15343f69042f3fd735be3e2ae641baa2bff3732400a8cb926fa4e56"
    },
    "anima": {
     "file": "greenhouse-anima.png",
-    "job": 432,
-    "artifact": 337,
-    "seed": 2769003431,
-    "sha256": "ec4a5355ce268f516e8f1704f75e8e6fb907777b6ed56a64e4d72a661b305d10"
+    "job": 481,
+    "artifact": 386,
+    "seed": 2344828848,
+    "sha256": "5bd00b6e375e65142624b9845fa3754a6a69d195b929d36bedff598058eae0e3"
    }
   },
   {
    "name": "observatory",
    "moss": {
     "file": "observatory-moss.png",
-    "job": 430,
-    "artifact": 335,
-    "seed": 720861821,
-    "sha256": "22985e80c7a2a72143c03609e61133a3df4448721051a4962a1637dd72ac77c9"
+    "job": 479,
+    "artifact": 384,
+    "seed": 3325170556,
+    "sha256": "6003238402b0243b3ca1ffd4b376fdfc140fdd4a20c58bb86af59c61cfdae466"
    },
    "anima": {
     "file": "observatory-anima.png",
-    "job": 433,
-    "artifact": 338,
-    "seed": 2318410781,
-    "sha256": "33c3ffa2434e24a750971484ae8fa4ad3f5cfe6a6ab9e2407e71a3f369887df7"
+    "job": 482,
+    "artifact": 387,
+    "seed": 1961528303,
+    "sha256": "7ec9354a1ad4adff7cf824ec083d973ce52ff38cba229815fd998f3ac1192bfd"
    }
   },
   {
    "name": "ferry",
    "moss": {
     "file": "ferry-moss.png",
-    "job": 431,
-    "artifact": 336,
-    "seed": 413696903,
-    "sha256": "2a1cebec411edd0b788029e9cd8a15b978f67d23eb60da4ab88bf092cc93e88d"
+    "job": 480,
+    "artifact": 385,
+    "seed": 1135030271,
+    "sha256": "012a7714c55f4ddc536a43a643231e235103937972deb0ee0ac95977bfbf9008"
    },
    "anima": {
     "file": "ferry-anima.png",
-    "job": 434,
-    "artifact": 339,
-    "seed": 2993549056,
-    "sha256": "f4a99f5ab87a4a722520d2a018059cd131898f39cf883dc58b06c6de69073550"
+    "job": 483,
+    "artifact": 388,
+    "seed": 3225267441,
+    "sha256": "2e870899266591ce5bf17026a667a7f3c54005952a90b91d0d52f308017a4ef8"
    }
   }
  ],
  "jobs": {
   "greenhouse-t2i.moss": {
-   "job": 429,
+   "job": 478,
    "prompt": "An anime film still in an old glass greenhouse just after sunrise. A young adult woman florist with short auburn hair and a cream head scarf wears a moss-green apron over a pale blue cotton shirt, sleeves rolled up. She is standing behind a wooden potting table, leaning over to tie a thin ochre ribbon around a bouquet of orange poppies. The open bouquet and her fingers are visible below her face in three-quarter view. A blue watering can at the near left edge partly overlaps the table. Behind her a narrow aisle runs between fern benches to a half-open garden door, with sunlit glass panes and long shadows. Medium-wide shot at eye level, natural perspective, delicate hand-painted backgrounds and readable silhouettes. One coherent illustrated moment, no text or borders.",
    "parent": null,
    "timings": {
     "phases": {
-     "model load": 50.095,
-     "text encode": 17.725,
-     "sampling": 81.778,
-     "VAE decode": 1.13,
-     "tagging": 9.749
+     "model load": 32.189,
+     "text encode": 17.422,
+     "sampling": 81.028,
+     "VAE decode": 0.916,
+     "tagging": 9.326
     },
     "steps": 50,
-    "total": 160.698,
-    "other": 0.221,
+    "total": 141.064,
+    "other": 0.183,
     "peak_vram_gib": 6,
     "memory": {
      "peak_reserved_gib": 6.16,
@@ -75,8 +75,8 @@
      "resident_reserved_gib": 1.1
     }
    },
-   "artifact": 334,
-   "seed": 318197568,
+   "artifact": 383,
+   "seed": 3162577955,
    "size": [
     1024,
     1024
@@ -95,7 +95,7 @@
     "cfg": 3,
     "shift": 5,
     "uncond_skip_layer": 22,
-    "seed": 318197568,
+    "seed": 3162577955,
     "batch": 1,
     "reference": null,
     "reference_strength": 1,
@@ -104,20 +104,20 @@
    }
   },
   "observatory-t2i.moss": {
-   "job": 430,
+   "job": 479,
    "prompt": "An anime film still inside a hillside observatory at night. A young adult woman astronomer with a dark pixie cut and a mustard knitted sweater leans close to the eyepiece of a long blue brass-mounted telescope. Her left hand turns a large focus wheel while she looks up, her face clearly visible in side profile. A paper star chart and a small red reading lamp occupy the near corner of the desk, closer to the viewer than the astronomer. The brass telescope points through an open slit in the domed roof; the Milky Way and a distant ridge are visible outside. Medium-wide composition from beside the desk, cool indigo starlight balanced with amber light on her face and hands, delicate linework, one coherent illustration without lettering or panels.",
    "parent": null,
    "timings": {
     "phases": {
-     "model move": 1.552,
-     "text encode": 2.899,
-     "sampling": 81.577,
-     "VAE decode": 0.7,
-     "tagging": 2.588
+     "model move": 1.119,
+     "text encode": 2.512,
+     "sampling": 81.674,
+     "VAE decode": 0.706,
+     "tagging": 2.497
     },
     "steps": 50,
-    "total": 89.689,
-    "other": 0.374,
+    "total": 88.813,
+    "other": 0.306,
     "peak_vram_gib": 6.01,
     "memory": {
      "peak_reserved_gib": 6.18,
@@ -125,8 +125,8 @@
      "resident_reserved_gib": 1.12
     }
    },
-   "artifact": 335,
-   "seed": 720861821,
+   "artifact": 384,
+   "seed": 3325170556,
    "size": [
     1024,
     1024
@@ -145,7 +145,7 @@
     "cfg": 3,
     "shift": 5,
     "uncond_skip_layer": 22,
-    "seed": 720861821,
+    "seed": 3325170556,
     "batch": 1,
     "reference": null,
     "reference_strength": 1,
@@ -154,20 +154,20 @@
    }
   },
   "ferry-t2i.moss": {
-   "job": 431,
+   "job": 480,
    "prompt": "A Japanese animated film still on the open deck of a small island ferry approaching the harbour in a strong afternoon breeze. A young adult courier with a long black ponytail tied with a white ribbon wears a coral windbreaker and a navy canvas satchel; she steadies a large folded paper map against the wind with both hands, glancing up toward shore. Her silhouette and the map are clearly visible. A thick green mooring rope and painted blue railing cross the near lower left of the frame. Sunlit fishing boats, a white lighthouse and the hilly port town lie beyond her across the water. Three-quarter medium-wide shot, warm reflected light, expressive hand-drawn anime background and natural perspective, single composition, no lettering.",
    "parent": null,
    "timings": {
     "phases": {
-     "model move": 1.377,
-     "text encode": 2.975,
-     "sampling": 81.539,
-     "VAE decode": 0.698,
-     "tagging": 2.403
+     "model move": 1.407,
+     "text encode": 2.959,
+     "sampling": 81.655,
+     "VAE decode": 0.709,
+     "tagging": 2.768
     },
     "steps": 50,
-    "total": 89.312,
-    "other": 0.32,
+    "total": 89.813,
+    "other": 0.316,
     "peak_vram_gib": 6.02,
     "memory": {
      "peak_reserved_gib": 6.18,
@@ -175,8 +175,8 @@
      "resident_reserved_gib": 1.12
     }
    },
-   "artifact": 336,
-   "seed": 413696903,
+   "artifact": 385,
+   "seed": 1135030271,
    "size": [
     1024,
     1024
@@ -195,7 +195,7 @@
     "cfg": 3,
     "shift": 5,
     "uncond_skip_layer": 22,
-    "seed": 413696903,
+    "seed": 1135030271,
     "batch": 1,
     "reference": null,
     "reference_strength": 1,
@@ -204,21 +204,21 @@
    }
   },
   "greenhouse-i2i.anima": {
-   "job": 432,
+   "job": 481,
    "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, auburn hair, short hair, cream headscarf, green apron, blue shirt, rolled up sleeves, florist, holding bouquet, orange poppies, tying ribbon, looking down, three-quarter view, wooden table, watering can, greenhouse, ferns, glass ceiling, open door, morning sunlight, medium wide shot",
-   "parent": 334,
+   "parent": 383,
    "timings": {
     "phases": {
-     "model load": 11.442,
-     "VAE encode": 0.984,
-     "text encode": 0.256,
-     "sampling": 25.035,
-     "VAE decode": 1.12,
-     "tagging": 2.458
+     "model load": 13.142,
+     "VAE encode": 1.009,
+     "text encode": 0.245,
+     "sampling": 25.007,
+     "VAE decode": 1.303,
+     "tagging": 2.293
     },
     "steps": 30,
-    "total": 41.917,
-    "other": 0.621,
+    "total": 43.618,
+    "other": 0.62,
     "peak_vram_gib": 6.03,
     "memory": {
      "peak_reserved_gib": 6.08,
@@ -226,8 +226,8 @@
      "resident_reserved_gib": 1.16
     }
    },
-   "artifact": 337,
-   "seed": 2769003431,
+   "artifact": 386,
+   "seed": 2344828848,
    "size": [
     1024,
     1024
@@ -245,33 +245,33 @@
     "sampler": "euler",
     "scheduler": "sgm_uniform",
     "shift": 3,
-    "seed": 2769003431,
+    "seed": 2344828848,
     "batch": 1,
     "expand": null,
     "origin": null,
     "engine": 2,
-    "source": 334,
+    "source": 383,
     "megapixels": null,
     "strength": 0.6,
     "detail_faces": null
    }
   },
   "observatory-i2i.anima": {
-   "job": 433,
+   "job": 482,
    "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, dark pixie cut, mustard sweater, astronomer, looking into telescope, side profile, adjusting focus wheel, brass telescope, star chart, red desk lamp, observatory dome, mountain ridge, stars, blue hour, medium wide shot",
-   "parent": 335,
+   "parent": 384,
    "timings": {
     "phases": {
-     "model move": 1.438,
-     "VAE encode": 0.694,
-     "text encode": 0.211,
-     "sampling": 25.105,
-     "VAE decode": 1.082,
-     "tagging": 2.412
+     "model move": 1.016,
+     "VAE encode": 0.631,
+     "text encode": 0.201,
+     "sampling": 25.256,
+     "VAE decode": 1.113,
+     "tagging": 2.568
     },
     "steps": 30,
-    "total": 31.28,
-    "other": 0.339,
+    "total": 31.15,
+    "other": 0.364,
     "peak_vram_gib": 6.08,
     "memory": {
      "peak_reserved_gib": 6.13,
@@ -279,8 +279,8 @@
      "resident_reserved_gib": 1.16
     }
    },
-   "artifact": 338,
-   "seed": 2318410781,
+   "artifact": 387,
+   "seed": 1961528303,
    "size": [
     1024,
     1024
@@ -298,33 +298,33 @@
     "sampler": "euler",
     "scheduler": "sgm_uniform",
     "shift": 3,
-    "seed": 2318410781,
+    "seed": 1961528303,
     "batch": 1,
     "expand": null,
     "origin": null,
     "engine": 2,
-    "source": 335,
+    "source": 384,
     "megapixels": null,
     "strength": 0.6,
     "detail_faces": null
    }
   },
   "ferry-i2i.anima": {
-   "job": 434,
+   "job": 483,
    "prompt": "@wagashi \\(dagashiya\\), 1girl, solo, adult woman, black ponytail, white hair ribbon, coral windbreaker, navy shoulder bag, holding folded map, wind, three-quarter view, standing on ferry deck, rope, blue railing, fishing boats, lighthouse, harbour town, ocean, afternoon sunlight, medium wide shot",
-   "parent": 336,
+   "parent": 385,
    "timings": {
     "phases": {
-     "model move": 1.054,
-     "VAE encode": 0.636,
-     "text encode": 0.228,
-     "sampling": 25.19,
-     "VAE decode": 1.058,
-     "tagging": 2.096
+     "model move": 0.947,
+     "VAE encode": 0.614,
+     "text encode": 0.195,
+     "sampling": 25.149,
+     "VAE decode": 1.07,
+     "tagging": 2.685
     },
     "steps": 30,
-    "total": 30.637,
-    "other": 0.375,
+    "total": 31.001,
+    "other": 0.341,
     "peak_vram_gib": 6.08,
     "memory": {
      "peak_reserved_gib": 6.13,
@@ -332,8 +332,8 @@
      "resident_reserved_gib": 1.16
     }
    },
-   "artifact": 339,
-   "seed": 2993549056,
+   "artifact": 388,
+   "seed": 3225267441,
    "size": [
     1024,
     1024
@@ -351,12 +351,12 @@
     "sampler": "euler",
     "scheduler": "sgm_uniform",
     "shift": 3,
-    "seed": 2993549056,
+    "seed": 3225267441,
     "batch": 1,
     "expand": null,
     "origin": null,
     "engine": 2,
-    "source": 336,
+    "source": 385,
     "megapixels": null,
     "strength": 0.6,
     "detail_faces": null
@@ -374,8 +374,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/greenhouse-512x512.png",
-       "sha256": "b2b03f1957e4bc3c8fb607c1fd0b589dc68f6476eb08f2dfc5be7162238e21f0"
+       "path": "artifacts/panorama/fixtures/world-round2/greenhouse-512x512.png",
+       "sha256": "7be20451b7767efb8780a1c7d6a0ef92545918b8ca8a8f4048bb19dd631a0bb2"
       },
       "grid": {
        "reconstruct": "original",
@@ -447,8 +447,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/observatory-512x512.png",
-       "sha256": "511c4c91519f821d6d9708fc58d5dc820728e6951aa9114b59cdfe1113418645"
+       "path": "artifacts/panorama/fixtures/world-round2/observatory-512x512.png",
+       "sha256": "bfbe2421ca47e77a1f78e2b5d98a51d92f402160fdcfab96a0bca272bff9f7e3"
       },
       "grid": {
        "reconstruct": "original",
@@ -520,8 +520,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/ferry-512x512.png",
-       "sha256": "96f581797f445b55fe7051dabc65a9695f08cd1b7de1b1551fd232ad80cd074d"
+       "path": "artifacts/panorama/fixtures/world-round2/ferry-512x512.png",
+       "sha256": "b4ed01613d9dd76a63e49bb8f15e27aedd40429c22a48bbd9221c6e7021c00c0"
       },
       "grid": {
        "reconstruct": "original",
@@ -593,8 +593,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/greenhouse-512x512.png",
-       "sha256": "b2b03f1957e4bc3c8fb607c1fd0b589dc68f6476eb08f2dfc5be7162238e21f0"
+       "path": "artifacts/panorama/fixtures/world-round2/greenhouse-512x512.png",
+       "sha256": "7be20451b7767efb8780a1c7d6a0ef92545918b8ca8a8f4048bb19dd631a0bb2"
       }
      },
      "scene": {}
@@ -632,8 +632,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/observatory-512x512.png",
-       "sha256": "511c4c91519f821d6d9708fc58d5dc820728e6951aa9114b59cdfe1113418645"
+       "path": "artifacts/panorama/fixtures/world-round2/observatory-512x512.png",
+       "sha256": "bfbe2421ca47e77a1f78e2b5d98a51d92f402160fdcfab96a0bca272bff9f7e3"
       }
      },
      "scene": {}
@@ -671,8 +671,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/ferry-512x512.png",
-       "sha256": "96f581797f445b55fe7051dabc65a9695f08cd1b7de1b1551fd232ad80cd074d"
+       "path": "artifacts/panorama/fixtures/world-round2/ferry-512x512.png",
+       "sha256": "b4ed01613d9dd76a63e49bb8f15e27aedd40429c22a48bbd9221c6e7021c00c0"
       }
      },
      "scene": {}
@@ -710,8 +710,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/greenhouse-1024x1024.png",
-       "sha256": "91f0c5df70d5893fa3cd1a6023969fc1e191b298db0859578c4f3524bb8157a8"
+       "path": "artifacts/panorama/fixtures/world-round2/greenhouse-1024x1024.png",
+       "sha256": "29472dc535a48c535d56972b5b8f6f29194a37bf0baff8065656bdbe0952f4bf"
       },
       "grid": {
        "reconstruct": "original",
@@ -778,8 +778,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/observatory-1024x1024.png",
-       "sha256": "3f2dc44be22b08ecbb927ba138ff1fa57af2b5d1b64d19e37e68fb9a7c7f42ff"
+       "path": "artifacts/panorama/fixtures/world-round2/observatory-1024x1024.png",
+       "sha256": "2aa69f99ec336b6afd6e080aaeade24f951afc95a3cc0b5104539a558a3f71e0"
       },
       "grid": {
        "reconstruct": "original",
@@ -846,8 +846,8 @@
     "panorama": {
      "assets": {
       "original": {
-       "path": "artifacts/panorama/fixtures/world-round1/ferry-1024x1024.png",
-       "sha256": "f6e3752b06ea8c19531267762fa0a9824ba247a2a4df50da56af34f8c017ab32"
+       "path": "artifacts/panorama/fixtures/world-round2/ferry-1024x1024.png",
+       "sha256": "5ee41dfc1becb69fde277adfa48fc8639f6937b2124527b4e315bb4dac8226a1"
       },
       "grid": {
        "reconstruct": "original",
@@ -998,137 +998,137 @@
     "name": "greenhouse",
     "moss": {
      "file": "greenhouse-moss.png",
-     "job": 429,
-     "artifact": 334,
-     "seed": 318197568,
-     "sha256": "b8119ee300f80170d3cb9c198bd5aa87e0b9a9dc18a364882722a1af7be39ad0"
+     "job": 478,
+     "artifact": 383,
+     "seed": 3162577955,
+     "sha256": "651f7d58d15343f69042f3fd735be3e2ae641baa2bff3732400a8cb926fa4e56"
     },
     "anima": {
      "file": "greenhouse-anima.png",
-     "job": 432,
-     "artifact": 337,
-     "seed": 2769003431,
-     "sha256": "ec4a5355ce268f516e8f1704f75e8e6fb907777b6ed56a64e4d72a661b305d10"
+     "job": 481,
+     "artifact": 386,
+     "seed": 2344828848,
+     "sha256": "5bd00b6e375e65142624b9845fa3754a6a69d195b929d36bedff598058eae0e3"
     }
    },
    {
     "name": "observatory",
     "moss": {
      "file": "observatory-moss.png",
-     "job": 430,
-     "artifact": 335,
-     "seed": 720861821,
-     "sha256": "22985e80c7a2a72143c03609e61133a3df4448721051a4962a1637dd72ac77c9"
+     "job": 479,
+     "artifact": 384,
+     "seed": 3325170556,
+     "sha256": "6003238402b0243b3ca1ffd4b376fdfc140fdd4a20c58bb86af59c61cfdae466"
     },
     "anima": {
      "file": "observatory-anima.png",
-     "job": 433,
-     "artifact": 338,
-     "seed": 2318410781,
-     "sha256": "33c3ffa2434e24a750971484ae8fa4ad3f5cfe6a6ab9e2407e71a3f369887df7"
+     "job": 482,
+     "artifact": 387,
+     "seed": 1961528303,
+     "sha256": "7ec9354a1ad4adff7cf824ec083d973ce52ff38cba229815fd998f3ac1192bfd"
     }
    },
    {
     "name": "ferry",
     "moss": {
      "file": "ferry-moss.png",
-     "job": 431,
-     "artifact": 336,
-     "seed": 413696903,
-     "sha256": "2a1cebec411edd0b788029e9cd8a15b978f67d23eb60da4ab88bf092cc93e88d"
+     "job": 480,
+     "artifact": 385,
+     "seed": 1135030271,
+     "sha256": "012a7714c55f4ddc536a43a643231e235103937972deb0ee0ac95977bfbf9008"
     },
     "anima": {
      "file": "ferry-anima.png",
-     "job": 434,
-     "artifact": 339,
-     "seed": 2993549056,
-     "sha256": "f4a99f5ab87a4a722520d2a018059cd131898f39cf883dc58b06c6de69073550"
+     "job": 483,
+     "artifact": 388,
+     "seed": 3225267441,
+     "sha256": "2e870899266591ce5bf17026a667a7f3c54005952a90b91d0d52f308017a4ef8"
     }
    }
   ]
  },
  "outputs": {
   "world-render-greenhouse": {
-   "job": 447,
-   "artifact": 352,
+   "job": 486,
+   "artifact": 391,
    "size": [
     1888,
     1056
    ],
-   "sha256": "01eb9f24db51b064c319109d4f38c91e670216d9a9402258fb674718129f4eb1"
+   "sha256": "1365a06ed3be1efafd122764b0c517da2be986a1f3f9674d3ee8e8f81252df00"
   },
   "world-reconstruct-greenhouse": {
-   "job": 458,
-   "artifact": 363,
+   "job": 497,
+   "artifact": 402,
    "size": [
     512,
     512
    ],
-   "sha256": "742af6f670b0b9f595e175027e106ef6c5335e9e0b1c0dd04f88b12d67e47462"
+   "sha256": "a0920775b8848ccfe6fe91adb4624776dc1fb4bc93227f074e60ea4f3ca8deac"
   },
   "world-anyangle-greenhouse": {
-   "job": 467,
-   "artifact": 372,
+   "job": 506,
+   "artifact": 411,
    "size": [
     1888,
     1056
    ],
-   "sha256": "eee3d388d51a6866ebb33ca867b2360a27b4e300452400878c3874de3cc286e6"
+   "sha256": "8d3acfdc313f327769c394d988768aec542d3273d8dc5feed84412b0bb990a05"
   },
   "world-render-observatory": {
-   "job": 451,
-   "artifact": 356,
+   "job": 490,
+   "artifact": 395,
    "size": [
     1888,
     1056
    ],
-   "sha256": "249d4bfbdbfb42566a9c032e4e01a0b92bddc7ca071e9c57933d489a9d604afb"
+   "sha256": "8a68269b1ff8ebdbd2b341b918c10330f6f62e8e5a621c6f1acd140f04857be0"
   },
   "world-reconstruct-observatory": {
-   "job": 460,
-   "artifact": 365,
+   "job": 499,
+   "artifact": 404,
    "size": [
     512,
     512
    ],
-   "sha256": "dac3b47db79d38ef4db127080570e89d032c14adfee6b9f3d0fa8d32a443ec4e"
+   "sha256": "cf98d39634f7010d0c6427e6eaf5086888ae85c61eb0e0c077171fe478bc88c2"
   },
   "world-anyangle-observatory": {
-   "job": 472,
-   "artifact": 377,
+   "job": 511,
+   "artifact": 416,
    "size": [
     1888,
     1056
    ],
-   "sha256": "a745219b3cedeb980e3783750b720ba3d4d2abcf22c44a3d11dd86e75f49ff95"
+   "sha256": "da0270160c36d4512bbc9f18e1e91ffa2b4be0c3db2b10895e282a59fe75a159"
   },
   "world-render-ferry": {
-   "job": 455,
-   "artifact": 360,
+   "job": 494,
+   "artifact": 399,
    "size": [
     1888,
     1056
    ],
-   "sha256": "7191f2496cba2be6ffa1ac671e4b5b6b5a06d6ad494dd045b265fbd45377f09e"
+   "sha256": "d3ae25ae15fe7946ed033db9646111c70b77e8fa43f6dd560cf8a02c2041c9ef"
   },
   "world-reconstruct-ferry": {
-   "job": 462,
-   "artifact": 367,
+   "job": 501,
+   "artifact": 406,
    "size": [
     512,
     512
    ],
-   "sha256": "39f3586cb6564578b9314fc6d6815960853842710334baf8440b40e3781de271"
+   "sha256": "731ecdca326e01961597510d77227baeb895d6092a2e7b6d04d3152bf5f742a7"
   },
   "world-anyangle-ferry": {
-   "job": 477,
-   "artifact": 382,
+   "job": 516,
+   "artifact": 421,
    "size": [
     1888,
     1056
    ],
-   "sha256": "f8fc956798a8ecdaae3c730f9ef7f38ea8ace23d8b47fd9e1f40e1d5d6a50c16"
+   "sha256": "18a1e92653b0876f95100a102b5d9f5c449d9e92b7d032a29aa97454e2c1e14e"
   }
  },
- "comparison_sha256": "80e878b33f3cd6c29939fa73145a4d0ed5b2e2be80eae5e8d87dc23f074257ad"
+ "comparison_sha256": "32be479f24fd37d40a97934758d5c650220bd5d1ae792755f78a0a61e3a33968"
 }

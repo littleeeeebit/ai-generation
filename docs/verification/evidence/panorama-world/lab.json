@@ -10,7 +10,7 @@
  },
  "trials": [
   {
-   "trial": "world-render-greenhouse-565109550de5-r0",
+   "trial": "world-render-greenhouse-4f2b4d5792ab-r0",
    "case": "world-render-greenhouse",
    "role": "baseline",
    "workload": "world-render-greenhouse",
@@ -24,31 +24,31 @@
     null
    ],
    "metrics": {
-    "total_s": 3.907,
+    "total_s": 3.859,
     "phases_s": null,
     "steps": null,
     "peak_allocated_gib": null,
     "peak_reserved_gib": null,
     "resident_after_gib": null,
-    "device_peak_used_gib": 5.852287292480469,
-    "backend_rss_peak_gib": 4.1559295654296875,
-    "ram_available_min_gib": 30.07242202758789,
-    "disk_delta_gib": 0.0057,
+    "device_peak_used_gib": 5.830875396728516,
+    "backend_rss_peak_gib": 4.1376495361328125,
+    "ram_available_min_gib": 31.027027130126953,
+    "disk_delta_gib": 0.0059,
     "spill": "unknown",
     "warmth": "cold-load",
     "process_dedicated_peak_gib": 4.075580596923828,
     "process_shared_peak_gib": 0.080078125,
-    "job": 447,
+    "job": 486,
     "artifacts": [
-     352
+     391
     ],
     "files": [
-     "outputs\\352.png"
+     "outputs\\391.png"
     ]
    }
   },
   {
-   "trial": "world-render-observatory-714ecad6a307-r0",
+   "trial": "world-render-observatory-4bb528611594-r0",
    "case": "world-render-observatory",
    "role": "baseline",
    "workload": "world-render-observatory",
@@ -62,31 +62,31 @@
     null
    ],
    "metrics": {
-    "total_s": 3.437,
+    "total_s": 3.656,
     "phases_s": null,
     "steps": null,
     "peak_allocated_gib": null,
     "peak_reserved_gib": null,
     "resident_after_gib": null,
-    "device_peak_used_gib": 5.847343444824219,
-    "backend_rss_peak_gib": 4.1223602294921875,
-    "ram_available_min_gib": 30.023338317871094,
-    "disk_delta_gib": 0.0056,
+    "device_peak_used_gib": 5.823429107666016,
+    "backend_rss_peak_gib": 4.151142120361328,
+    "ram_available_min_gib": 31.040855407714844,
+    "disk_delta_gib": 0.0055,
     "spill": "unknown",
     "warmth": "warm-resident",
     "process_dedicated_peak_gib": 4.075580596923828,
     "process_shared_peak_gib": 0.080078125,
-    "job": 451,
+    "job": 490,
     "artifacts": [
-     356
+     395
     ],
     "files": [
-     "outputs\\356.png"
+     "outputs\\395.png"
     ]
    }
   },
   {
-   "trial": "world-render-ferry-cdf005e55e17-r0",
+   "trial": "world-render-ferry-fd9224ddcc9e-r0",
    "case": "world-render-ferry",
    "role": "baseline",
    "workload": "world-render-ferry",
@@ -100,31 +100,31 @@
     null
    ],
    "metrics": {
-    "total_s": 3.219,
+    "total_s": 3.329,
     "phases_s": null,
     "steps": null,
     "peak_allocated_gib": null,
     "peak_reserved_gib": null,
     "resident_after_gib": null,
-    "device_peak_used_gib": 5.849296569824219,
-    "backend_rss_peak_gib": 4.126209259033203,
-    "ram_available_min_gib": 30.149311065673828,
-    "disk_delta_gib": 0.0053,
+    "device_peak_used_gib": 5.823062896728516,
+    "backend_rss_peak_gib": 4.129417419433594,
+    "ram_available_min_gib": 31.00725555419922,
+    "disk_delta_gib": 0.0054,
     "spill": "unknown",
     "warmth": "warm-resident",
     "process_dedicated_peak_gib": 4.077533721923828,
     "process_shared_peak_gib": 0.080078125,
-    "job": 455,
+    "job": 494,
     "artifacts": [
-     360
+     399
     ],
     "files": [
-     "outputs\\360.png"
+     "outputs\\399.png"
     ]
    }
   },
   {
-   "trial": "world-reconstruct-greenhouse-98bfb654a1e4-r0",
+   "trial": "world-reconstruct-greenhouse-305c0e2007d9-r0",
    "case": "world-reconstruct-greenhouse",
    "role": "baseline",
    "workload": "world-reconstruct-greenhouse",
@@ -138,33 +138,33 @@
     null
    ],
    "metrics": {
-    "total_s": 12.288,
+    "total_s": 16.265,
     "phases_s": {
-     "tagging": 11.297
+     "tagging": 15.313
     },
     "steps": 0,
     "peak_allocated_gib": 3.64,
     "peak_reserved_gib": 3.8,
     "resident_after_gib": 2.34,
-    "device_peak_used_gib": 5.862846374511719,
-    "backend_rss_peak_gib": 4.078834533691406,
-    "ram_available_min_gib": 30.2030029296875,
+    "device_peak_used_gib": 5.823062896728516,
+    "backend_rss_peak_gib": 4.074089050292969,
+    "ram_available_min_gib": 31.09644317626953,
     "disk_delta_gib": 0.0008,
     "spill": "none",
     "warmth": "warm-resident",
     "process_dedicated_peak_gib": 4.077533721923828,
     "process_shared_peak_gib": 0.080078125,
-    "job": 458,
+    "job": 497,
     "artifacts": [
-     363
+     402
     ],
     "files": [
-     "outputs\\363.png"
+     "outputs\\402.png"
     ]
    }
   },
   {
-   "trial": "world-reconstruct-observatory-980aba1fc6a5-r0",
+   "trial": "world-reconstruct-observatory-8723f355da50-r0",
    "case": "world-reconstruct-observatory",
    "role": "baseline",
    "workload": "world-reconstruct-observatory",
@@ -178,33 +178,33 @@
     null
    ],
    "metrics": {
-    "total_s": 13.127,
+    "total_s": 14.198,
     "phases_s": {
-     "tagging": 12.266
+     "tagging": 13.193
     },
     "steps": 0,
     "peak_allocated_gib": 3.64,
     "peak_reserved_gib": 3.8,
     "resident_after_gib": 2.34,
-    "device_peak_used_gib": 5.873527526855469,
-    "backend_rss_peak_gib": 4.043994903564453,
-    "ram_available_min_gib": 30.230777740478516,
-    "disk_delta_gib": 0.0008,
+    "device_peak_used_gib": 5.823062896728516,
+    "backend_rss_peak_gib": 4.054046630859375,
+    "ram_available_min_gib": 31.097084045410156,
+    "disk_delta_gib": 0.0007,
     "spill": "none",
     "warmth": "warm-resident",
     "process_dedicated_peak_gib": 4.077533721923828,
     "process_shared_peak_gib": 0.080078125,
-    "job": 460,
+    "job": 499,
     "artifacts": [
-     365
+     404
     ],
     "files": [
-     "outputs\\365.png"
+     "outputs\\404.png"
     ]
    }
   },
   {
-   "trial": "world-reconstruct-ferry-27136493a0fd-r0",
+   "trial": "world-reconstruct-ferry-989263fd33f3-r0",
    "case": "world-reconstruct-ferry",
    "role": "baseline",
    "workload": "world-reconstruct-ferry",
@@ -218,33 +218,33 @@
     null
    ],
    "metrics": {
-    "total_s": 15.699,
+    "total_s": 13.47,
     "phases_s": {
-     "tagging": 14.807
+     "tagging": 12.562
     },
     "steps": 0,
-    "peak_allocated_gib": 3.65,
-    "peak_reserved_gib": 3.82,
-    "resident_after_gib": 2.35,
-    "device_peak_used_gib": 5.927299499511719,
-    "backend_rss_peak_gib": 4.107234954833984,
-    "ram_available_min_gib": 30.08257293701172,
+    "peak_allocated_gib": 3.64,
+    "peak_reserved_gib": 3.8,
+    "resident_after_gib": 2.34,
+    "device_peak_used_gib": 5.823062896728516,
+    "backend_rss_peak_gib": 4.085056304931641,
+    "ram_available_min_gib": 31.081310272216797,
     "disk_delta_gib": 0.0007,
     "spill": "none",
     "warmth": "warm-resident",
-    "process_dedicated_peak_gib": 4.141986846923828,
+    "process_dedicated_peak_gib": 4.077533721923828,
     "process_shared_peak_gib": 0.080078125,
-    "job": 462,
+    "job": 501,
     "artifacts": [
-     367
+     406
     ],
     "files": [
-     "outputs\\367.png"
+     "outputs\\406.png"
     ]
    }
   },
   {
-   "trial": "world-anyangle-greenhouse-74a31d0fbdcf-r0",
+   "trial": "world-anyangle-greenhouse-a4abee5f78de-r0",
    "case": "world-anyangle-greenhouse",
    "role": "baseline",
    "workload": "world-anyangle-greenhouse",
@@ -258,38 +258,38 @@
     null
    ],
    "metrics": {
-    "total_s": 292.969,
+    "total_s": 285.204,
     "phases_s": {
-     "model load": 23.632,
-     "text encode": 5.525,
-     "vae encode": 0.948,
-     "sampling": 225.908,
-     "vae decode": 10.897,
-     "tagging": 23.541
+     "model load": 17.841,
+     "text encode": 5.724,
+     "vae encode": 1.076,
+     "sampling": 226.155,
+     "vae decode": 11.881,
+     "tagging": 19.835
     },
     "steps": 25,
     "peak_allocated_gib": 2.41,
     "peak_reserved_gib": 3.82,
     "resident_after_gib": 0.02,
-    "device_peak_used_gib": 5.961174011230469,
-    "backend_rss_peak_gib": 17.95343017578125,
-    "ram_available_min_gib": 15.522045135498047,
-    "disk_delta_gib": 0.0221,
+    "device_peak_used_gib": 5.834171295166016,
+    "backend_rss_peak_gib": 18.14513397216797,
+    "ram_available_min_gib": 16.713905334472656,
+    "disk_delta_gib": 0.022,
     "spill": "none",
     "warmth": "cold-load",
-    "process_dedicated_peak_gib": 4.141986846923828,
+    "process_dedicated_peak_gib": 3.013072967529297,
     "process_shared_peak_gib": 0.080078125,
-    "job": 467,
+    "job": 506,
     "artifacts": [
-     372
+     411
     ],
     "files": [
-     "outputs\\372.png"
+     "outputs\\411.png"
     ]
    }
   },
   {
-   "trial": "world-anyangle-observatory-f8b367adfd03-r0",
+   "trial": "world-anyangle-observatory-8d35e6450feb-r0",
    "case": "world-anyangle-observatory",
    "role": "baseline",
    "workload": "world-anyangle-observatory",
@@ -303,38 +303,38 @@
     null
    ],
    "metrics": {
-    "total_s": 281.247,
+    "total_s": 374.453,
     "phases_s": {
-     "model load": 16.373,
-     "text encode": 4.524,
-     "vae encode": 0.932,
-     "sampling": 225.4,
-     "vae decode": 10.037,
-     "tagging": 21.635
+     "model load": 14.036,
+     "text encode": 5.13,
+     "vae encode": 0.857,
+     "sampling": 266.393,
+     "vae decode": 15.403,
+     "tagging": 70.072
     },
     "steps": 25,
     "peak_allocated_gib": 2.41,
     "peak_reserved_gib": 3.84,
     "resident_after_gib": 0.02,
-    "device_peak_used_gib": 5.960685729980469,
-    "backend_rss_peak_gib": 18.290000915527344,
-    "ram_available_min_gib": 15.950477600097656,
-    "disk_delta_gib": 0.0216,
+    "device_peak_used_gib": 5.932498931884766,
+    "backend_rss_peak_gib": 18.292552947998047,
+    "ram_available_min_gib": 16.604496002197266,
+    "disk_delta_gib": 0.0212,
     "spill": "none",
     "warmth": "cold-load",
-    "process_dedicated_peak_gib": 3.028697967529297,
+    "process_dedicated_peak_gib": 3.048229217529297,
     "process_shared_peak_gib": 0.080078125,
-    "job": 472,
+    "job": 511,
     "artifacts": [
-     377
+     416
     ],
     "files": [
-     "outputs\\377.png"
+     "outputs\\416.png"
     ]
    }
   },
   {
-   "trial": "world-anyangle-ferry-f19edf6e0366-r0",
+   "trial": "world-anyangle-ferry-f3295dbff0f1-r0",
    "case": "world-anyangle-ferry",
    "role": "baseline",
    "workload": "world-anyangle-ferry",
@@ -348,33 +348,33 @@
     null
    ],
    "metrics": {
-    "total_s": 277.199,
+    "total_s": 419.478,
     "phases_s": {
-     "model load": 14.33,
-     "text encode": 4.244,
-     "vae encode": 0.969,
-     "sampling": 225.315,
-     "vae decode": 11.14,
-     "tagging": 19.066
+     "model load": 20.125,
+     "text encode": 7.112,
+     "vae encode": 1.014,
+     "sampling": 289.752,
+     "vae decode": 14.8,
+     "tagging": 83.41
     },
     "steps": 25,
     "peak_allocated_gib": 2.41,
     "peak_reserved_gib": 3.84,
     "resident_after_gib": 0.02,
-    "device_peak_used_gib": 5.962455749511719,
-    "backend_rss_peak_gib": 18.453166961669922,
-    "ram_available_min_gib": 15.868228912353516,
-    "disk_delta_gib": 0.0209,
+    "device_peak_used_gib": 5.934391021728516,
+    "backend_rss_peak_gib": 18.299640655517578,
+    "ram_available_min_gib": 15.831600189208984,
+    "disk_delta_gib": 0.0211,
     "spill": "none",
     "warmth": "cold-load",
-    "process_dedicated_peak_gib": 3.028697967529297,
+    "process_dedicated_peak_gib": 3.048229217529297,
     "process_shared_peak_gib": 0.080078125,
-    "job": 477,
+    "job": 516,
     "artifacts": [
-     382
+     421
     ],
     "files": [
-     "outputs\\382.png"
+     "outputs\\421.png"
     ]
    }
   }
@@ -383,11 +383,11 @@
  "blockers": {},
  "processes": [
   {
-   "at": "2026-11-19T13:26:00+00:00",
+   "at": "2026-11-19T14:25:05+00:00",
    "event": "start",
    "role": "backend",
-   "pid": 43304,
-   "created": 1795094760.94637,
+   "pid": 25040,
+   "created": 1795098305.6019783,
    "was_running": null,
    "boot": 1,
    "trial": null,
@@ -395,227 +395,227 @@
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:26:34+00:00",
+   "at": "2026-11-19T14:25:43+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 29316,
-   "created": 1795094794.6752827,
+   "pid": 37400,
+   "created": 1795098343.1788104,
    "was_running": null,
    "boot": null,
-   "trial": "world-render-greenhouse-565109550de5-r0",
+   "trial": "world-render-greenhouse-4f2b4d5792ab-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:26:34+00:00",
+   "at": "2026-11-19T14:25:43+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 29316,
-   "created": 1795094794.6752827,
+   "pid": 37400,
+   "created": 1795098343.1788104,
    "was_running": null,
    "boot": null,
-   "trial": "world-render-greenhouse-565109550de5-r0",
+   "trial": "world-render-greenhouse-4f2b4d5792ab-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:26:53+00:00",
+   "at": "2026-11-19T14:26:01+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 15304,
-   "created": 1795094813.8244596,
+   "pid": 26320,
+   "created": 1795098361.717908,
    "was_running": null,
    "boot": null,
-   "trial": "world-render-observatory-714ecad6a307-r0",
+   "trial": "world-render-observatory-4bb528611594-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:26:53+00:00",
+   "at": "2026-11-19T14:26:01+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 15304,
-   "created": 1795094813.8244596,
+   "pid": 26320,
+   "created": 1795098361.717908,
    "was_running": null,
    "boot": null,
-   "trial": "world-render-observatory-714ecad6a307-r0",
+   "trial": "world-render-observatory-4bb528611594-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:09+00:00",
+   "at": "2026-11-19T14:26:19+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 39600,
-   "created": 1795094829.672449,
+   "pid": 18448,
+   "created": 1795098379.7388244,
    "was_running": null,
    "boot": null,
-   "trial": "world-render-ferry-cdf005e55e17-r0",
+   "trial": "world-render-ferry-fd9224ddcc9e-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:09+00:00",
+   "at": "2026-11-19T14:26:19+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 39600,
-   "created": 1795094829.672449,
+   "pid": 18448,
+   "created": 1795098379.7388244,
    "was_running": null,
    "boot": null,
-   "trial": "world-render-ferry-cdf005e55e17-r0",
+   "trial": "world-render-ferry-fd9224ddcc9e-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:10+00:00",
+   "at": "2026-11-19T14:26:20+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 18128,
-   "created": 1795094830.102142,
+   "pid": 17380,
+   "created": 1795098380.1868725,
    "was_running": null,
    "boot": null,
-   "trial": "world-reconstruct-greenhouse-98bfb654a1e4-r0",
+   "trial": "world-reconstruct-greenhouse-305c0e2007d9-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:22+00:00",
+   "at": "2026-11-19T14:26:36+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 18128,
-   "created": 1795094830.102142,
+   "pid": 17380,
+   "created": 1795098380.1868725,
    "was_running": null,
    "boot": null,
-   "trial": "world-reconstruct-greenhouse-98bfb654a1e4-r0",
+   "trial": "world-reconstruct-greenhouse-305c0e2007d9-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:22+00:00",
+   "at": "2026-11-19T14:26:37+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 23160,
-   "created": 1795094842.854844,
+   "pid": 29652,
+   "created": 1795098397.0482423,
    "was_running": null,
    "boot": null,
-   "trial": "world-reconstruct-observatory-980aba1fc6a5-r0",
+   "trial": "world-reconstruct-observatory-8723f355da50-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:36+00:00",
+   "at": "2026-11-19T14:26:51+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 23160,
-   "created": 1795094842.854844,
+   "pid": 29652,
+   "created": 1795098397.0482423,
    "was_running": null,
    "boot": null,
-   "trial": "world-reconstruct-observatory-980aba1fc6a5-r0",
+   "trial": "world-reconstruct-observatory-8723f355da50-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:36+00:00",
+   "at": "2026-11-19T14:26:51+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 16288,
-   "created": 1795094856.4553852,
+   "pid": 42604,
+   "created": 1795098411.840351,
    "was_running": null,
    "boot": null,
-   "trial": "world-reconstruct-ferry-27136493a0fd-r0",
+   "trial": "world-reconstruct-ferry-989263fd33f3-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:27:52+00:00",
+   "at": "2026-11-19T14:27:06+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 16288,
-   "created": 1795094856.4553852,
+   "pid": 42604,
+   "created": 1795098411.840351,
    "was_running": null,
    "boot": null,
-   "trial": "world-reconstruct-ferry-27136493a0fd-r0",
+   "trial": "world-reconstruct-ferry-989263fd33f3-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:29:15+00:00",
+   "at": "2026-11-19T14:27:52+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 43720,
-   "created": 1795094955.8775465,
+   "pid": 44416,
+   "created": 1795098472.9926715,
    "was_running": null,
    "boot": null,
-   "trial": "world-anyangle-greenhouse-74a31d0fbdcf-r0",
+   "trial": "world-anyangle-greenhouse-a4abee5f78de-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:34:08+00:00",
+   "at": "2026-11-19T14:32:38+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 43720,
-   "created": 1795094955.8775465,
+   "pid": 44416,
+   "created": 1795098472.9926715,
    "was_running": null,
    "boot": null,
-   "trial": "world-anyangle-greenhouse-74a31d0fbdcf-r0",
+   "trial": "world-anyangle-greenhouse-a4abee5f78de-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:34:36+00:00",
+   "at": "2026-11-19T14:33:06+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 33672,
-   "created": 1795095276.4855287,
+   "pid": 22920,
+   "created": 1795098786.2638645,
    "was_running": null,
    "boot": null,
-   "trial": "world-anyangle-observatory-f8b367adfd03-r0",
+   "trial": "world-anyangle-observatory-8d35e6450feb-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:39:18+00:00",
+   "at": "2026-11-19T14:39:21+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 33672,
-   "created": 1795095276.4855287,
+   "pid": 22920,
+   "created": 1795098786.2638645,
    "was_running": null,
    "boot": null,
-   "trial": "world-anyangle-observatory-f8b367adfd03-r0",
+   "trial": "world-anyangle-observatory-8d35e6450feb-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:39:44+00:00",
+   "at": "2026-11-19T14:40:28+00:00",
    "event": "start",
    "role": "sampler",
-   "pid": 38788,
-   "created": 1795095584.1692345,
+   "pid": 3308,
+   "created": 1795099228.9591064,
    "was_running": null,
    "boot": null,
-   "trial": "world-anyangle-ferry-f19edf6e0366-r0",
+   "trial": "world-anyangle-ferry-f3295dbff0f1-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:44:22+00:00",
+   "at": "2026-11-19T14:47:28+00:00",
    "event": "stop",
    "role": "sampler",
-   "pid": 38788,
-   "created": 1795095584.1692345,
+   "pid": 3308,
+   "created": 1795099228.9591064,
    "was_running": null,
    "boot": null,
-   "trial": "world-anyangle-ferry-f19edf6e0366-r0",
+   "trial": "world-anyangle-ferry-f3295dbff0f1-r0",
    "by": null,
    "exit_code": null
   },
   {
-   "at": "2026-11-19T13:44:24+00:00",
+   "at": "2026-11-19T14:47:31+00:00",
    "event": "stop",
    "role": "backend",
-   "pid": 43304,
-   "created": 1795094760.94637,
+   "pid": 25040,
+   "created": 1795098305.6019783,
    "was_running": true,
    "boot": null,
    "trial": null,
@@ -623,14 +623,14 @@
    "exit_code": null
   }
  ],
- "run": "world-round1-repair",
- "manifest_sha256": "3f91d55b892caf94089e3678d1a482dc92722a5f24cf4a458e8d98f260e7c3bd",
- "started": "2026-11-19T13:26:00+00:00",
+ "run": "world-round2",
+ "manifest_sha256": "1d0fabbb0008a3143763e5306253ae8564741faddbd93f366defbe14e1f4d243",
+ "started": "2026-11-19T14:25:05+00:00",
  "source": {
-  "head": "dac82fee7f845f253eb7697e5f5f10a3b95cf44d",
+  "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
   "code": {
-   "backend": "718b3aa01910e3773360e92016f3bcc6627ec952",
-   "tools": "e29a786af1f76ea54dbb13bf991e6a9934d27ee0",
+   "backend": "636e0803beb8ea2dff9bbfdb80eff39c6d4c23ca",
+   "tools": "a87696ac40b5635a91df8adcf1bad55f84a0da0d",
    "frontend/src": "e6400ec47d4ce1e9829a78d4b6b60b965fab153c",
    "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",
    "frontend/vite.config.ts": "fb1dbb8accebac93180ba509a0e9605440fcecda",
@@ -667,8 +667,8 @@
   }
  },
  "lock": {
-  "manifest_sha256": "3f91d55b892caf94089e3678d1a482dc92722a5f24cf4a458e8d98f260e7c3bd",
-  "frozen_at": "2026-11-19T13:24:40+00:00",
+  "manifest_sha256": "1d0fabbb0008a3143763e5306253ae8564741faddbd93f366defbe14e1f4d243",
+  "frozen_at": "2026-11-19T14:25:05+00:00",
   "identity": {
    "models": {
     "depth/moge3": "tree:48f6e4d538e51c6e73b549265264b20430a6bcc8c94eb5205c842032d393d7ba",
@@ -696,21 +696,21 @@
    }
   },
   "trials": {
-   "world-render-greenhouse-565109550de5-r0": "565109550de5",
-   "world-render-observatory-714ecad6a307-r0": "714ecad6a307",
-   "world-render-ferry-cdf005e55e17-r0": "cdf005e55e17",
-   "world-reconstruct-greenhouse-98bfb654a1e4-r0": "98bfb654a1e4",
-   "world-reconstruct-observatory-980aba1fc6a5-r0": "980aba1fc6a5",
-   "world-reconstruct-ferry-27136493a0fd-r0": "27136493a0fd",
-   "world-anyangle-greenhouse-74a31d0fbdcf-r0": "74a31d0fbdcf",
-   "world-anyangle-observatory-f8b367adfd03-r0": "f8b367adfd03",
-   "world-anyangle-ferry-f19edf6e0366-r0": "f19edf6e0366"
+   "world-render-greenhouse-4f2b4d5792ab-r0": "4f2b4d5792ab",
+   "world-render-observatory-4bb528611594-r0": "4bb528611594",
+   "world-render-ferry-fd9224ddcc9e-r0": "fd9224ddcc9e",
+   "world-reconstruct-greenhouse-305c0e2007d9-r0": "305c0e2007d9",
+   "world-reconstruct-observatory-8723f355da50-r0": "8723f355da50",
+   "world-reconstruct-ferry-989263fd33f3-r0": "989263fd33f3",
+   "world-anyangle-greenhouse-a4abee5f78de-r0": "a4abee5f78de",
+   "world-anyangle-observatory-8d35e6450feb-r0": "8d35e6450feb",
+   "world-anyangle-ferry-f3295dbff0f1-r0": "f3295dbff0f1"
   }
  },
  "reported_by": {
-  "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+  "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
   "code": {
-   "backend": "593c314015f5538215738d8de160b3bdfcb544f5",
+   "backend": "636e0803beb8ea2dff9bbfdb80eff39c6d4c23ca",
    "tools": "a87696ac40b5635a91df8adcf1bad55f84a0da0d",
    "frontend/src": "e6400ec47d4ce1e9829a78d4b6b60b965fab153c",
    "frontend/index.html": "ac02f44f7786690bf990e41864a01cb8538fb7c4",

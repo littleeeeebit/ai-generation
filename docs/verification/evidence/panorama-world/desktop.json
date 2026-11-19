@@ -1,70 +1,70 @@
 {
-  "head": "634354d5e79002dfcefe15897876ce98fce735dd",
-  "build_head": "634354d5e79002dfcefe15897876ce98fce735dd",
+  "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
+  "build_head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
   "flow": "panorama-world-desktop",
   "environment_id": "isolated-windows-rtx3080",
-  "test_scope": "three generated World scenes, camera parity and full-frame AnyAngle",
+  "test_scope": "three character scenes with World captures and generation after the rollback repair",
   "browser_tool": "playwright-chromium",
-  "run": "world-round1",
+  "run": "world-round2",
   "sources": [
     {
       "name": "greenhouse",
       "moss": {
         "file": "greenhouse-moss.png",
-        "job": 429,
-        "artifact": 334,
-        "seed": 318197568,
-        "sha256": "b8119ee300f80170d3cb9c198bd5aa87e0b9a9dc18a364882722a1af7be39ad0"
+        "job": 478,
+        "artifact": 383,
+        "seed": 3162577955,
+        "sha256": "651f7d58d15343f69042f3fd735be3e2ae641baa2bff3732400a8cb926fa4e56"
       },
       "anima": {
         "file": "greenhouse-anima.png",
-        "job": 432,
-        "artifact": 337,
-        "seed": 2769003431,
-        "sha256": "ec4a5355ce268f516e8f1704f75e8e6fb907777b6ed56a64e4d72a661b305d10"
+        "job": 481,
+        "artifact": 386,
+        "seed": 2344828848,
+        "sha256": "5bd00b6e375e65142624b9845fa3754a6a69d195b929d36bedff598058eae0e3"
       }
     },
     {
       "name": "observatory",
       "moss": {
         "file": "observatory-moss.png",
-        "job": 430,
-        "artifact": 335,
-        "seed": 720861821,
-        "sha256": "22985e80c7a2a72143c03609e61133a3df4448721051a4962a1637dd72ac77c9"
+        "job": 479,
+        "artifact": 384,
+        "seed": 3325170556,
+        "sha256": "6003238402b0243b3ca1ffd4b376fdfc140fdd4a20c58bb86af59c61cfdae466"
       },
       "anima": {
         "file": "observatory-anima.png",
-        "job": 433,
-        "artifact": 338,
-        "seed": 2318410781,
-        "sha256": "33c3ffa2434e24a750971484ae8fa4ad3f5cfe6a6ab9e2407e71a3f369887df7"
+        "job": 482,
+        "artifact": 387,
+        "seed": 1961528303,
+        "sha256": "7ec9354a1ad4adff7cf824ec083d973ce52ff38cba229815fd998f3ac1192bfd"
       }
     },
     {
       "name": "ferry",
       "moss": {
         "file": "ferry-moss.png",
-        "job": 431,
-        "artifact": 336,
-        "seed": 413696903,
-        "sha256": "2a1cebec411edd0b788029e9cd8a15b978f67d23eb60da4ab88bf092cc93e88d"
+        "job": 480,
+        "artifact": 385,
+        "seed": 1135030271,
+        "sha256": "012a7714c55f4ddc536a43a643231e235103937972deb0ee0ac95977bfbf9008"
       },
       "anima": {
         "file": "ferry-anima.png",
-        "job": 434,
-        "artifact": 339,
-        "seed": 2993549056,
-        "sha256": "f4a99f5ab87a4a722520d2a018059cd131898f39cf883dc58b06c6de69073550"
+        "job": 483,
+        "artifact": 388,
+        "seed": 3225267441,
+        "sha256": "2e870899266591ce5bf17026a667a7f3c54005952a90b91d0d52f308017a4ef8"
       }
     }
   ],
   "scenes": [
     {
       "name": "greenhouse",
-      "scene": "053a529a5e9747fdb525c5d07736e9ca",
+      "scene": "e2e203bf46dc42b5a40df295ff83c211",
       "build": {
-        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
         "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
         "browser": "157.0.4341.60",
         "desktop": true
@@ -110,15 +110,15 @@
           200
         ],
         [
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
+          200
+        ],
+        [
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
+          200
+        ],
+        [
           "/panoramas/assets",
-          200
-        ],
-        [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
-          200
-        ],
-        [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
           200
         ],
         [
@@ -126,59 +126,67 @@
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/generate",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
+          200
+        ],
+        [
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
+          200
+        ],
+        [
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/generate",
           200
         ],
         [
@@ -198,11 +206,11 @@
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
-          "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+          "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
           200
         ],
         [
@@ -214,12 +222,12 @@
         "job": 2,
         "timings": {
           "phases": {
-            "model load": 2.185,
-            "tagging": 15.311
+            "model load": 15.106,
+            "tagging": 368.156
           },
           "steps": 0,
-          "total": 19.742,
-          "other": 2.246,
+          "total": 388.462,
+          "other": 5.2,
           "peak_vram_gib": 3.64,
           "memory": {
             "peak_reserved_gib": 3.8,
@@ -230,31 +238,31 @@
         "artifact": 2,
         "params": {
           "source": 1,
-          "scene_id": "053a529a5e9747fdb525c5d07736e9ca",
+          "scene_id": "e2e203bf46dc42b5a40df295ff83c211",
           "resolution_level": 9,
           "fov_x": 0,
           "refine_steps": 3,
           "force_projection": true,
           "apply_mask": true,
-          "geometry": "d264ea49969b790115847d49f7a9330327c8739280441f3fa8aefa97c95c4863.npz",
-          "hfov": 55.01884841918945,
-          "valid_pixels": 262144
+          "geometry": "aa5cba4c2f54fcfa95b2261389dfdea3fbde06f40183013d4457f078e1460064.npz",
+          "hfov": 60.635799407958984,
+          "valid_pixels": 252731
         }
       },
       "completed": {
         "job": 11,
         "timings": {
           "phases": {
-            "model load": 21.84,
-            "text encode": 4.122,
-            "vae encode": 0.876,
-            "sampling": 188.616,
-            "vae decode": 10.622,
-            "tagging": 21
+            "model load": 96.319,
+            "text encode": 13.622,
+            "vae encode": 1.059,
+            "sampling": 362.067,
+            "vae decode": 32.125,
+            "tagging": 429.395
           },
           "steps": 25,
-          "total": 249.18,
-          "other": 2.105,
+          "total": 942.146,
+          "other": 7.559,
           "peak_vram_gib": 2.34,
           "memory": {
             "peak_reserved_gib": 3.8,
@@ -273,8 +281,8 @@
           "reference": 1,
           "adapter_strength": 1,
           "cache": false,
-          "scene_id": "053a529a5e9747fdb525c5d07736e9ca",
-          "capture_id": "de413df0373b44c0969e78f2dae3cca6",
+          "scene_id": "e2e203bf46dc42b5a40df295ff83c211",
+          "capture_id": "4d419775f6ca4132b4d582f708f8bc97",
           "scene_revision": 6,
           "seam_shift": 0,
           "input_size": [
@@ -294,21 +302,21 @@
       },
       "reopened": true,
       "hashes": {
-        "input": "b2b03f1957e4bc3c8fb607c1fd0b589dc68f6476eb08f2dfc5be7162238e21f0",
-        "before": "be734029d63a427c5c9db2a464d86be9bf68ae50eeb385af37ee1ed2d537439e",
-        "yaw-preview": "2a1364945a018dd32a389421f5f44623519969962cc5c7b882bb5828fe20d106",
-        "yaw-image": "a0ab8c99d2513879f5bffd75f66ba93e06d04fb83991ef8f83d68406d85a2595",
-        "image": "fcad615cc1b4e5819dac36fec186010d7f7f1fe01359eabe29d382a561ccf67c",
-        "mask": "e8f970f06c225fd915c0381fe275d8537945ec7dc26c663e1ccc06e9effb650a",
-        "completed": "eb510e63027c57476338bf149556ced67914ff143e6dd56377a0010e504ec703",
-        "reopened": "b1d5096cbe479c981f3cf8c853521e2cf0a177fcbfb4de7eb5a7826d662684bf"
+        "input": "7be20451b7767efb8780a1c7d6a0ef92545918b8ca8a8f4048bb19dd631a0bb2",
+        "before": "756c2e727df2edfaf3756c4c851a9f1f3bff36dc74b397a7a5613aaf0cd63e61",
+        "yaw-preview": "f44d2bc15b1379384df071aa0839ad43b7d69735516e70f0696638eb0ee23f0e",
+        "yaw-image": "6172ee0903b527830aed9b1d92a9a1ec7b90154b328f4ffab2c64f3e32078fbe",
+        "image": "047b5db8a8385ff7beedb9335b4677da3853ffde2184801f82fc4d357b3d7bac",
+        "mask": "ad430ab82d0241a2c9bf4770847fc52348772d6e7f6da129a51c1d17192eb5e4",
+        "completed": "c675f7cdbd403dac31f57ca9b9ec9ed9a266caa73f7f37287147d0729f54dee5",
+        "reopened": "7242fa9149c4dda719d211eeadf812ba03af635bac4906313412b50c812c8625"
       }
     },
     {
       "name": "observatory",
-      "scene": "a4c88aae209c470b878f40a2a6e94a4c",
+      "scene": "8627854347214ccba7ba28130ce9a15a",
       "build": {
-        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
         "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
         "browser": "157.0.4341.60",
         "desktop": true
@@ -358,11 +366,11 @@
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
@@ -370,59 +378,67 @@
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/generate",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
+          200
+        ],
+        [
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
+          200
+        ],
+        [
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/generate",
           200
         ],
         [
@@ -442,11 +458,11 @@
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
-          "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+          "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
           200
         ],
         [
@@ -458,13 +474,13 @@
         "job": 13,
         "timings": {
           "phases": {
-            "model load": 6.554,
-            "tagging": 15.737
+            "model load": 14.962,
+            "tagging": 550.051
           },
           "steps": 0,
-          "total": 23.505,
-          "other": 1.214,
-          "peak_vram_gib": 3.66,
+          "total": 566.337,
+          "other": 1.323,
+          "peak_vram_gib": 3.65,
           "memory": {
             "peak_reserved_gib": 3.82,
             "resident_allocated_gib": 2.35,
@@ -474,35 +490,35 @@
         "artifact": 13,
         "params": {
           "source": 12,
-          "scene_id": "a4c88aae209c470b878f40a2a6e94a4c",
+          "scene_id": "8627854347214ccba7ba28130ce9a15a",
           "resolution_level": 9,
           "fov_x": 0,
           "refine_steps": 3,
           "force_projection": true,
           "apply_mask": true,
-          "geometry": "2ca3f0ed3c88f6d29899cbe0f1dfef4dc9190995509a045f2a1f23502e8d57b0.npz",
-          "hfov": 66.85903930664062,
-          "valid_pixels": 189625
+          "geometry": "d996d117c7d9883384ab9e517813047c8b7bd7098a4c2a87c67e07af91e24dbe.npz",
+          "hfov": 66.102294921875,
+          "valid_pixels": 218396
         }
       },
       "completed": {
         "job": 22,
         "timings": {
           "phases": {
-            "model load": 13.787,
-            "text encode": 3.854,
-            "vae encode": 0.783,
-            "sampling": 189.638,
-            "vae decode": 10.342,
-            "tagging": 16.244
+            "model load": 32.645,
+            "text encode": 14.232,
+            "vae encode": 1.579,
+            "sampling": 408.338,
+            "vae decode": 47.248,
+            "tagging": 258.177
           },
           "steps": 25,
-          "total": 236.666,
-          "other": 2.019,
+          "total": 772.723,
+          "other": 10.504,
           "peak_vram_gib": 2.35,
           "memory": {
             "peak_reserved_gib": 3.82,
-            "resident_allocated_gib": 0.03,
+            "resident_allocated_gib": 0.02,
             "resident_reserved_gib": 0.06
           }
         },
@@ -517,8 +533,8 @@
           "reference": 12,
           "adapter_strength": 1,
           "cache": false,
-          "scene_id": "a4c88aae209c470b878f40a2a6e94a4c",
-          "capture_id": "455ab74167a043b29e48630751effcea",
+          "scene_id": "8627854347214ccba7ba28130ce9a15a",
+          "capture_id": "3fe479dad51f42f880d46c2b55a3d177",
           "scene_revision": 6,
           "seam_shift": 0,
           "input_size": [
@@ -538,21 +554,21 @@
       },
       "reopened": true,
       "hashes": {
-        "input": "511c4c91519f821d6d9708fc58d5dc820728e6951aa9114b59cdfe1113418645",
-        "before": "9876728128ba7f853f07aa0902717a8f0185f99aeb05beb3452e4189c9a37dea",
-        "yaw-preview": "6289060cbab41d13b2c067a6d92411efdb8a438b19db86eeeb0eac11012253c5",
-        "yaw-image": "d221f8e13efb7de7994c4d239076bacd27323f8936090248062e26e83a895400",
-        "image": "bd727f0e0028ec7d304362d5922ad4013abf6fe7efc82f65e599bad5252fafc0",
-        "mask": "0a4094be42b4dd74b57ee4ad750e046f7d416af49d4af8768bbbf30a5e5a300a",
-        "completed": "c12b4bef2e9cc980e1377e1ff5cbb388e479929673e8f521f05e48ef5299ce70",
-        "reopened": "d3eb009e4dc9cfed824733b760cab017016a820bec78462db129fea098b5de04"
+        "input": "bfbe2421ca47e77a1f78e2b5d98a51d92f402160fdcfab96a0bca272bff9f7e3",
+        "before": "a5b6ffcab1eacc11d243094f6825af6e2765eb4992d1c1a26d527cd08ced8357",
+        "yaw-preview": "d128dbdde80e463e97e1efbcb5d5807b7a368b3dd07aafa64febf1dd9df2550f",
+        "yaw-image": "24ba4c6c92e13469c7bedd9086bc0ec36aeab20a54e912516ccb7126d030564a",
+        "image": "ef2e283d4e32e6f46f8c44c8d9ef5b58f4d090eec4134b01d3c802cf164425fa",
+        "mask": "db6aeb0d5adc085f1bc86b8745d44c95b950ed1dae856d4acac8ab7c686bc62c",
+        "completed": "2acd235a9eae9fd5fe92f984cf8cd29c57bd89228f44b85af56fec901a76f4aa",
+        "reopened": "b6989c9b7fe1917884ac5cc82a7c07521a0e0642b47570bc327c74d9b6470f62"
       }
     },
     {
       "name": "ferry",
-      "scene": "ce09a7f59b99475f9a7d2617a6bfdfa0",
+      "scene": "be873f8f1fc840d9946618ab5c0a8a2f",
       "build": {
-        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
         "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
         "browser": "157.0.4341.60",
         "desktop": true
@@ -598,15 +614,15 @@
           200
         ],
         [
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
+          200
+        ],
+        [
           "/panoramas/assets",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
-          200
-        ],
-        [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
@@ -614,59 +630,71 @@
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/generate",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
+          200
+        ],
+        [
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
+          200
+        ],
+        [
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
+          200
+        ],
+        [
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/generate",
           200
         ],
         [
@@ -686,11 +714,11 @@
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
-          "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+          "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
           200
         ],
         [
@@ -702,51 +730,51 @@
         "job": 24,
         "timings": {
           "phases": {
-            "model load": 5.828,
-            "tagging": 15.223
+            "model load": 28.208,
+            "tagging": 659.04
           },
           "steps": 0,
-          "total": 22.228,
-          "other": 1.178,
-          "peak_vram_gib": 3.67,
+          "total": 689.811,
+          "other": 2.563,
+          "peak_vram_gib": 3.66,
           "memory": {
             "peak_reserved_gib": 3.84,
-            "resident_allocated_gib": 2.37,
+            "resident_allocated_gib": 2.36,
             "resident_reserved_gib": 3.84
           }
         },
         "artifact": 24,
         "params": {
           "source": 23,
-          "scene_id": "ce09a7f59b99475f9a7d2617a6bfdfa0",
+          "scene_id": "be873f8f1fc840d9946618ab5c0a8a2f",
           "resolution_level": 9,
           "fov_x": 0,
           "refine_steps": 3,
           "force_projection": true,
           "apply_mask": true,
-          "geometry": "96a9cbe87acf2caa8032cb24ec5528f3dcee4d006cca99b1923ae486a9a92dbe.npz",
-          "hfov": 59.4947624206543,
-          "valid_pixels": 187539
+          "geometry": "addc8b5aba69501c80668d109256ddb7b349c992e50b1febbfaa8915adafe131.npz",
+          "hfov": 56.08482360839844,
+          "valid_pixels": 198455
         }
       },
       "completed": {
         "job": 33,
         "timings": {
           "phases": {
-            "model load": 14.547,
-            "text encode": 3.943,
-            "vae encode": 0.922,
-            "sampling": 189.637,
-            "vae decode": 10.424,
-            "tagging": 19.711
+            "model load": 28.204,
+            "text encode": 6.77,
+            "vae encode": 1.008,
+            "sampling": 212.799,
+            "vae decode": 14.004,
+            "tagging": 335.086
           },
           "steps": 25,
-          "total": 241.211,
-          "other": 2.027,
-          "peak_vram_gib": 2.37,
+          "total": 600.812,
+          "other": 2.941,
+          "peak_vram_gib": 2.36,
           "memory": {
             "peak_reserved_gib": 3.84,
-            "resident_allocated_gib": 0.05,
+            "resident_allocated_gib": 0.04,
             "resident_reserved_gib": 0.08
           }
         },
@@ -761,8 +789,8 @@
           "reference": 23,
           "adapter_strength": 1,
           "cache": false,
-          "scene_id": "ce09a7f59b99475f9a7d2617a6bfdfa0",
-          "capture_id": "1ad2617d0c134bc38138557149f278b8",
+          "scene_id": "be873f8f1fc840d9946618ab5c0a8a2f",
+          "capture_id": "c11ae671384c4adf940af52c2ac15295",
           "scene_revision": 6,
           "seam_shift": 0,
           "input_size": [
@@ -782,14 +810,14 @@
       },
       "reopened": true,
       "hashes": {
-        "input": "96f581797f445b55fe7051dabc65a9695f08cd1b7de1b1551fd232ad80cd074d",
-        "before": "6c79df3f4b792161d333bc4a3c1afa31f1ed562a25599041f1f26097fac679ad",
-        "yaw-preview": "6d4fda0dc4743ae0537e8359b6b7000ea9c6bb91a3120303d3b5ced332403dcd",
-        "yaw-image": "42cba20b90573b6200da82fd5b4c69c7be19a72a7c37c86e99968e08f78f944c",
-        "image": "aa0d385e41b31e0c06fc4c946f49adde95ae638c68d1116fddf94ac96f3d58bf",
-        "mask": "66a1edf739e0a12d7b408f52c128c87b31ff07753e41f7c6d4cf1a4cfe3601b1",
-        "completed": "1ae5a0541e999fdd40c6e61b0ba602bc702eabd0aeeed55b7b99ff1054b9efca",
-        "reopened": "d81aa4c2585d4839431f2bdd9c357a49c381458a4b4bd9f6eb407755e24e3eca"
+        "input": "b4ed01613d9dd76a63e49bb8f15e27aedd40429c22a48bbd9221c6e7021c00c0",
+        "before": "494e5269ca4367aeba34ce458a3a846f675735372654880f742388190ba731a1",
+        "yaw-preview": "36d3d4d1a2eb1d078b65798c55d77c33a27e910e21bdf74dbe6a1825e43728c0",
+        "yaw-image": "d17286a6fc5089ecd5606d405fd1a2258fc793a526327fb72b26a1d05a6d7137",
+        "image": "ecf19e345e2287583613dcbe3efba4d6068a1b46c46dcad4c6614783c83121e8",
+        "mask": "b535fddc2b17c19801fd164da75cc6870f3f82e8fab8d156475720a8ebbca631",
+        "completed": "be02b767ba328268a6aab9e20c04cc462e7c0d54736b67ac2d9445208c17396c",
+        "reopened": "eb5baed9d87edb7bfd0943ab5553a5b9675b5805bee3169706eb8dacd98107c4"
       }
     }
   ],
@@ -797,72 +825,72 @@
     "reconstruction": [
       {
         "source": 1,
-        "scene_id": "053a529a5e9747fdb525c5d07736e9ca",
+        "scene_id": "e2e203bf46dc42b5a40df295ff83c211",
         "resolution_level": 9,
         "fov_x": 0,
         "refine_steps": 3,
         "force_projection": true,
         "apply_mask": true,
-        "geometry": "d264ea49969b790115847d49f7a9330327c8739280441f3fa8aefa97c95c4863.npz",
-        "hfov": 55.01884841918945,
-        "valid_pixels": 262144
+        "geometry": "aa5cba4c2f54fcfa95b2261389dfdea3fbde06f40183013d4457f078e1460064.npz",
+        "hfov": 60.635799407958984,
+        "valid_pixels": 252731
       },
       {
         "source": 12,
-        "scene_id": "a4c88aae209c470b878f40a2a6e94a4c",
+        "scene_id": "8627854347214ccba7ba28130ce9a15a",
         "resolution_level": 9,
         "fov_x": 0,
         "refine_steps": 3,
         "force_projection": true,
         "apply_mask": true,
-        "geometry": "2ca3f0ed3c88f6d29899cbe0f1dfef4dc9190995509a045f2a1f23502e8d57b0.npz",
-        "hfov": 66.85903930664062,
-        "valid_pixels": 189625
+        "geometry": "d996d117c7d9883384ab9e517813047c8b7bd7098a4c2a87c67e07af91e24dbe.npz",
+        "hfov": 66.102294921875,
+        "valid_pixels": 218396
       },
       {
         "source": 23,
-        "scene_id": "ce09a7f59b99475f9a7d2617a6bfdfa0",
+        "scene_id": "be873f8f1fc840d9946618ab5c0a8a2f",
         "resolution_level": 9,
         "fov_x": 0,
         "refine_steps": 3,
         "force_projection": true,
         "apply_mask": true,
-        "geometry": "96a9cbe87acf2caa8032cb24ec5528f3dcee4d006cca99b1923ae486a9a92dbe.npz",
-        "hfov": 59.4947624206543,
-        "valid_pixels": 187539
+        "geometry": "addc8b5aba69501c80668d109256ddb7b349c992e50b1febbfaa8915adafe131.npz",
+        "hfov": 56.08482360839844,
+        "valid_pixels": 198455
       }
     ],
     "reshoot": [
       {
         "scene": "greenhouse",
         "pixels": 1993728,
-        "missing": 1140308,
-        "filled_changed": 1140308,
-        "known_changed": 852768,
+        "missing": 1025265,
+        "filled_changed": 1025265,
+        "known_changed": 967186,
         "masked": false,
-        "moved_pixels": 249698,
+        "moved_pixels": 246066,
         "reconstruction_job": 2,
         "completion_job": 11
       },
       {
         "scene": "observatory",
         "pixels": 1993728,
-        "missing": 1194498,
-        "filled_changed": 1194498,
-        "known_changed": 798393,
+        "missing": 1042969,
+        "filled_changed": 1042969,
+        "known_changed": 948548,
         "masked": false,
-        "moved_pixels": 186107,
+        "moved_pixels": 222087,
         "reconstruction_job": 13,
         "completion_job": 22
       },
       {
         "scene": "ferry",
         "pixels": 1993728,
-        "missing": 1275171,
-        "filled_changed": 1275171,
-        "known_changed": 717582,
+        "missing": 1301902,
+        "filled_changed": 1301902,
+        "known_changed": 689838,
         "masked": false,
-        "moved_pixels": 190864,
+        "moved_pixels": 197979,
         "reconstruction_job": 24,
         "completion_job": 33
       }
@@ -872,126 +900,126 @@
         "scene": "greenhouse",
         "pose": "original",
         "pixels": 262144,
-        "upstream_missing": 25969,
-        "studio_missing": 25968,
-        "coverage_disagreement": 1,
-        "overlap_rgb_mae": 0.00016372040506686426,
+        "upstream_missing": 33601,
+        "studio_missing": 33596,
+        "coverage_disagreement": 11,
+        "overlap_rgb_mae": 0.00019106793850821155,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "greenhouse",
         "pose": "yaw",
         "pixels": 262144,
-        "upstream_missing": 92561,
-        "studio_missing": 92561,
+        "upstream_missing": 91178,
+        "studio_missing": 91178,
         "coverage_disagreement": 0,
-        "overlap_rgb_mae": 0.000200491794578466,
+        "overlap_rgb_mae": 0.00016572495895870133,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "greenhouse",
         "pose": "translated",
         "pixels": 262144,
-        "upstream_missing": 107494,
-        "studio_missing": 107493,
-        "coverage_disagreement": 3,
-        "overlap_rgb_mae": 0.0001961430939309878,
+        "upstream_missing": 102066,
+        "studio_missing": 102063,
+        "coverage_disagreement": 5,
+        "overlap_rgb_mae": 0.00019157447145228026,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "greenhouse",
         "pose": "framed",
         "pixels": 1993728,
-        "upstream_missing": 1140310,
-        "studio_missing": 1140308,
+        "upstream_missing": 1025267,
+        "studio_missing": 1025265,
         "coverage_disagreement": 2,
-        "overlap_rgb_mae": 0.00016560856852484168,
+        "overlap_rgb_mae": 0.00016314544416347175,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "observatory",
         "pose": "original",
         "pixels": 262144,
-        "upstream_missing": 95191,
-        "studio_missing": 95190,
-        "coverage_disagreement": 1,
-        "overlap_rgb_mae": 0.00012778047314713323,
+        "upstream_missing": 56301,
+        "studio_missing": 56299,
+        "coverage_disagreement": 2,
+        "overlap_rgb_mae": 0.0001344066432507623,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "observatory",
         "pose": "yaw",
         "pixels": 262144,
-        "upstream_missing": 138611,
-        "studio_missing": 138611,
+        "upstream_missing": 115224,
+        "studio_missing": 115224,
         "coverage_disagreement": 0,
-        "overlap_rgb_mae": 0.00012412337863836653,
+        "overlap_rgb_mae": 9.075233687267448e-05,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "observatory",
         "pose": "translated",
         "pixels": 262144,
-        "upstream_missing": 144520,
-        "studio_missing": 144517,
-        "coverage_disagreement": 3,
-        "overlap_rgb_mae": 0.00012469110612346686,
+        "upstream_missing": 111112,
+        "studio_missing": 111112,
+        "coverage_disagreement": 0,
+        "overlap_rgb_mae": 0.00011476596571146071,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "observatory",
         "pose": "framed",
         "pixels": 1993728,
-        "upstream_missing": 1194498,
-        "studio_missing": 1194498,
+        "upstream_missing": 1042967,
+        "studio_missing": 1042969,
         "coverage_disagreement": 2,
-        "overlap_rgb_mae": 0.00010218181105373637,
+        "overlap_rgb_mae": 0.0001076333048999098,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "ferry",
         "pose": "original",
         "pixels": 262144,
-        "upstream_missing": 94224,
-        "studio_missing": 94223,
-        "coverage_disagreement": 1,
-        "overlap_rgb_mae": 0.00011116404637128792,
+        "upstream_missing": 80599,
+        "studio_missing": 80597,
+        "coverage_disagreement": 2,
+        "overlap_rgb_mae": 0.00022033104739871656,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "ferry",
         "pose": "yaw",
         "pixels": 262144,
-        "upstream_missing": 130140,
-        "studio_missing": 130140,
+        "upstream_missing": 126646,
+        "studio_missing": 126646,
         "coverage_disagreement": 0,
-        "overlap_rgb_mae": 9.595668818116623e-05,
+        "overlap_rgb_mae": 0.00013776341102205691,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "ferry",
         "pose": "translated",
         "pixels": 262144,
-        "upstream_missing": 129392,
-        "studio_missing": 129392,
+        "upstream_missing": 119539,
+        "studio_missing": 119539,
         "coverage_disagreement": 0,
-        "overlap_rgb_mae": 8.788317062392029e-05,
+        "overlap_rgb_mae": 0.0001355726190058787,
         "overlap_rgb_p99": 0.0
       },
       {
         "scene": "ferry",
         "pose": "framed",
         "pixels": 1993728,
-        "upstream_missing": 1275171,
-        "studio_missing": 1275171,
-        "coverage_disagreement": 0,
-        "overlap_rgb_mae": 0.00013035384342044773,
+        "upstream_missing": 1301903,
+        "studio_missing": 1301902,
+        "coverage_disagreement": 1,
+        "overlap_rgb_mae": 0.00017441790433515218,
         "overlap_rgb_p99": 0.0
       }
     ],
     "reopen": [
       [
-        "053a529a5e9747fdb525c5d07736e9ca",
+        "e2e203bf46dc42b5a40df295ff83c211",
         true,
         "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
         {
@@ -999,7 +1027,7 @@
         }
       ],
       [
-        "a4c88aae209c470b878f40a2a6e94a4c",
+        "8627854347214ccba7ba28130ce9a15a",
         true,
         "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
         {
@@ -1007,7 +1035,7 @@
         }
       ],
       [
-        "ce09a7f59b99475f9a7d2617a6bfdfa0",
+        "be873f8f1fc840d9946618ab5c0a8a2f",
         true,
         "Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ",
         {
@@ -1018,52 +1046,52 @@
     "identity": {
       "os": "Windows-11-10.0.26200-SP0",
       "python": "3.12.14 | packaged by Anaconda, Inc. | (main, Aug 27 2026, 14:37:13) [MSC v.1942 64 bit (AMD64)]",
-      "backend_pid": 18448,
-      "port": 32489,
+      "backend_pid": 36776,
+      "port": 23343,
       "build": {
-        "head": "634354d5e79002dfcefe15897876ce98fce735dd",
+        "head": "f30f56784d6b825aedbb2e8f952d36535da86e63",
         "bundle": "afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2",
         "browser": "157.0.4341.60",
         "desktop": true
       },
       "native_sha256": "4ad080bc5393163e3b48a07121cf0b83f4ee5d6f65d39f41e696dd6173c8551f",
-      "scratch": "C:\\Users\\dasdk\\PycharmProjects\\ai-generation\\artifacts\\panorama-world\\results\\desktop-vgqlclbf\\data",
+      "scratch": "C:\\Users\\dasdk\\PycharmProjects\\ai-generation\\artifacts\\panorama-world\\results\\desktop-88fh0330\\data",
       "closed": true
     }
   },
   "exhibits": {
-    "comparison": "db3be054f9c37e37d13bbb7975654df6d314945d7e03c6bf247a7bd07d5c011f",
-    "upstream-comparison": "bd349af296413cc0b477f4921823fb5a00079e7496999d4d9aab30d0b4497771"
+    "comparison": "f72c3319de90163b3817a6c0728030cc55e7f7291dc3e0daff35d4d5da0b2f0e",
+    "upstream-comparison": "a53e3698912597e3747994514f310632a6a71a99e092285b6afd0987a815bdb7"
   },
   "observations": [
     {
       "id": "reconstruction",
       "expected": "Three fresh redraws produce content-addressed depth assets",
-      "actual": "[{\"source\": 1, \"scene_id\": \"053a529a5e9747fdb525c5d07736e9ca\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"d264ea49969b790115847d49f7a9330327c8739280441f3fa8aefa97c95c4863.npz\", \"hfov\": 55.01884841918945, \"valid_pixels\": 262144}, {\"source\": 12, \"scene_id\": \"a4c88aae209c470b878f40a2a6e94a4c\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"2ca3f0ed3c88f6d29899cbe0f1dfef4dc9190995509a045f2a1f23502e8d57b0.npz\", \"hfov\": 66.85903930664062, \"valid_pixels\": 189625}, {\"source\": 23, \"scene_id\": \"ce09a7f59b99475f9a7d2617a6bfdfa0\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"96a9cbe87acf2caa8032cb24ec5528f3dcee4d006cca99b1923ae486a9a92dbe.npz\", \"hfov\": 59.4947624206543, \"valid_pixels\": 187539}]",
+      "actual": "[{\"source\": 1, \"scene_id\": \"e2e203bf46dc42b5a40df295ff83c211\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"aa5cba4c2f54fcfa95b2261389dfdea3fbde06f40183013d4457f078e1460064.npz\", \"hfov\": 60.635799407958984, \"valid_pixels\": 252731}, {\"source\": 12, \"scene_id\": \"8627854347214ccba7ba28130ce9a15a\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"d996d117c7d9883384ab9e517813047c8b7bd7098a4c2a87c67e07af91e24dbe.npz\", \"hfov\": 66.102294921875, \"valid_pixels\": 218396}, {\"source\": 23, \"scene_id\": \"be873f8f1fc840d9946618ab5c0a8a2f\", \"resolution_level\": 9, \"fov_x\": 0, \"refine_steps\": 3, \"force_projection\": true, \"apply_mask\": true, \"geometry\": \"addc8b5aba69501c80668d109256ddb7b349c992e50b1febbfaa8915adafe131.npz\", \"hfov\": 56.08482360839844, \"valid_pixels\": 198455}]",
       "pass": true
     },
     {
       "id": "reshoot",
       "expected": "Full-frame AnyAngle completes the translated captures and changes revealed pixels",
-      "actual": "[{\"scene\": \"greenhouse\", \"pixels\": 1993728, \"missing\": 1140308, \"filled_changed\": 1140308, \"known_changed\": 852768, \"masked\": false, \"moved_pixels\": 249698, \"reconstruction_job\": 2, \"completion_job\": 11}, {\"scene\": \"observatory\", \"pixels\": 1993728, \"missing\": 1194498, \"filled_changed\": 1194498, \"known_changed\": 798393, \"masked\": false, \"moved_pixels\": 186107, \"reconstruction_job\": 13, \"completion_job\": 22}, {\"scene\": \"ferry\", \"pixels\": 1993728, \"missing\": 1275171, \"filled_changed\": 1275171, \"known_changed\": 717582, \"masked\": false, \"moved_pixels\": 190864, \"reconstruction_job\": 24, \"completion_job\": 33}]",
+      "actual": "[{\"scene\": \"greenhouse\", \"pixels\": 1993728, \"missing\": 1025265, \"filled_changed\": 1025265, \"known_changed\": 967186, \"masked\": false, \"moved_pixels\": 246066, \"reconstruction_job\": 2, \"completion_job\": 11}, {\"scene\": \"observatory\", \"pixels\": 1993728, \"missing\": 1042969, \"filled_changed\": 1042969, \"known_changed\": 948548, \"masked\": false, \"moved_pixels\": 222087, \"reconstruction_job\": 13, \"completion_job\": 22}, {\"scene\": \"ferry\", \"pixels\": 1993728, \"missing\": 1301902, \"filled_changed\": 1301902, \"known_changed\": 689838, \"masked\": false, \"moved_pixels\": 197979, \"reconstruction_job\": 24, \"completion_job\": 33}]",
       "pass": true
     },
     {
       "id": "camera",
       "expected": "Original, rotated and translated captures match the pinned renderer",
-      "actual": "[{\"scene\": \"greenhouse\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 25969, \"studio_missing\": 25968, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00016372040506686426, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 92561, \"studio_missing\": 92561, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.000200491794578466, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 107494, \"studio_missing\": 107493, \"coverage_disagreement\": 3, \"overlap_rgb_mae\": 0.0001961430939309878, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"framed\", \"pixels\": 1993728, \"upstream_missing\": 1140310, \"studio_missing\": 1140308, \"coverage_disagreement\": 2, \"overlap_rgb_mae\": 0.00016560856852484168, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 95191, \"studio_missing\": 95190, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00012778047314713323, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 138611, \"studio_missing\": 138611, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.00012412337863836653, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 144520, \"studio_missing\": 144517, \"coverage_disagreement\": 3, \"overlap_rgb_mae\": 0.00012469110612346686, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"framed\", \"pixels\": 1993728, \"upstream_missing\": 1194498, \"studio_missing\": 1194498, \"coverage_disagreement\": 2, \"overlap_rgb_mae\": 0.00010218181105373637, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 94224, \"studio_missing\": 94223, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00011116404637128792, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 130140, \"studio_missing\": 130140, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 9.595668818116623e-05, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 129392, \"studio_missing\": 129392, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 8.788317062392029e-05, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"framed\", \"pixels\": 1993728, \"upstream_missing\": 1275171, \"studio_missing\": 1275171, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.00013035384342044773, \"overlap_rgb_p99\": 0.0}]",
+      "actual": "[{\"scene\": \"greenhouse\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 33601, \"studio_missing\": 33596, \"coverage_disagreement\": 11, \"overlap_rgb_mae\": 0.00019106793850821155, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 91178, \"studio_missing\": 91178, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.00016572495895870133, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 102066, \"studio_missing\": 102063, \"coverage_disagreement\": 5, \"overlap_rgb_mae\": 0.00019157447145228026, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"greenhouse\", \"pose\": \"framed\", \"pixels\": 1993728, \"upstream_missing\": 1025267, \"studio_missing\": 1025265, \"coverage_disagreement\": 2, \"overlap_rgb_mae\": 0.00016314544416347175, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 56301, \"studio_missing\": 56299, \"coverage_disagreement\": 2, \"overlap_rgb_mae\": 0.0001344066432507623, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 115224, \"studio_missing\": 115224, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 9.075233687267448e-05, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 111112, \"studio_missing\": 111112, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.00011476596571146071, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"observatory\", \"pose\": \"framed\", \"pixels\": 1993728, \"upstream_missing\": 1042967, \"studio_missing\": 1042969, \"coverage_disagreement\": 2, \"overlap_rgb_mae\": 0.0001076333048999098, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"original\", \"pixels\": 262144, \"upstream_missing\": 80599, \"studio_missing\": 80597, \"coverage_disagreement\": 2, \"overlap_rgb_mae\": 0.00022033104739871656, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"yaw\", \"pixels\": 262144, \"upstream_missing\": 126646, \"studio_missing\": 126646, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.00013776341102205691, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"translated\", \"pixels\": 262144, \"upstream_missing\": 119539, \"studio_missing\": 119539, \"coverage_disagreement\": 0, \"overlap_rgb_mae\": 0.0001355726190058787, \"overlap_rgb_p99\": 0.0}, {\"scene\": \"ferry\", \"pose\": \"framed\", \"pixels\": 1993728, \"upstream_missing\": 1301903, \"studio_missing\": 1301902, \"coverage_disagreement\": 1, \"overlap_rgb_mae\": 0.00017441790433515218, \"overlap_rgb_p99\": 0.0}]",
       "pass": true
     },
     {
       "id": "reopen",
       "expected": "Four World objects reopen with the moved camera and invalid inputs return errors",
-      "actual": "[[\"053a529a5e9747fdb525c5d07736e9ca\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}], [\"a4c88aae209c470b878f40a2a6e94a4c\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}], [\"ce09a7f59b99475f9a7d2617a6bfdfa0\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}]]",
+      "actual": "[[\"e2e203bf46dc42b5a40df295ff83c211\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}], [\"8627854347214ccba7ba28130ce9a15a\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}], [\"be873f8f1fc840d9946618ab5c0a8a2f\", true, \"Error: Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ\", {\"detail\": \"Missing World asset 0000000000000000000000000000000000000000000000000000000000000000.glb\"}]]",
       "pass": true
     },
     {
       "id": "identity",
       "expected": "The editor loads the measured bundle and its own scratch API on the requested host",
-      "actual": "{\"os\": \"Windows-11-10.0.26200-SP0\", \"python\": \"3.12.14 | packaged by Anaconda, Inc. | (main, Aug 27 2026, 14:37:13) [MSC v.1942 64 bit (AMD64)]\", \"backend_pid\": 18448, \"port\": 32489, \"build\": {\"head\": \"634354d5e79002dfcefe15897876ce98fce735dd\", \"bundle\": \"afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2\", \"browser\": \"157.0.4341.60\", \"desktop\": true}, \"native_sha256\": \"4ad080bc5393163e3b48a07121cf0b83f4ee5d6f65d39f41e696dd6173c8551f\", \"scratch\": \"C:\\\\Users\\\\dasdk\\\\PycharmProjects\\\\ai-generation\\\\artifacts\\\\panorama-world\\\\results\\\\desktop-vgqlclbf\\\\data\", \"closed\": true}",
+      "actual": "{\"os\": \"Windows-11-10.0.26200-SP0\", \"python\": \"3.12.14 | packaged by Anaconda, Inc. | (main, Aug 27 2026, 14:37:13) [MSC v.1942 64 bit (AMD64)]\", \"backend_pid\": 36776, \"port\": 23343, \"build\": {\"head\": \"f30f56784d6b825aedbb2e8f952d36535da86e63\", \"bundle\": \"afac1acfbdede1f2c6f7c605970e2981de876c292d6a01dc8d219e8a1211cfb2\", \"browser\": \"157.0.4341.60\", \"desktop\": true}, \"native_sha256\": \"4ad080bc5393163e3b48a07121cf0b83f4ee5d6f65d39f41e696dd6173c8551f\", \"scratch\": \"C:\\\\Users\\\\dasdk\\\\PycharmProjects\\\\ai-generation\\\\artifacts\\\\panorama-world\\\\results\\\\desktop-88fh0330\\\\data\", \"closed\": true}",
       "pass": true
     }
   ],
@@ -1075,17 +1103,17 @@
     },
     {
       "method": "POST",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
       "url": "/panoramas/assets",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
       "status": 200
     },
     {
@@ -1095,72 +1123,82 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/capture",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/generate",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/generate",
       "status": 200
     },
     {
@@ -1185,12 +1223,12 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/053a529a5e9747fdb525c5d07736e9ca/preview",
+      "url": "/panoramas/e2e203bf46dc42b5a40df295ff83c211/preview",
       "status": 200
     },
     {
@@ -1210,12 +1248,12 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
@@ -1225,72 +1263,82 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/capture",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/generate",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/generate",
       "status": 200
     },
     {
@@ -1315,12 +1363,12 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/a4c88aae209c470b878f40a2a6e94a4c/preview",
+      "url": "/panoramas/8627854347214ccba7ba28130ce9a15a/preview",
       "status": 200
     },
     {
@@ -1335,17 +1383,17 @@
     },
     {
       "method": "POST",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
       "url": "/panoramas/assets",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
-      "status": 200
-    },
-    {
-      "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
@@ -1355,72 +1403,87 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/capture",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/generate",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/capture",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/generate",
       "status": 200
     },
     {
@@ -1445,12 +1508,12 @@
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
       "method": "POST",
-      "url": "/panoramas/ce09a7f59b99475f9a7d2617a6bfdfa0/preview",
+      "url": "/panoramas/be873f8f1fc840d9946618ab5c0a8a2f/preview",
       "status": 200
     },
     {
@@ -1462,17 +1525,17 @@
   "actions": [
     {
       "action": "['\ud30c\ub178\ub77c\ub9c8', '\uc0c8 \ud30c\ub178\ub77c\ub9c8', ['\uc6d0\ubcf8 \uc0ac\uc9c4', 'input.png'], '\uc6d4\ub4dc \ubcf5\uc6d0', '\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc218\uc815 \uc0dd\uc131', ['3D \ud30c\uc77c \ucd94\uac00', 'triangle.obj'], '\uc800\uc7a5', ['3D \ud30c\uc77c \ucd94\uac00', 'amber.splat'], '\uc800\uc7a5', '\uc800\uc7a5', '\ud30c\ub178\ub77c\ub9c8', ['3D \ud30c\uc77c \ucd94\uac00', 'unsupported.fbx']]",
-      "actual": "053a529a5e9747fdb525c5d07736e9ca",
+      "actual": "e2e203bf46dc42b5a40df295ff83c211",
       "expected": "Reopened with four World objects"
     },
     {
       "action": "['\ud30c\ub178\ub77c\ub9c8', '\uc0c8 \ud30c\ub178\ub77c\ub9c8', ['\uc6d0\ubcf8 \uc0ac\uc9c4', 'input.png'], '\uc6d4\ub4dc \ubcf5\uc6d0', '\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc218\uc815 \uc0dd\uc131', ['3D \ud30c\uc77c \ucd94\uac00', 'triangle.obj'], '\uc800\uc7a5', ['3D \ud30c\uc77c \ucd94\uac00', 'amber.splat'], '\uc800\uc7a5', '\uc800\uc7a5', '\ud30c\ub178\ub77c\ub9c8', ['3D \ud30c\uc77c \ucd94\uac00', 'unsupported.fbx']]",
-      "actual": "a4c88aae209c470b878f40a2a6e94a4c",
+      "actual": "8627854347214ccba7ba28130ce9a15a",
       "expected": "Reopened with four World objects"
     },
     {
       "action": "['\ud30c\ub178\ub77c\ub9c8', '\uc0c8 \ud30c\ub178\ub77c\ub9c8', ['\uc6d0\ubcf8 \uc0ac\uc9c4', 'input.png'], '\uc6d4\ub4dc \ubcf5\uc6d0', '\ubcf5\uc6d0\ud55c \uc6d4\ub4dc \ubc30\uce58', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc800\uc7a5', '\ud604\uc7ac \ubdf0 \ucea1\ucc98', '\uc218\uc815 \uc0dd\uc131', ['3D \ud30c\uc77c \ucd94\uac00', 'triangle.obj'], '\uc800\uc7a5', ['3D \ud30c\uc77c \ucd94\uac00', 'amber.splat'], '\uc800\uc7a5', '\uc800\uc7a5', '\ud30c\ub178\ub77c\ub9c8', ['3D \ud30c\uc77c \ucd94\uac00', 'unsupported.fbx']]",
-      "actual": "ce09a7f59b99475f9a7d2617a6bfdfa0",
+      "actual": "be873f8f1fc840d9946618ab5c0a8a2f",
       "expected": "Reopened with four World objects"
     }
   ]
