@@ -155,6 +155,13 @@ class PanoramaCapture(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
 
 
+class PanoramaWorldState(SQLModel, table=True):
+    __tablename__ = "panorama_world_state"
+    owner: str = Field(primary_key=True)
+    revision: int = Field(primary_key=True)
+    fields: str
+
+
 class ChoiceComparison(SQLModel, table=True):
     """One run of the layout Choice comparison (comic phase 12): the frozen corpus asked of Jev and
     of local Mica, both raw answers per item, the metrics, the user's blind judgments and, once
@@ -266,6 +273,30 @@ class Store:
             for table, column in (("artifacts", "adherence"), ("jobs", "timings")):
                 if column not in {r[1] for r in c.execute(text(f"PRAGMA table_info({table})"))}:
                     c.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} JSON"))
+        self._split_world_documents()
+
+    def _split_world_documents(self):
+        """Upgrade early World saves, including immutable history, in one transaction."""
+        from studio.panorama import split_camera, split_scene
+
+        with Session(self._engine) as s:
+            for model in (PanoramaRevision, PanoramaScene, PanoramaCapture):
+                capture = model is PanoramaCapture
+                column = model.camera if capture else model.document
+                marker = "$.projection" if capture else "$.world"
+                for row in s.exec(select(model).where(func.json_type(column, marker).is_not(None))):
+                    if capture:
+                        document = json.loads(row.camera)
+                        fields = split_camera(document)
+                        row.camera = json.dumps(document)
+                        owner = "capture:" + row.id
+                    else:
+                        document = json.loads(row.document)
+                        fields = split_scene(document)
+                        row.document = json.dumps(document)
+                        owner = row.scene_id if model is PanoramaRevision else row.id
+                    s.merge(PanoramaWorldState(owner=owner, revision=row.revision, fields=json.dumps(fields)))
+            s.commit()
 
     def close(self) -> None:
         self._engine.dispose()
@@ -279,7 +310,19 @@ class Store:
             return list(s.exec(select(PanoramaCapture).where(PanoramaCapture.scene_id == scene_id)
                                .order_by(PanoramaCapture.created_at)))
 
-    def save_panorama(self, id: str, revision: int, document: str, title: str) -> PanoramaScene | None:
+    def panorama_fields(self, owner: str, revision: int) -> dict:
+        with Session(self._engine) as s:
+            fields = s.exec(select(PanoramaWorldState.fields).where(
+                PanoramaWorldState.owner == owner, PanoramaWorldState.revision <= revision
+            ).order_by(PanoramaWorldState.revision.desc()).limit(1)).first()
+            return json.loads(fields) if fields else {}
+
+    def save_panorama(self, id: str, revision: int, scene) -> PanoramaScene | None:
+        from studio.panorama import split_scene
+
+        flat = scene.model_dump(mode="json")
+        fields = split_scene(flat)
+        document, title = json.dumps(flat), scene.title
         with Session(self._engine, expire_on_commit=False) as s:
             if revision == 0:
                 row = PanoramaScene(id=id, document=document, title=title)
@@ -291,6 +334,7 @@ class Store:
                     return None
                 row = s.get(PanoramaScene, id)
             s.add(PanoramaRevision(scene_id=id, revision=revision + 1, document=document))
+            s.add(PanoramaWorldState(owner=id, revision=revision + 1, fields=json.dumps(fields)))
             s.commit()
             return row
 

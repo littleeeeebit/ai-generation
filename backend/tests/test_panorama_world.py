@@ -370,3 +370,32 @@ def test_gaussian_file_encodings_retain_the_same_position_and_anisotropic_axes()
             (splat,) = load_asset(suffix, data)
             np.testing.assert_allclose(splat["xyz"][0], floats)
             assert np.ptp(np.linalg.svd(splat["transform"][0], compute_uv=False)) > 0.1
+
+
+@pytest.mark.parametrize("packing", ["together", "reversed", "separate"])
+@pytest.mark.parametrize("middle,opacity", [("mesh", 1.0), ("plane", 0.5)])
+def test_surfaces_occlude_individual_gaussians_at_each_ray_depth(packing, middle, opacity):
+    import trimesh
+
+    camera = Camera(width=33, height=33)
+    records = [struct.pack("<6f8B", 0, 0, z, .15, .15, .15, *rgb, 128, 255, 128, 128, 128)
+               for z, rgb in [(1, (255, 0, 0)), (3, (0, 0, 255))]]
+    groups = records if packing == "separate" else [b"".join(reversed(records) if packing == "reversed" else records)]
+    geometry, objects = {}, []
+    for index, data in enumerate(groups):
+        name = str(index) * 64 + ".splat"
+        geometry[name] = load_asset(".splat", data)
+        objects.append(WorldObject(id=str(index), geometry=name))
+    if middle == "plane":
+        surface = WorldObject(id="surface", image=1, position=(0, 0, -2), opacity=opacity)
+    else:
+        name = "a" * 64 + ".obj"
+        mesh = trimesh.Trimesh(vertices=[[-1, -1, -2], [1, -1, -2], [0, 1, -2]], faces=[[0, 1, 2]])
+        mesh.visual.face_colors = [0, 255, 0, 255]
+        geometry[name] = [mesh]
+        surface = WorldObject(id="surface", geometry=name, opacity=opacity)
+    scene = Scene(world=[surface, *objects], background_color="#000000")
+    frame, _ = render(scene, {1: Image.new("RGB", (32, 32), "lime")}, camera, geometry=geometry)
+    alpha = 128 / 255
+    expected = np.array([alpha, (1-alpha)*opacity, (1-alpha)*(1-opacity)*alpha]) * 255
+    np.testing.assert_allclose(frame.getpixel((16, 16))[:3], expected, atol=1)

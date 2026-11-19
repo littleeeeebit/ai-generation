@@ -234,7 +234,7 @@ def harmonics(v):
     )
 
 
-def hits(source, eye, rays):
+def fragments(source, eye, rays):
     flip = np.array([1, -1, -1])
     direction = (rays * flip).reshape(-1, 3)
     offset = source["xyz"] - eye * flip
@@ -248,22 +248,19 @@ def hits(source, eye, rays):
         )
     rgba = np.clip(rgba, 0, 1)
     tree = cKDTree(direction)
-    color = np.zeros((len(direction), 4), np.float32)
-    depth = np.full(len(direction), np.inf, np.float32)
     # Select rays in the circumscribed cone, then evaluate the full oriented Gaussian along each ray.
     radius = source["radius"]
     angle = np.arcsin(np.minimum(1, radius / np.maximum(length, 1e-12)))
     reach = np.where(length <= radius, 2.01, 2 * np.sin(angle / 2) + 1e-6)
     candidates = tree.query_ball_point(centers, reach, return_length=True) > 0
-    for i in np.flatnonzero(candidates)[np.argsort(-length[candidates], kind="stable")]:
+    for i in np.flatnonzero(candidates):
         idx = np.asarray(tree.query_ball_point(centers[i], reach[i]))
         local = direction[idx] @ source["transform"][i]
         center = offset[i] @ source["transform"][i]
         t = (local @ center) / np.square(local).sum(1)
         d2 = np.square(t[:, None] * local - center).sum(1)
         alpha = np.where((t > 0) & (d2 <= 12.25), rgba[i, 3] * np.exp(-0.5 * d2), 0)
-        color[idx] *= 1 - alpha[:, None]
-        color[idx, :3] += alpha[:, None] * rgba[i, :3]
-        color[idx, 3] += alpha
-        depth[idx] = np.where(alpha > 0, np.minimum(depth[idx], t), depth[idx])
-    return color.reshape(*rays.shape[:2], 4), depth.reshape(rays.shape[:2])
+        hit = alpha > 0
+        if hit.any():
+            color = alpha[hit, None] * np.append(rgba[i, :3], 1)
+            yield idx[hit], t[hit], color

@@ -412,6 +412,64 @@ def mesh_hits(mesh, origin, rays):
     return color.reshape(*rays.shape[:2], 4), depth.reshape(rays.shape[:2])
 
 
+def _fragments(layers, rays):
+    from studio.panorama_splat import fragments
+
+    for source, eye, rotation, obj in layers:
+        local = rays @ rotation
+        if isinstance(source, dict):
+            for indices, distance, color in fragments(source, eye, local):
+                yield indices, distance * obj.scale, color * obj.opacity
+        else:
+            if obj.image:
+                color, distance = plane_hits(source, eye, local, obj)
+            else:
+                color, distance = mesh_hits(source, eye, local)
+            color = color.reshape(-1, 4)
+            hit = np.flatnonzero(color[:, 3] > 0)
+            if hit.size:
+                yield hit, distance.ravel()[hit] * obj.scale, color[hit] * obj.opacity
+
+
+def _over(layers, rays, dst, coverage):
+    parts = []
+    samples = 0
+    for part in _fragments(layers, rays):
+        samples += len(part[0])
+        if samples > 262144 and len(dst) > 1:
+            # Subdivide by actual overdraw, so a dense cloud cannot exhaust a strip's memory.
+            parts.clear()
+            mid = len(dst) // 2
+            for s in (slice(None, mid), slice(mid, None)):
+                _over(layers, rays[s], dst[s], coverage[s])
+            return
+        parts.append(part)
+    if not parts:
+        return
+    pixels, depth, color = (np.concatenate(values) for values in zip(*parts))
+    # At equal depth the later scene layer is on top, as for directional stickers.
+    order = np.lexsort((-np.arange(len(pixels)), depth, pixels))
+    pixels, color = pixels[order], color[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(pixels)) + 1]
+    counts = np.diff(np.r_[starts, len(color)])
+    indices = np.arange(len(color))
+    # An opaque sample contributes its color and ends that ray.
+    last = np.minimum.reduceat(np.where(color[:, 3] >= 1, indices, len(color)), starts)
+    visible = indices <= np.repeat(last, counts)
+    color, pixels = color[visible], pixels[visible]
+    starts = np.r_[0, np.flatnonzero(np.diff(pixels)) + 1]
+    counts = np.diff(np.r_[starts, len(color)])
+    alpha = color[:, 3]
+    # Exclusive per-ray product of the transparency of nearer fragments.
+    log_trans = np.log1p(-np.where(alpha >= 1, 0, alpha).astype(np.float64))
+    prefix = np.r_[0., np.cumsum(log_trans)[:-1]]
+    weight = np.exp(prefix - np.repeat(prefix[starts], counts))
+    blended = np.add.reduceat(color * weight[:, None], starts, axis=0)
+    hit = pixels[starts]
+    coverage[hit] = blended[:, 3].clip(0, 1)
+    dst[hit] = blended + dst[hit] * (1 - coverage[hit, None])
+
+
 def composite(scene, images, geometry, camera, sky, painted):
     camera_pose = camera or scene.camera
     origin = np.asarray(camera_pose.position)
@@ -443,26 +501,10 @@ def composite(scene, images, geometry, camera, sky, painted):
             if camera
             else pano.erp_rays(width, height, scene.coverage, start, stop)
         ) * FLIP
-        colors, depths = [], []
-        for source, eye, rotation, obj in layers:
-            local = rays @ rotation
-            if obj.image:
-                col, distance = plane_hits(source, eye, local, obj)
-            elif isinstance(source, dict):
-                from studio.panorama_splat import hits
-
-                col, distance = hits(source, eye, local)
-            else:
-                col, distance = mesh_hits(source, eye, local)
-            colors.append(col * obj.opacity)
-            depths.append(np.where(col[..., 3] > 0, distance * obj.scale, np.inf))
-        if colors:
-            order = np.argsort(-np.stack(depths), axis=0, kind="stable")
+        if layers:
             dst = output[start:stop] / 255
             coverage = np.zeros(dst.shape[:2])
-            for layer in np.take_along_axis(np.stack(colors), order[..., None], axis=0):
-                dst = layer + dst * (1 - layer[..., 3:])
-                coverage += (1 - coverage) * layer[..., 3]
+            _over(layers, rays.reshape(-1, 1, 3), dst.reshape(-1, 4), coverage.ravel())
             output[start:stop] = np.rint(np.clip(dst, 0, 1) * 255)
             if has_depth:
                 mask[start:stop] = np.maximum(

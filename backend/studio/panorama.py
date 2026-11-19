@@ -192,6 +192,59 @@ class Scene(Model):
                 | (set(self.legacy.layers.values()) if self.legacy else set()))
 
 
+def split_camera(camera):
+    """Keep the still release's camera readable in its existing database column."""
+    extras = {}
+    for key, default in (("projection", "perspective"), ("erp_range", 360),
+                         ("position", [0, 0, 0]), ("curve", 1)):
+        value = camera.pop(key, default)
+        if value != default:
+            extras[key] = value
+    if camera.get("hfov", 90) > 179:
+        extras["hfov"], camera["hfov"] = camera["hfov"], 179
+    return extras
+
+
+def split_scene(document):
+    extras = {}
+    if world := document.pop("world", []):
+        extras["world"] = world
+    if fields := split_camera(document["camera"]):
+        extras["camera"] = fields
+    for sticker in document["stickers"]:
+        if fields := split_camera(sticker["camera"]):
+            extras.setdefault("stickers", {})[sticker["id"]] = fields
+    for index, shot in enumerate((document.get("legacy") or {}).get("shots", [])):
+        if fields := split_camera(shot):
+            extras.setdefault("shots", {})[str(index)] = fields
+    if source := document.get("upstream"):
+        if fields := split_scene(source["snapshot"]):
+            extras["upstream"] = {source["id"]: fields}
+    return extras
+
+
+def restore_camera(camera, fields):
+    # The still editor can change the projected lens while World support is rolled back.
+    if "hfov" in fields and camera.get("hfov") != 179:
+        fields = {k: v for k, v in fields.items() if k != "hfov"}
+    if camera.get("sampling") == "legacy":
+        fields = {k: v for k, v in fields.items() if k not in ("curve", "hfov")}
+    camera.update(fields)
+
+
+def restore_scene(document, fields):
+    if "world" in fields:
+        document["world"] = fields["world"]
+    restore_camera(document["camera"], fields.get("camera", {}))
+    for sticker in document["stickers"]:
+        restore_camera(sticker["camera"], fields.get("stickers", {}).get(sticker["id"], {}))
+    for index, shot in enumerate((document.get("legacy") or {}).get("shots", [])):
+        restore_camera(shot, fields.get("shots", {}).get(str(index), {}))
+    if source := document.get("upstream"):
+        restore_scene(source["snapshot"], fields.get("upstream", {}).get(source["id"], {}))
+    return document
+
+
 def inherit(base, local, upstream):
     """Apply local field overrides to a newer input; sticker identity survives reordering."""
     if local == base:
