@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -77,6 +78,7 @@ def verify_edit(edit, stage):
     if not (all(edit[key] == stage[key] for key in ("head", "desktop", "bundle", "environment", "host", "scene"))
             and required <= posts
             and not edit["errors"] and job["status"] == "done" and job["pipeline"] == "panorama.edit"
+            and edit.get("stored_tags", 0) > 0
             and params["mode"] == "capture" and params["scene_id"] == capture["scene_id"] == stage["scene"]
             and params["source"] == capture["image"] and params["capture_id"] == capture["id"]
             and job["timings"]["steps"] == params["steps"] == 25
@@ -173,7 +175,18 @@ def run(shared, surface):
         assert (root / "data/studio.db").is_file()
         rejected = check_rejections(root, stage)
         from studio.engine.catalogue import ENTRIES
-        for name in ("qwen21-transformer", "qwen21-encoder", "qwen21-vae", "qwen21-configs"):
+        for name in ("qwen21-transformer", "qwen21-encoder", "qwen21-vae", "qwen21-configs", "pixai-tagger-v1.0"):
+            if name == "pixai-tagger-v1.0":
+                endpoint = f"/panoramas/{stage['scene']}"
+                with httpx.Client(base_url=stage["host"], trust_env=False, timeout=120) as api:
+                    revision = api.get(endpoint).json()["revision"]
+                    refusal = api.post(endpoint + "/generate", json=dict(revision=revision, capture=stage["capture"]["id"],
+                                                                         prompt="Warm coastal station"))
+                    assert refusal.status_code == 422 and name in refusal.text
+                    model, = (m for m in api.get("/models").json() if m["name"] == name)
+                    assert not model["present"] and model["fetch"] and "panorama.edit" in model["pipelines"]
+                    rejected += f"; missing {name} returned 422 with recovery in Models"
+                    stage["requests"].append(dict(method="POST", url=endpoint + "/generate", status=422))
             entry = ENTRIES[name]
             for filename in entry.files:
                 relative = Path(entry.dir) / entry.saved(filename)
@@ -182,6 +195,9 @@ def run(shared, surface):
                 target.hardlink_to(repo / "models" / relative)
         runtime.command([node, "tools/verify_panorama_edit.mjs", *(["--desktop"] if desktop else [])], timeout=1800)
         edit = json.loads((root / "native-edit.json").read_text(encoding="utf-8"))
+        with closing(sqlite3.connect((root / "data/studio.db").as_uri() + "?mode=ro", uri=True)) as db:
+            edit["stored_tags"], = db.execute("SELECT COUNT(*) FROM artifact_tag WHERE artifact_id=?",
+                                              (edit["artifact"]["id"],)).fetchone()
         verify_edit(edit, stage)
         sample = edit["sample"]
         with httpx.Client(base_url=stage["host"], trust_env=False) as api:
@@ -207,6 +223,7 @@ def run(shared, surface):
                "ownership": "Create, select and legacy import each kept their chosen scene and history after all three older GET responses arrived",
                "identity": f"{surface} {stage['browser']}, {platform.platform()}, Python {platform.python_version()}, API port {url.port}, PID {listener}, build {head}, JS SHA256 {bundle}, native SHA256 {native_digest}",
                "cleanup": "Isolated synthetic store, blank settings file and owned servers closed"}
+    actuals["generation"] += f"; {edit['stored_tags']} tags stored for the generated artifact"
     receipt = dict(flow=flow_id, head=head, build_head=stage["head"], environment_id=environment,
                    test_scope=scope, browser_tool=browser_tool, observations=[
                        {**a, "pass": True, "actual": actuals[a["id"]]} for a in flow["assertions"]],

@@ -377,7 +377,7 @@ def specs(s: Settings) -> list[Spec]:
         # Needed only in the image window's Turbo mode.
         fetched("anima-turbo-lora", "Anima 터보 LoRA (10단계, CFG 1)", "image"),
         fetched("face-yolo", "얼굴 검출기 (YOLOv9c)", "image", ("detail.face",)),
-        fetched("pixai-tagger-v1.0", "PixAI Tagger v1.0", "image", ("tags.backfill",), TAGGER),
+        fetched("pixai-tagger-v1.0", "PixAI Tagger v1.0", "image", ("tags.backfill", "panorama.edit"), TAGGER),
         fetched("lllite-inpainting", "LLLite 부분 다시 그리기", "control", ("inpaint.anima", "detail.face")),
         fetched("lllite-pose", "LLLite 포즈 제어", "control"),
         fetched("lllite-depth", "LLLite 깊이 제어", "control"),

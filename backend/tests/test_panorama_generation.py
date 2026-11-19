@@ -13,7 +13,7 @@ def test_large_cache_is_refused_before_model_validation_without_reducing_baselin
     checks = []
     monkeypatch.setattr(qwen21, 'missing', lambda *args: checks.append(args) or [])
     source = ArtifactRef('image', tmp_path / 'synthetic.png', 2880, 1440)
-    context = {'artifacts': lambda id: source, 'models_dir': tmp_path}
+    context = {'artifacts': lambda id: source, 'models_dir': tmp_path, 'tagger_available': lambda: True}
     data = {'source': 1, 'prompt': 'synthetic', 'scene_id': 'scene', 'scene_revision': 1}
     with pytest.raises(ValueError, match='2 megapixels'):
         EditRequest.model_validate({**data, 'cache': True}, context=context)
@@ -36,7 +36,7 @@ def test_native_mask_and_alignment_keep_geometry_and_processing_receipt(tmp_path
     monkeypatch.setattr(qwen21, 'missing', lambda *args: [])
     request = EditRequest.model_validate({'source': 1, 'mask': 2, 'prompt': 'synthetic', 'scene_id': 'scene',
                                          'scene_revision': 1, 'mode': mode, 'seam_shift': shift},
-                                        context={'artifacts': refs.get, 'models_dir': tmp_path})
+                                         context={'artifacts': refs.get, 'models_dir': tmp_path, 'tagger_available': lambda: True})
     output_size = qwen21.reference_size(*size)
     generated = Image.new('RGBA', output_size, (20, 160, 30, 255))
     model = SimpleNamespace(run=lambda *args: generated)

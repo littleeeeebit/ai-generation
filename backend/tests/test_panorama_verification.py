@@ -71,7 +71,7 @@ def test_station_comparison_requires_measured_head_and_matching_controls(monkeyp
 
 @pytest.mark.parametrize("section,field,value", [
     ("edit", "head", "previous"), ("edit", "desktop", False), ("edit", "errors", ["page error"]),
-    ("job", "status", "failed"), ("job", "pipeline", "panorama"), ("artifact", "job_id", 99),
+    ("job", "status", "failed"), ("job", "pipeline", "panorama"), ("edit", "stored_tags", 0), ("artifact", "job_id", 99),
     ("artifact", "id", 1), ("artifact", "parent_ids", "[]"), ("sticker", "asset", 1),
     ("sticker", "capture", "older"), ("sticker", "camera", {"yaw": 50}), ("edit", "editor_yaw", 179),
     ("edit", "result_sha256", "1" * 64), ("edit", "requests", []),
@@ -86,7 +86,7 @@ def test_native_edit_requires_one_generated_return(monkeypatch, section, field, 
     capture = dict(id="frame", image=1, scene_id="village", camera='{"yaw":179}')
     request = dict(mode="capture", scene_id="village", source=1, capture_id="frame", steps=25)
     job = dict(id=3, pipeline="panorama.edit", status="done", timings={"steps":25}, request_json=json.dumps(request))
-    edit = dict(**stage, capture=capture, job=job, artifact=dict(id=2, job_id=3, parent_ids="[1]"),
+    edit = dict(**stage, capture=capture, job=job, stored_tags=1, artifact=dict(id=2, job_id=3, parent_ids="[1]"),
                 sticker=dict(asset=2, capture="frame", camera={"yaw":179}), editor_yaw=50, errors=[],
                 source_sha256="1"*64, result_sha256="2"*64, export_sha256="3"*64,
                 requests=[dict(method="POST", url=f"/panoramas/village/{r}", status=200)

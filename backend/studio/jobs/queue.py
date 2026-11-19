@@ -69,6 +69,7 @@ class JobQueue:
         # `characters`: whether a sheet exists (its content is read only when the job runs).
         self.context = {
             "models_dir": data_dir / "models",
+            "tagger_available": lambda: self.tagger is not None and self.tagger.available,
             "loras_dir": loras_dir,
             "artifacts": self._artifact,
             "pipelines": pipelines,
@@ -167,10 +168,13 @@ class JobQueue:
                 end = {"status": "failed", "error": repr(e)}
             # What was saved is tagged however the job ended, once a stopped job's frames have let
             # go of what they held on the GPU, and before the job is reported.
+            arts = self._saved.pop(id, [])
             try:
-                await asyncio.to_thread(timing.run, rec, self._tag_and_measure, loop, self._saved.pop(id, []))
-            except Exception:
-                log.exception("tagging what job %s saved failed", id)  # the job keeps its ending
+                await asyncio.to_thread(timing.run, rec, self._tag_and_measure, loop, arts)
+            except Exception as e:
+                log.exception("tagging what job %s saved failed", id)
+                if end["status"] == "done" and any(a.pipeline == "panorama.edit" for a in arts):
+                    end = {"status": "failed", "error": repr(e)}
             self._set(id, **end, timings=rec.summary(time.perf_counter() - t0, self._peak, self._memory()))
         finally:
             self._saved.pop(id, None)
@@ -259,18 +263,25 @@ class JobQueue:
         PixAI does not fit beside Anima on a 10 GB card), else on the CPU."""
         arts = [a for a in arts if a.kind in ("image", "video")]
         if not arts or self.tagger is None or not self.tagger.available:
+            if any(a.pipeline == "panorama.edit" for a in arts):
+                raise RuntimeError("Missing panorama output tagger: pixai-tagger-v1.0; open Models to recover")
             return
         with timing.phase("tagging"):
             self.engine.lend_if_cheap()
             for art in arts:
-                if (found := self._find_tags(art, None)) is not None:
+                found = self._find_tags(art, None)
+                if art.pipeline == "panorama.edit" and not found:
+                    raise RuntimeError("PixAI did not produce tags for the saved panorama edit")
+                if found is not None:
                     self._on_loop(loop, lambda: self._store_tags(art, found))  # noqa: B023
 
     def _store_tags(self, art: Artifact, found: list) -> None:
-        """On the event loop. A failure is logged, the job and the artifact kept."""
+        """Store tags on the event loop. Panorama edits require successful tagging."""
         try:
             self.store.set_tags(art.id, found, self.tagger.vocabulary())
         except Exception:
+            if art.pipeline == "panorama.edit":
+                raise
             log.exception("storing the tags of artifact %s failed", art.id)
 
     def _find_tags(self, art: Artifact, image) -> list | None:
@@ -282,6 +293,8 @@ class JobQueue:
         try:
             return self.tagger.tag(image if image is not None else load_still(self.data_dir / art.path))
         except Exception:
+            if art.pipeline == "panorama.edit":
+                raise
             log.exception("tagging artifact %s failed", art.id)
             return None
 

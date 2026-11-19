@@ -77,7 +77,10 @@ def check(candidate):
     assert {"test_receipt_requires_observed_build_host_and_actions", "test_native_edit_requires_one_generated_return",
             "test_station_comparison_requires_measured_head_and_matching_controls", "test_reviewed_tree_allows_only_retained_observations",
             "test_rejected_generation_preserves_storage", "test_capture_uses_original_text_to_image_pixels",
-            "test_each_panorama_edit_releases_the_tagger_before_generation"} <= cases
+            "test_each_panorama_edit_releases_the_tagger_before_generation",
+            "test_missing_panorama_tagger_refuses_submission_with_recovery",
+            "test_panorama_edit_requires_stored_tags_for_completion",
+            "test_partial_image_batch_leaves_nothing_and_retries_once"} <= cases
     print(f"Station ({station['host']['gpu']['name']}), baseline {pair['before_head']}: "
           f"{pair['before']['host']['backend_rss_peak_gib']:.2f} GiB RSS. "
           f"Measured {head}: " + ", ".join(

@@ -259,10 +259,8 @@ def router(settings: Settings):
         capture_id = uuid.uuid4().hex
         params = {"scene": id, "revision": revision, "capture": capture_id, "camera": scene.camera.model_dump(),
                   "resolved_scene": scene.model_dump()}
-        image_row = await save_image(request, image, params, scene.assets())
-        mask_row = await save_image(request, mask, params, [image_row.id], "mask")
-        return store(request).add(PanoramaCapture(id=capture_id, scene_id=id, revision=revision,
-                                                  camera=scene.camera.model_dump_json(), image=image_row.id, mask=mask_row.id))
+        return await asyncio.to_thread(store_batch, request.app.state.queue, asyncio.get_running_loop(),
+                                       [image, mask], params, scene.assets())
 
     @routes.post("/{id}/reinsert", response_model=Saved)
     def reinsert(id: str, body: Reinsert, request: Request):
@@ -301,36 +299,45 @@ def router(settings: Settings):
         image, _ = await draw(request, scene)
         prepared, mask, blurred, shift = await asyncio.to_thread(pano.seam_prepare, image, body.width, body.offset, body.blur)
         params = {"scene": id, "revision": body.revision, "seam_shift": shift}
-        return [await save_image(request, im, params, scene.assets(), "image" if i == 0 else "mask")
-                for i, im in enumerate((prepared, mask, blurred))]
+        return await asyncio.to_thread(store_batch, request.app.state.queue, asyncio.get_running_loop(),
+                                       [prepared, mask, blurred], params, scene.assets())
 
     @routes.get("/{id}/edits", response_model=list[Job])
     def edits(id: str, request: Request):
         found(request, id)
         return store(request).panorama_jobs(id)
 
-    def store_edit(queue, loop, payload, inputs, params, parents, mask_index):
+    def store_batch(queue, loop, inputs, params, parents, payload=None, mask_index=None):
         pngs = [storage.encode_png(image, {"pipeline": "panorama", "request": params}) for image in inputs]
-        # Reserve real IDs in a single transaction. Validation precedes every file write.
+        capture_id = params.get("capture")
+        job = None
         with ExitStack() as cleanup, queue.store.transaction() as session:
-            rows, refs = [], {}
+            rows = []
             for index, image in enumerate(inputs):
                 owner = Job(pipeline="panorama", request_json=json.dumps(params), status="done",
                             progress=1, finished_at=now())
                 session.add(owner)
                 session.flush()
                 row = Artifact(job_id=owner.id, kind="mask" if index else "image", pipeline="panorama",
-                               parent_ids=json.dumps(sorted(parents)), request_json=owner.request_json,
+                               parent_ids=json.dumps([rows[0].id] if capture_id and index else sorted(parents)),
+                               request_json=owner.request_json,
                                width=image.width, height=image.height)
                 session.add(row)
                 session.flush()
                 rows.append(row)
-                refs[row.id] = ArtifactRef(row.kind, settings.outputs_dir, row.width, row.height)
-            edit = EditRequest.model_validate(dict(payload, source=rows[0].id,
-                mask=rows[mask_index].id if mask_index is not None else None),
-                context={**queue.context, "artifacts": refs.get})
-            job = Job(pipeline="panorama.edit", request_json=edit.model_dump_json())
-            session.add(job)
+            result = rows
+            if capture_id:
+                result = PanoramaCapture(id=capture_id, scene_id=params["scene"], revision=params["revision"],
+                                         camera=json.dumps(params["camera"]), image=rows[0].id, mask=rows[1].id)
+                session.add(result)
+            elif payload is not None:
+                refs = {r.id: ArtifactRef(r.kind, settings.outputs_dir, r.width, r.height) for r in rows}
+                edit = EditRequest.model_validate(dict(payload, source=rows[0].id,
+                    mask=rows[mask_index].id if mask_index is not None else None),
+                    context={**queue.context, "artifacts": refs.get})
+                job = Job(pipeline="panorama.edit", request_json=edit.model_dump_json())
+                session.add(job)
+                result = job
             for row, encoded in zip(rows, pngs, strict=True):
                 row.path = storage.write_png(settings.data_dir, row.id, encoded)
                 cleanup.callback((settings.data_dir / row.path).unlink, missing_ok=True)
@@ -340,11 +347,12 @@ def router(settings: Settings):
             for row in rows:
                 queue.hub.publish("artifact.created", id=row.id, job_id=row.job_id)
                 queue.hub.publish("job.updated", id=row.job_id, pipeline=row.pipeline, status="done", progress=1)
-            queue.enqueue(job)
+            if job is not None:
+                queue.enqueue(job)
 
         # A client disconnect after commit must still wake the worker.
         loop.call_soon_threadsafe(publish)
-        return job
+        return result
 
     @routes.post("/{id}/generate", response_model=Job)
     async def generate(id: str, body: Generate, request: Request):
@@ -365,7 +373,7 @@ def router(settings: Settings):
                 raise ValueError("Panorama seam repair and outpainting require a 360° panorama")
             # Hash cold model files before rendering or acquiring SQLite's writer lock.
             await asyncio.to_thread(check_workload, body.prompt, scene.width, scene.height, body.mode, body.cache,
-                                    queue.context.get("models_dir"))
+                                    queue.context)
             image, mask = await draw(request, scene)
             params = {"scene": id, "revision": body.revision}
             if body.mode == "seam":
@@ -375,8 +383,8 @@ def router(settings: Settings):
             else:
                 params["resolved_scene"] = scene.model_dump()
                 inputs, mask_index = ([image, mask], 1) if body.use_mask else ([image], None)
-            return await asyncio.to_thread(store_edit, queue, asyncio.get_running_loop(), payload,
-                                           inputs, params, scene.assets(), mask_index)
+            return await asyncio.to_thread(store_batch, queue, asyncio.get_running_loop(), inputs, params,
+                                           scene.assets(), payload, mask_index)
         except ValidationError as e:
             raise HTTPException(422, json.loads(e.json(include_url=False))) from None
         except ValueError as e:

@@ -252,6 +252,7 @@ def test_catalogue_presence_fetch_and_location(tmp_path):
     assert sam["present"] and sam["fetch"] is None and sam["size"] == 40 and sam["location"] == "data"
     tagger = by["pixai-tagger-v1.0"]
     assert not tagger["present"] and tagger["fetch"] == "python tools/fetch_models.py pixai-tagger-v1.0"
+    assert "panorama.edit" in tagger["pipelines"]
     assert tagger["title"] == "PixAI Tagger v1.0" and tagger["resident"] == "pixai-tagger" and tagger["residency"] is None
     wan = by["wan22-i2v"]
     assert [f["present"] for f in wan["files"]] == [True, False, False, False]
@@ -455,6 +456,29 @@ def test_tags_are_stored_before_the_job_is_reported_done(settings, fake):
 class DuplicateTagger(FakeTagger):
     def tag(self, image):
         return [Tag("smile", 0, 0.9), Tag("smile", 0, 0.8)]  # the store refuses the second row
+
+
+@pytest.mark.parametrize("failure", ["unavailable", "inference", "empty", "storage"])
+def test_panorama_edit_requires_stored_tags_for_completion(settings, fake, monkeypatch, failure):
+    class Tagger(FakeTagger):
+        def unload(self):
+            self.available = failure != "unavailable"
+
+        def tag(self, image):
+            if failure == "empty":
+                return []
+            if failure == "storage":
+                return DuplicateTagger().tag(image)
+            return super().tag(image)
+
+    monkeypatch.setattr(fake, "name", "panorama.edit")
+    app = create_app(settings, registry(fake), ModelRegistry({}), tagger=Tagger(fail=failure == "inference"))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        job = client.post("/jobs", json={"pipeline": fake.name, "request": {"prompt": "station"}}).json()
+        result = wait_for(client, job["id"], "failed", "done")
+        assert result["status"] == "failed" and result["error"]
+        art, = app.state.store.artifacts(None, 10)
+        assert not app.state.store.tags(art.id)
 
 
 def test_a_tag_storing_failure_keeps_the_job_and_the_upload(settings, fake):

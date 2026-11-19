@@ -207,6 +207,67 @@ def test_rejected_generation_preserves_storage(client, settings, mode, width, ca
         assert snapshot() == before
 
 
+@pytest.mark.parametrize(("operation", "failed_write", "expected"), [
+    ("capture", 2, 2), ("seam", 2, 3), ("seam", 3, 3),
+])
+def test_partial_image_batch_leaves_nothing_and_retries_once(client, settings, monkeypatch, operation, failed_write, expected):
+    from sqlmodel import select
+    from studio import storage
+    from studio.jobs.store import Artifact, Job, PanoramaCapture
+
+    background = upload(client)
+    scene = client.post("/panoramas", json={"width": 128, "background": background["id"],
+                                           "camera": {"width": 64, "height": 64}}).json()
+    base = f"/panoramas/{scene['id']}"
+    def submit():
+        if operation == "capture":
+            return client.post(base + "/capture?revision=1")
+        return client.post(base + "/seam", json={"revision": 1, "width": 32})
+
+    def snapshot():
+        with client.app.state.store.transaction() as session:
+            return tuple(session.exec(select(model.id)).all() for model in (Job, Artifact, PanoramaCapture)) + (
+                sorted(settings.outputs_dir.rglob("*.png")),)
+
+    before = snapshot()
+    write, calls = storage.write_png, []
+    def interrupted(*args):
+        calls.append(args[1])
+        if len(calls) == failed_write:
+            raise OSError("interrupted write")
+        return write(*args)
+
+    with monkeypatch.context() as m:
+        m.setattr(storage, "write_png", interrupted)
+        with pytest.raises(OSError, match="interrupted write"):
+            submit()
+    assert snapshot() == before
+    assert submit().status_code == 200
+    after = snapshot()
+    assert tuple(len(after[i]) - len(old) for i, old in enumerate(before)) == (
+        expected, expected, int(operation == "capture"), expected)
+
+
+@pytest.mark.parametrize("mode", ["capture", "outpaint", "seam"])
+def test_missing_panorama_tagger_refuses_submission_with_recovery(client, monkeypatch, mode):
+    from studio.engine import qwen21
+    from studio.pipelines.panorama_edit import PanoramaEdit
+
+    queue = client.app.state.queue
+    monkeypatch.setitem(queue.pipelines, "panorama.edit", PanoramaEdit())
+    monkeypatch.setattr(qwen21, "missing", lambda *args: [])
+    scene = client.post("/panoramas", json={"width": 128, "camera": {"width": 64, "height": 64}}).json()
+    base = f"/panoramas/{scene['id']}"
+    capture = client.post(base + "/capture?revision=1").json()
+    before = [j.id for j in queue.store.jobs()]
+    response = client.post(base + "/generate", json=dict(revision=1, capture=capture["id"], prompt="station", mode=mode))
+    assert response.status_code == 422 and "pixai-tagger-v1.0" in response.text
+    direct = client.post("/jobs", json={"pipeline": "panorama.edit", "request": {
+        "source": capture["image"], "scene_id": scene["id"], "scene_revision": 1, "prompt": "station", "mode": mode}})
+    assert direct.status_code == 422 and "pixai-tagger-v1.0" in direct.text
+    assert [j.id for j in queue.store.jobs()] == before
+
+
 def test_prepared_edit_commits_files_with_job_or_rolls_back(client, settings, fake, monkeypatch):
     from studio import storage
     from studio.engine import qwen21
@@ -217,6 +278,7 @@ def test_prepared_edit_commits_files_with_job_or_rolls_back(client, settings, fa
     uri = f"/panoramas/{scene['id']}/generate"
     data = dict(revision=1, mode="seam", prompt="synthetic")
     monkeypatch.setattr(qwen21, "missing", lambda *args: [])
+    monkeypatch.setitem(client.app.state.queue.context, "tagger_available", lambda: True)
     monkeypatch.setattr(fake, "Request", EditRequest)
     monkeypatch.setitem(client.app.state.queue.pipelines, "panorama.edit", fake)
     write = storage.write_png
