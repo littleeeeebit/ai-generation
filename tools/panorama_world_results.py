@@ -36,7 +36,9 @@ def compare(run: str, case: str):
         receipt = json.loads((path / "receipt.json").read_bytes())
         assert receipt["reopened"] and receipt["source"]["name"] == row["name"]
         files = [folder / row[k]["file"] for k in ("moss", "anima")]
-        files += [path / f"{k}.png" for k in ("before", "image", "mask", "completed")]
+        shot_name = "conditioning-image" if receipt.get("conditioning") else "image"
+        mask_name = "conditioning-mask" if receipt.get("conditioning") else "mask"
+        files += [path / f"{k}.png" for k in ("before", shot_name, mask_name, "completed")]
         images = []
         for file in files:
             with Image.open(file) as im:
@@ -44,7 +46,11 @@ def compare(run: str, case: str):
         before, shot, mask, completed = images[2:]
         missing = np.array(mask.convert("L")) > 0
         changed = (np.array(shot) != np.array(completed)).any(axis=2)
-        moved = (np.array(before) != np.array(shot)).any(axis=2)
+        with Image.open(path / "image.png") as translated:
+            moved = (np.array(before) != np.array(translated.convert("RGB"))).any(axis=2)
+        if receipt.get("conditioning"):
+            assert completed.size == shot.size == (1888, 1056)
+            assert receipt["panorama.edit"]["params"]["capture_id"] == receipt["conditioning"]
         assert missing.any() and not missing.all() and moved.any()
         assert (changed & missing).any()
         masked = receipt["panorama.edit"]["params"].get("mask") is not None

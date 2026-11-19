@@ -107,6 +107,21 @@ try {
       assert.ok(r.ok())
       await fs.writeFile(path.join(out,key+'.png'),await r.body())
     }
+    if (desktop) {
+      // Keep the new subjects in frame at the example workflow's output resolution and lens.
+      for (const [field,value] of [['좌우','-8'],['상하','3'],['렌즈 곡률','.23'],['화각','86.9'],['너비','1888'],['높이','1056']]) {
+        await label('카메라 '+field).fill(value)
+      }
+      await click('저장'); await saved()
+      const [framed] = await Promise.all([page.waitForResponse(r => new URL(r.url()).pathname.endsWith('/capture')),click('현재 뷰 캡처')])
+      const conditioning = await framed.json()
+      for (const key of ['image','mask']) {
+        const r = await page.request.get(host+'/artifacts/'+conditioning[key]+'/file')
+        assert.ok(r.ok())
+        await fs.writeFile(path.join(out,'conditioning-'+key+'.png'),await r.body())
+      }
+      receipt.conditioning = conditioning.id
+    }
     await label('수정 방식').selectOption('anyangle')
     await label('시드').fill('1234')
     await label('단계').fill('25')
