@@ -4,7 +4,7 @@ python tools/smoke_upscale.py --out <dir>                     all of it
 python tools/smoke_upscale.py --out <dir> --only image|video|roundtrip
 
 image:     a t2i 1024² (this tool's prompt) upscaled ×2 to 2048², with sage and with SDPA
-video:     ffmpeg's testsrc2, 5 s, 16 fps, 832×480, with a tone, upscaled ×2 at batch 5 and 9
+video:     genuine source footage supplied with --video, upscaled ×2 at batch 5 and 9
 roundtrip: t2i -> upscale -> t2i; Anima's load and move counters across it
 
 Each run prints wall time and peak GPU memory (nvidia-smi, sampled every 200 ms, the whole card
@@ -92,7 +92,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--only", choices=["image", "video", "roundtrip"])
+    ap.add_argument("--video", type=Path, help="Genuine source footage for video measurements")
     args = ap.parse_args()
+    if args.only in (None, "video") and not (args.video and args.video.is_file()):
+        ap.error("Video measurements require --video with genuine source footage")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     settings = settings_mod.load()
@@ -128,11 +131,7 @@ def main() -> None:
             upscale(sdpa, engine, src, out, "image-x2-sdpa")
     if args.only in (None, "video"):
         engine.offload()
-        clip = out / "testsrc2.mp4"
-        storage.ffmpeg("-y", "-f", "lavfi", "-i", "testsrc2=size=832x480:rate=16:duration=5",
-                       "-f", "lavfi", "-i", "sine=frequency=440:duration=5",
-                       "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip)  # fmt: skip
-        src = ArtifactRef("video", clip, 832, 480)
+        src = ArtifactRef("video", args.video, *storage.probe(args.video)["size"])
         for batch in (5, 9):
             upscale(sage, engine, src, out, f"video-x2-batch{batch}", batch_size=batch)
 

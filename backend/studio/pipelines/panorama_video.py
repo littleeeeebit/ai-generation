@@ -8,7 +8,7 @@ import imageio_ffmpeg
 from pydantic import Field, PrivateAttr, ValidationInfo, model_validator
 
 from studio.panorama import Model, Scene
-from studio.panorama_media import SceneFrames, sources
+from studio.panorama_media import SceneFrames, sources, validate_geometry
 from studio.pipelines.base import Output
 from studio.storage import probe
 
@@ -23,6 +23,7 @@ class VideoRequest(Model):
     @model_validator(mode="after")
     def inputs(self, info: ValidationInfo):
         self._root = Path(info.context["models_dir"]).parent
+        validate_geometry(self._root, self.scene)
         if self.scene.camera.width % 2 or self.scene.camera.height % 2:
             raise ValueError("H.264 video requires even output dimensions")
         pixels = 0
@@ -60,10 +61,13 @@ class PanoramaVideo:
                 trim += max(0, -start)
                 count += min(0, start)
                 if count > 0:
-                    delay = round(max(0, start) / fps * 48000)
-                    filters = (f"aresample=48000,atrim=start={float(trim / fps)}:duration={float(count / fps)},"
-                               f"asetpts=PTS-STARTPTS,adelay={delay}S:all=1,apad,"
-                               f"atrim=duration={float(timeline.length / fps)}")
+                    samples = Fraction(48000, 1) / fps
+                    delay = round(max(0, start) * samples)
+                    # The leading silence from adelay can have no PTS. Trim by sample count.
+                    filters = (f"aresample=48000:async=1:first_pts=0,atrim=start_sample={round(trim * samples)}:"
+                               f"end_sample={round((trim + count) * samples)},asetpts=N/SR/TB,"
+                               f"adelay={delay}S:all=1,apad,atrim=end_sample={round(timeline.length * samples)},"
+                               "asetpts=N/SR/TB")
                     command += ["-i", str(path), "-map", "0:v:0", "-map", "1:a:0", "-af", filters, "-c:a", "aac"]
         command += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", str(output)]
         ctx.check_cancel()

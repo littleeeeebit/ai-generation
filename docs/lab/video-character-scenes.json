@@ -1,0 +1,20 @@
+[
+  {
+    "name": "platform",
+    "prompt": "A hand-drawn animated film still of one adult woman walking to the right along a quiet daylight railway platform. Full body in side profile, both shoes entirely visible on the tiles with plenty of space around them. She has a short black bob, a mustard yellow coat, navy trousers, a small red shoulder bag and white sneakers. Her left foot is planted and her right heel is lifting. A long empty station bench and pale blue pillars give the background clear stationary landmarks. Level camera at hip height, natural proportions, clean silhouettes, no signs or text.",
+    "tags": "1girl, solo, adult woman, full body, walking, side view, black bob cut, yellow coat, navy pants, red shoulder bag, white sneakers, train platform, bench, pale blue pillars, daylight, wide shot, feet in frame",
+    "motion": "A single woman in a yellow coat walks steadily to the right along the platform for several steps. Her feet alternately lift and plant against the tiles, her arms swing in opposition and her red bag bobs at her hip. Keep her head and both shoes inside the frame throughout. A gentle side-on tracking shot follows her past the bench and pillars."
+  },
+  {
+    "name": "promenade",
+    "prompt": "One adult woman walking along a seaside promenade in late afternoon, a full-length three-quarter view of her approaching the camera. Her auburn braid and teal jacket move in a sea breeze; she wears cream trousers and dark flat shoes. Both feet are visible with space below them, one foot ahead of the other. A low blue railing and sunlit paving extend behind her. Wide single anime film composition, the woman is the clear subject, no other figures, no lettering.",
+    "tags": "1girl, solo, adult woman, full body, walking toward viewer, auburn braid, teal jacket, cream pants, dark shoes, seaside promenade, blue railing, paving stones, afternoon sunlight, three-quarter view, feet in frame",
+    "motion": "The woman with the auburn braid walks toward the camera along the blue seaside railing. Show several alternating heel-to-toe steps, with her arms swinging and jacket moving in the breeze. Track backward smoothly to keep her face, legs and shoes visible throughout."
+  },
+  {
+    "name": "arcade",
+    "prompt": "A full-length side view of one adult woman crossing a covered market arcade toward the left. She has dark brown hair in a high bun, a burgundy cardigan, a knee-length ochre skirt, black tights and brown lace-up boots. A small canvas tote hangs from one hand. Both boots are fully visible on a patterned floor, separated mid-stride. The quiet arcade has green shutters and timber columns. Hand-painted anime background, level wide shot, ample walking room in front, no other figures, no text.",
+    "tags": "1girl, solo, adult woman, full body, walking, facing left, hair bun, burgundy cardigan, ochre skirt, black tights, brown boots, canvas tote bag, covered arcade, green shutters, patterned floor, side view, feet in frame",
+    "motion": "The woman in a burgundy cardigan walks from right to left past the green shutters. Her boots take several distinct steps, the skirt sways and the canvas tote swings with her gait. A level camera tracks her in profile, with her whole body and both boots in view."
+  }
+]

@@ -12,6 +12,14 @@ from studio.jobs.store import Artifact
 from studio.panorama_timeline import at_frame, local_frame
 
 
+def validate_geometry(root, scene):
+    primary = {obj.geometry for obj in scene.world if obj.geometry}
+    if sum(world.asset_path(root, name).stat().st_size for name in primary) > 4 * world.LIMIT:
+        raise ValueError("Scene geometry exceeds 512 MiB")
+    for name in {name for obj in scene.world for name in obj.depth_frames}:
+        world.asset_path(root, name)
+
+
 def sources(store, root, scene):
     def lookup(asset):
         row = store.get(Artifact, asset)
@@ -138,7 +146,7 @@ class SceneFrames(ExitStack):
                         if seconds >= obj.depth_times[-1] + 1 / obj.depth_fps - 1e-7:
                             continue
                         index = bisect_right(obj.depth_times, seconds + 1e-7) - 1
-                    if index > len(obj.depth_frames):
+                    if index < 0 or index > len(obj.depth_frames):
                         continue
                     if index:
                         name = obj.depth_frames[index - 1]

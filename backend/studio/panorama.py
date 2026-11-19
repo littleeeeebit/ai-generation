@@ -107,8 +107,8 @@ class WorldObject(Model):
         if self.animation_clip and (not self.geometry or not self.geometry.endswith((".glb", ".gltf"))):
             raise ValueError("Animation clips require glTF geometry")
         if self.depth_times and (len(self.depth_times) != 1 + len(self.depth_frames) or not self.depth_fps
-                                 or self.depth_times != sorted(set(self.depth_times)) or self.depth_times[0] != 0):
-            raise ValueError("Depth timestamps require one ordered presentation time per frame, starting at zero")
+                                 or self.depth_times != sorted(set(self.depth_times))):
+            raise ValueError("Depth timestamps require one ordered presentation time per frame")
         if any(abs(v) > 1e6 for v in self.position):
             raise ValueError("Object position exceeds the World coordinate range")
         if any(abs(v) > limit for v, limit in zip(self.rotation, (180, 90, 180))):

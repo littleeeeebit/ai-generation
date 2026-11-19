@@ -4,7 +4,9 @@ import json
 from contextlib import ExitStack
 
 import numpy as np
+import pytest
 from PIL import Image
+from video_footage import FOOTAGE, waveform
 
 from studio import panorama as pano, panorama_world as world, storage
 from studio.panorama_media import SceneFrames, VideoReader
@@ -32,21 +34,34 @@ def test_position_handles_shortest_turn_and_trim_use_one_material_clock():
     assert scene.camera.yaw == 0 and scene.stickers[0].opacity == 1
 
 
-def test_depth_sequence_keeps_its_rgb_and_surface_together(tmp_path):
-    rgb = np.zeros((3, 8, 8, 3), np.uint8)
-    for i in range(3):
-        rgb[i, ..., i] = 255
+@pytest.mark.parametrize("delayed", [False, True])
+def test_depth_sequence_keeps_its_rgb_and_surface_together(tmp_path, delayed):
+    with ExitStack() as stack:
+        clip = VideoReader(FOOTAGE, stack)
+        rgb = np.stack([np.asarray(clip.sample(t).resize((8, 8))) for t in (0, 1, 2)])
     buf = io.BytesIO()
     np.savez(buf, mode="mono", image=rgb, depth=np.broadcast_to(np.arange(1,4)[:, None, None], (3,8,8)))
     sequence = world.import_geometry(tmp_path, ".npz", buf.getvalue())
+    if delayed:
+        sequence.update(depth_times=[.25,.5,.75], depth_fps=4)
     scene = pano.Scene(world=[pano.WorldObject(id="depth", **sequence)],
-                       camera=pano.Camera(width=32, height=32), timeline=pano.Timeline(length=4))
+                       camera=pano.Camera(width=32, height=32), timeline=pano.Timeline(length=5,fps=4))
+    expected = []
+    for index, geometry in enumerate([sequence["geometry"], *sequence["depth_frames"]]):
+        with np.load(world.asset_path(tmp_path, geometry)) as grid:
+            np.testing.assert_array_equal(grid["image"], rgb[index])
+            assert (grid["depth"] == index + 1).all()
+        still = scene.model_copy(update={"world": [pano.WorldObject(id="depth", geometry=geometry)]})
+        with SceneFrames(still, tmp_path, ({}, {})) as renderer:
+            expected.append(np.asarray(renderer.render(0)[0]))
+    assert len({frame.tobytes() for frame in expected}) == 3
     with SceneFrames(scene, tmp_path, ({}, {})) as renderer:
-        for i in (2, 0, 1, 3):
+        for i in (3, 0, 1, 2, 4):
             image, _ = renderer.render(i)
             c = np.asarray(image)[16,16,:3]
-            if i < 3:
-                assert c[i] == 255 and c.sum() == 255
+            index = i - int(delayed)
+            if 0 <= index < 3:
+                np.testing.assert_array_equal(np.asarray(image), expected[index])
                 assert len(renderer.geometry) == 1
             else:
                 assert c.tolist() == [32,32,32]
@@ -77,8 +92,7 @@ def test_export_keeps_audio_and_samples_the_preview_at_every_frame(tmp_path):
     outputs = tmp_path / "outputs"
     outputs.mkdir()
     video = outputs / "source.mp4"
-    storage.ffmpeg("-y", "-f", "lavfi", "-i", "testsrc2=size=128x64:rate=8:duration=1",
-                   "-f", "lavfi", "-i", "sine=frequency=660:duration=1", "-c:v", "libx264", "-c:a", "aac", video)
+    storage.ffmpeg("-i", FOOTAGE, "-t", "1", "-vf", "fps=8,scale=128:64", "-c:a", "aac", video)
     try:
         row = store.add(Artifact(job_id=1, kind="video", path="outputs/source.mp4", pipeline="upload",
                                  width=128, height=64, request_json="{}"))
@@ -89,6 +103,10 @@ def test_export_keeps_audio_and_samples_the_preview_at_every_frame(tmp_path):
         ctx = RunContext(None, lambda _: None, scratch=tmp_path, with_store=lambda fn: fn(store))
         art, = PanoramaVideo().run(req, ctx)
         assert art.parents == [row.id] and storage.probe(art.file)["audio_codec"] == "aac"
+        source_audio, rendered = waveform(video)[0], waveform(art.file)[0]
+        # Trimming three frames and delaying one at 8 fps aligns these interior samples at 32 kHz.
+        assert np.corrcoef(source_audio[13000:27000], rendered[5000:19000])[0, 1] > .95
+        assert np.abs(rendered[:3000]).max() < .001
         with ExitStack() as stack:
             source = VideoReader(video, stack)
             result = VideoReader(art.file, stack)

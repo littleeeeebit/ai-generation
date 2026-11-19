@@ -249,18 +249,14 @@ def test_wrap_contract_compares_visible_edges_with_interior_columns(tmp_path):
     assert lab.inspect("image", [output], contract) == []
 
 
-def test_a_video_output_is_held_to_frames_fps_and_audio(tmp_path):
-    import imageio_ffmpeg
+def test_a_video_output_is_held_to_frames_fps_and_audio():
+    import hashlib
+    from video_footage import FOOTAGE as clip
 
-    clip = tmp_path / "c.mp4"
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
-                    "testsrc2=size=96x64:rate=24", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1",
-                    "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac", "-shortest", str(clip)], check=True)
-    v = lab.probe_video(clip)
-    assert v["fps"] == 24 and v["audio"] and v["size"] == (96, 64)
-    contract = {"kind": "video", "count": 1, "size": [96, 64], "fps": 24, "frames": v["frames"], "audio": True}
+    assert hashlib.sha256(clip.read_bytes()).hexdigest() == json.loads(clip.with_suffix(".json").read_bytes())["sha256"]
+    contract = {"kind": "video", "count": 1, "size": [640, 640], "fps": 24, "frames": 124, "audio": True}
     assert lab.inspect("video", [clip], contract) == []
-    assert any("frames" in p for p in lab.inspect("video", [clip], {**contract, "frames": v["frames"] + 1}))
+    assert any("frames" in p for p in lab.inspect("video", [clip], {**contract, "frames": 125}))
     assert any("audio" in p for p in lab.inspect("video", [clip], {**contract, "audio": False}))
     assert lab.difference(clip, clip) == 0.0
 

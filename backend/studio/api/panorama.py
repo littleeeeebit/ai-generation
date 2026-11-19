@@ -16,7 +16,7 @@ from PIL import Image, ImageOps
 from pydantic import Field, ValidationError
 
 from studio import panorama as pano, panorama_world as world, storage
-from studio.panorama_media import SceneFrames, sources
+from studio.panorama_media import SceneFrames, sources, validate_geometry
 from studio.panorama_timeline import at_frame
 from studio.panorama_legacy import Import, import_scene
 from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene, PanoramaWorldState, now
@@ -116,11 +116,7 @@ def router(settings: Settings):
 
     def validate_assets(request, scene):
         try:
-            paths = [world.asset_path(settings.data_dir, name) for name in {obj.geometry for obj in scene.world if obj.geometry}]
-            if sum(path.stat().st_size for path in paths) > 4 * world.LIMIT:
-                raise ValueError("Scene geometry exceeds 512 MiB")
-            for name in {name for obj in scene.world for name in obj.depth_frames}:
-                world.asset_path(settings.data_dir, name)
+            validate_geometry(settings.data_dir, scene)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
         pixels = 0

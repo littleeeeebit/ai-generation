@@ -14,6 +14,7 @@ import numpy as np
 import pytest
 import torch
 from fastapi.testclient import TestClient
+from video_footage import rgb_frames, waveform
 from PIL import Image
 from safetensors.torch import save_file
 from test_expand import completion, server  # noqa: F401 - the fake HTTP server fixture
@@ -171,7 +172,9 @@ def tiny(tmp_path):
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="group offloading onto a GPU")
-def test_a_forward_stopped_mid_way_leaves_nothing_on_the_gpu(tmp_path):
+@pytest.mark.parametrize("pin_arena", ["0", "1"])
+def test_a_forward_stopped_mid_way_leaves_nothing_on_the_gpu(tmp_path, monkeypatch, pin_arena):
+    monkeypatch.setenv("STUDIO_H3_PIN_ARENA", pin_arena)
     model = h3.load_transformer(h3_checkpoint(tmp_path), TINY)
 
     def stop(*_):
@@ -184,6 +187,8 @@ def test_a_forward_stopped_mid_way_leaves_nothing_on_the_gpu(tmp_path):
     assert any(p.is_cuda for p in model.parameters())  # what diffusers leaves behind
     h3.offload_all(model)
     assert not any(t.is_cuda for t in (*model.parameters(), *model.buffers()))
+    if pin_arena == "0":
+        assert all(block.attn.to_qkv.weight is None for block in model.transformer_blocks)
 
 
 def test_loader_maps_every_key_once_and_runs(tiny):
@@ -408,8 +413,8 @@ def audio_line(path: Path) -> str:
 
 
 def test_write_video_with_a_waveform_and_muted(tmp_path):
-    frames = np.zeros((24, 32, 48, 3), np.uint8)
-    wave = np.sin(np.linspace(0, 400, 32000))[None].repeat(2, 0) * 0.3
+    frames = rgb_frames(count=24)
+    wave = waveform()[:, :32000]
     storage.write_video(frames, tmp_path / "a.mp4", 24, wave, 32000)
     line = audio_line(tmp_path / "a.mp4")
     assert "aac" in line and "32000 Hz" in line and "stereo" in line
@@ -497,8 +502,8 @@ def fake_h3(monkeypatch, tmp_path):
     monkeypatch.setattr(h3, "encode", lambda *a: torch.zeros(1, 2, 16))
     monkeypatch.setattr(h3, "encode_image", lambda vae, im: torch.zeros(1))
     monkeypatch.setattr(h3, "sample", sample)
-    monkeypatch.setattr(h3, "decode_video", lambda vae, rows, frames, size, on_tile: np.zeros((frames, size[1], size[0], 3), np.uint8))
-    monkeypatch.setattr(h3, "decode_audio", lambda vae, rows, frames: torch.zeros(2, 32000 * 5))
+    monkeypatch.setattr(h3, "decode_video", lambda *args: rgb_frames())
+    monkeypatch.setattr(h3, "decode_audio", lambda *args: torch.from_numpy(waveform()))
     monkeypatch.setattr("studio.engine.wan.on_gpu", lambda m: contextlib.nullcontext(m))
     models = FakeH3(tmp_path)
     return calls, RunContext(engine=FakeEngine(models), progress=lambda p: None, scratch=tmp_path), models
