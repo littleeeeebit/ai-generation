@@ -16,11 +16,18 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
 
+Vector = tuple[float, float, float]
+
+
 class Camera(Model):
+    projection: Literal["perspective", "erp"] = "perspective"
+    erp_range: Literal[180, 360] = 360
+    position: Vector = (0, 0, 0)
     yaw: float = Field(0, ge=-180, le=180)
     pitch: float = Field(0, ge=-90, le=90)
     roll: float = Field(0, ge=-180, le=180)
-    hfov: float = Field(90, ge=.1, le=179)
+    hfov: float = Field(90, ge=.1, le=360)
+    curve: float = Field(1, ge=0, le=1)
     vfov: float | None = Field(None, ge=.1, le=179)
     sampling: Literal["modern", "legacy"] = "modern"
     width: int = Field(768, ge=16, le=4096)
@@ -28,6 +35,10 @@ class Camera(Model):
 
     @model_validator(mode="after")
     def pixels(self):
+        if self.hfov * self.curve > 179 or (self.curve != 1 and self.sampling == "legacy"):
+            raise ValueError("The camera field of view exceeds its lens range or conflicts with legacy framing")
+        if any(abs(v) > 1e6 for v in self.position):
+            raise ValueError("Camera position exceeds the World coordinate range")
         if self.width * self.height > 8_388_608:
             raise ValueError("A camera frame must be at most 8 megapixels")
         return self
@@ -55,6 +66,42 @@ class Sticker(Model):
     capture: str | None = Field(None, max_length=64)
     crop: Crop = Field(default_factory=Crop)
     order: int = 0
+
+
+class Lens(Model):
+    hfov: float = Field(90, ge=.1, le=360)
+    curve: float = Field(1, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def range(self):
+        if self.hfov * self.curve > 179:
+            raise ValueError("The field of view exceeds the lens range")
+        return self
+
+
+class WorldObject(Model):
+    id: str = Field(min_length=1, max_length=64)
+    image: int | None = Field(None, gt=0)
+    geometry: str | None = Field(None, pattern=r"^[0-9a-f]{64}\.(glb|gltf|obj|stl|ply|splat|spz|ksplat|npz)$")
+    position: Vector = (0, 0, 0)
+    rotation: Vector = (0, 0, 0)
+    scale: float = Field(1, gt=0, le=1e6)
+    opacity: float = Field(1, ge=0, le=1)
+    visible: bool = True
+    crop: Crop = Field(default_factory=Crop)
+    lens: Lens | None = None
+
+    @model_validator(mode="after")
+    def source(self):
+        if (self.image is None) == (self.geometry is None):
+            raise ValueError("A World object requires one image or geometry asset")
+        if self.lens and not self.image:
+            raise ValueError("A World lens requires an image")
+        if any(abs(v) > 1e6 for v in self.position):
+            raise ValueError("Object position exceeds the World coordinate range")
+        if any(abs(v) > limit for v, limit in zip(self.rotation, (180, 90, 180))):
+            raise ValueError("World rotation exceeds the yaw, pitch or roll range")
+        return self
 
 
 class Point(Model):
@@ -117,6 +164,7 @@ class Scene(Model):
     background_color: str = Field("#202020", pattern=r"^#[0-9a-fA-F]{6}$")
     camera: Camera = Field(default_factory=Camera)
     stickers: list[Sticker] = Field(default_factory=list, max_length=128)
+    world: list[WorldObject] = Field(default_factory=list, max_length=64)
     strokes: list[Stroke] = Field(default_factory=list, max_length=512)
     seam: SeamSettings = Field(default_factory=SeamSettings)
     upstream: SceneInput | None = None
@@ -132,12 +180,15 @@ class Scene(Model):
             raise ValueError("Use an even width and at most 32 megapixels")
         if len({s.id for s in self.stickers}) != len(self.stickers):
             raise ValueError("Sticker IDs must be unique")
+        if len({s.id for s in self.world}) != len(self.world):
+            raise ValueError("World object IDs must be unique")
         if sum(len(s.points) for s in self.strokes) > 16_384:
             raise ValueError("A scene may contain at most 16384 brush points")
         return self
 
     def assets(self):
         return (({self.background} if self.background else set()) | {s.asset for s in self.stickers}
+                | {s.image for s in self.world if s.image}
                 | (set(self.legacy.layers.values()) if self.legacy else set()))
 
 
@@ -171,6 +222,21 @@ def basis(camera: Camera) -> np.ndarray:
 
 
 def frame_rays(camera: Camera, start: int, stop: int) -> np.ndarray:
+    if camera.projection == "erp":
+        return erp_rays(camera.width, camera.height, camera.erp_range, start, stop) @ basis(camera).T
+    if camera.curve != 1:
+        half = math.radians(camera.hfov) / 2
+        focal = camera.width / (2 * (math.tan(camera.curve * half) / camera.curve if camera.curve else half))
+        vhalf = math.radians(camera.vfov) / 2 if camera.vfov else None
+        fy = camera.height / (2 * (math.tan(camera.curve*vhalf)/camera.curve if camera.curve else vhalf)) if vhalf else focal
+        x, y = np.meshgrid((np.arange(camera.width) + .5 - camera.width / 2) / focal,
+                           (camera.height / 2 - np.arange(start, stop) - .5) / fy)
+        radius = np.hypot(x, y)
+        theta = np.arctan(camera.curve * radius) / camera.curve if camera.curve else radius
+        factor = np.divide(np.sin(theta), radius, out=np.ones_like(radius), where=radius > 0)
+        rays = np.stack((x * factor, y * factor, np.cos(theta)), axis=-1).astype(np.float32)
+        rays[theta > math.pi] = 0
+        return rays @ basis(camera).T
     tangent = math.tan(math.radians(camera.hfov) / 2)
     vertical = math.tan(math.radians(camera.vfov) / 2) if camera.vfov is not None else tangent * camera.height / camera.width
     x = (2 * (np.arange(camera.width, dtype=np.float32) + .5) / camera.width - 1) * tangent
@@ -219,12 +285,28 @@ def project_erp(data: np.ndarray, rays: np.ndarray, coverage: int, offset: float
 
 def project_sticker(data: np.ndarray, rays: np.ndarray, camera: Camera, crop: Crop | None = None) -> np.ndarray:
     local = rays @ basis(camera)
-    z = np.maximum(local[..., 2], 1e-8)
-    tx = math.tan(math.radians(camera.hfov) / 2)
-    u = local[..., 0] / z / tx
-    ty = math.tan(math.radians(camera.vfov) / 2) if camera.vfov is not None else tx * camera.height / camera.width
-    v = -local[..., 1] / z / ty
-    valid = (local[..., 2] > 0) & (np.abs(u) <= 1) & (np.abs(v) <= 1)
+    if camera.projection == "erp":
+        return project_erp(data, local, camera.erp_range)
+    half = math.radians(camera.hfov) / 2
+    if camera.curve == 1:
+        z = np.maximum(local[..., 2], 1e-8)
+        tx = math.tan(half)
+        u = local[..., 0] / z / tx
+        ty = math.tan(math.radians(camera.vfov) / 2) if camera.vfov is not None else tx * camera.height / camera.width
+        v = -local[..., 1] / z / ty
+        valid = local[..., 2] > 0
+    else:
+        lateral = np.hypot(local[..., 0], local[..., 1])
+        theta = np.arctan2(lateral, local[..., 2])
+        valid = theta * camera.curve < math.pi / 2
+        radius = np.tan(theta * camera.curve) / math.tan(half * camera.curve) if camera.curve else theta / half
+        ratio = np.divide(radius, lateral, out=np.zeros_like(radius), where=lateral > 1e-8)
+        aspect = camera.width / camera.height
+        if camera.vfov:
+            vertical = math.radians(camera.vfov)/2
+            aspect = math.tan(half*camera.curve) / math.tan(vertical*camera.curve) if camera.curve else half/vertical
+        u, v = local[..., 0] * ratio, -local[..., 1] * ratio * aspect
+    valid &= (np.abs(u) <= 1) & (np.abs(v) <= 1)
     crop = crop or Crop()
     u = crop.x0 + (u + 1) * (crop.x1 - crop.x0) / 2
     v = crop.y0 + (v + 1) * (crop.y1 - crop.y0) / 2
@@ -264,8 +346,12 @@ def brush_hit(rays: np.ndarray, stroke: Stroke) -> np.ndarray:
 
 
 def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None = None,
-           initial_mask: Image.Image | None = None) -> tuple[Image.Image, Image.Image]:
+           initial_mask: Image.Image | None = None, geometry=None) -> tuple[Image.Image, Image.Image]:
     """Render in bounded row strips; mask white means selected for editing."""
+    if scene.world:
+        from studio.panorama_world import composite
+        sky, mask = render(scene.model_copy(update={"world": []}), images, camera, initial_mask)
+        return composite(scene, images, geometry or {}, camera, sky, mask)
     if camera and camera.sampling == "legacy":
         erp, selected = render(scene, images)
         sources = [rgba(erp), np.asarray(selected, dtype=np.float32)[..., None] / 255]
@@ -316,6 +402,10 @@ def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None =
                 paint[..., :3] += alpha[..., None] * color(stroke.color)
                 paint[..., 3] += alpha
         dst = paint + dst * (1 - paint[..., 3:4])
+        if camera and camera.curve != 1:
+            outside = ~rays.any(axis=-1)
+            dst[outside] = [*color(scene.background_color), 1]
+            selected[outside] = 0
         output[start:stop] = np.rint(np.clip(dst, 0, 1) * 255).astype(np.uint8)
         mask[start:stop] = np.rint(selected * 255).astype(np.uint8)
     return Image.fromarray(output), Image.fromarray(mask)

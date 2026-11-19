@@ -80,8 +80,8 @@ def test_only_the_active_qwen_phase_owns_its_weights(monkeypatch, tmp_path, fail
         module = nn.Linear(1, 1)
         weights["encoder"] = weakref.ref(module)
         return module
-    def new_transformer(folder, outpaint):
-        assert weights["encoder"]() is None and outpaint
+    def new_transformer(folder, outpaint, anyangle, strength):
+        assert weights["encoder"]() is None and outpaint and not anyangle
         module = nn.Linear(1, 1)
         weights["transformer"] = weakref.ref(module)
         return module

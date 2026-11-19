@@ -1,0 +1,416 @@
+"""Static World assets and ray intersections in right-handed glTF coordinates."""
+
+import hashlib
+import io
+import json
+import math
+import os
+import tempfile
+import zipfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from studio import panorama as pano
+
+LIMIT = 128 << 20
+FORMATS = {".glb", ".gltf", ".obj", ".stl", ".ply", ".splat", ".ksplat", ".spz", ".npz"}
+FLIP = np.array([1, 1, -1], np.float32)
+
+
+def asset_path(root, name):
+    path = root / "panorama-world" / name
+    if not path.is_file():
+        raise ValueError(f"Missing World asset {name}")
+    return path
+
+
+def store_asset(root, suffix, data):
+    if suffix not in FORMATS:
+        raise ValueError(
+            "Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ"
+        )
+    if not 0 < len(data) <= LIMIT:
+        raise ValueError("World asset must be between 1 byte and 128 MiB")
+    load_asset(suffix, data)
+    folder = root / "panorama-world"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = hashlib.sha256(data).hexdigest() + suffix
+    with tempfile.NamedTemporaryFile(dir=folder, delete=False) as handle:
+        tmp = Path(handle.name)
+        try:
+            handle.write(data)
+            handle.close()
+            os.replace(tmp, folder / name)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return name
+
+
+def depth_meshes(data):
+    """Read numeric MoGe point maps and mono or calibrated multiview DA3 grids."""
+    from numpy.lib import format
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        entries = archive.infolist()
+        if len(entries) > 12 or sum(e.file_size for e in entries) > LIMIT:
+            raise ValueError("Depth grid exceeds the unpacked asset limit")
+        for entry in entries:
+            with archive.open(entry) as stream:
+                version = format.read_magic(stream)
+                if version not in ((1, 0), (2, 0)):
+                    raise ValueError("Unsupported depth array header")
+                reader = (
+                    format.read_array_header_1_0
+                    if version == (1, 0)
+                    else format.read_array_header_2_0
+                )
+                shape, _, dtype = reader(stream)
+                if (
+                    dtype.hasobject
+                    or math.prod(shape) * dtype.itemsize
+                    != entry.file_size - stream.tell()
+                ):
+                    raise ValueError(
+                        "Depth array dimensions disagree with its stored bytes"
+                    )
+    with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+        grid = {key: archive[key] for key in archive.files}
+    image = grid["image"]
+    if image.ndim == 3:
+        image = image[None]
+    if image.ndim != 4 or image.shape[-1] != 3:
+        raise ValueError("Depth grid requires RGB images")
+    views, h, w, _ = image.shape
+    if not views or min(h, w) < 2 or views * h * w > 4_194_304:
+        raise ValueError("Depth grid must be at most 4 megapixels across views")
+    if (
+        np.issubdtype(image.dtype, np.floating)
+        and np.isfinite(image).all()
+        and image.min() >= 0
+        and image.max() <= 1
+    ):
+        image = np.rint(image * 255).astype(np.uint8)
+    if image.dtype != np.uint8:
+        raise ValueError("Use uint8 RGB or RGB floats in [0, 1]")
+    mode = str(grid.get("mode", "multiview" if views > 1 else "mono"))
+    if mode not in ("mono", "multiview") or (
+        mode == "mono" and (views != 1 or "extrinsics" in grid)
+    ):
+        raise ValueError("Mono input requires one frame without extrinsics")
+    if mode == "multiview" and not {"intrinsics", "extrinsics"} <= grid.keys():
+        raise ValueError(
+            "Multiview depth requires intrinsics and extrinsics for each view"
+        )
+
+    def per_view(key, shape):
+        array = grid[key]
+        if array.shape not in (
+            shape,
+            (views, *shape),
+            (1, views, *shape),
+        ) or array.size != views * math.prod(shape):
+            raise ValueError(f"{key} dimensions disagree with the image")
+        return array.reshape(views, *shape)
+
+    y, x = np.indices((h, w), dtype=np.float32)
+    pins = per_view("intrinsics", (3, 3)) if "intrinsics" in grid else None
+    if mode == "multiview" and np.all(pins == np.eye(3)):
+        raise ValueError("Multiview depth has no estimated camera calibration")
+    meshes = []
+    for i in range(views):
+        spherical = (
+            "points" in grid
+            and pins is None
+            and (grid["points"].ndim == 4 or str(grid.get("projection")) == "panorama")
+        )
+        if "points" in grid:
+            points = per_view("points", (h, w, 3))[i]
+            z = np.linalg.norm(points, axis=-1) if spherical else points[..., 2]
+        else:
+            z = per_view("depth", (h, w))[i]
+            k = (
+                pins[i]
+                if pins is not None
+                else np.array(
+                    [[0.7 * w, 0, (w - 1) / 2], [0, 0.7 * w, (h - 1) / 2], [0, 0, 1]]
+                )
+            )
+            if not np.isfinite(k).all() or min(k[0, 0], k[1, 1]) <= 0:
+                raise ValueError("Invalid depth camera intrinsics")
+            points = (
+                np.stack(
+                    [(x - k[0, 2]) / k[0, 0], (y - k[1, 2]) / k[1, 1], np.ones_like(x)],
+                    -1,
+                )
+                * z[..., None]
+            )
+        valid = np.isfinite(points).all(-1) & (z > 0)
+        if "mask" in grid:
+            valid &= per_view("mask", (h, w))[i].astype(bool)
+        if "sky" in grid:
+            valid &= per_view("sky", (h, w))[i] < 0.5
+        if "confidence" in grid:
+            confidence = per_view("confidence", (h, w))[i]
+            valid &= confidence >= confidence.min() + 0.1 * np.ptp(confidence)
+        pose = None
+        if "extrinsics" in grid:
+            shape = grid["extrinsics"].shape[-2:]
+            if shape not in ((3, 4), (4, 4)):
+                raise ValueError("Extrinsics require a 3×4 or 4×4 matrix")
+            pose = np.eye(4)
+            pose[: shape[0]] = per_view("extrinsics", shape)[i]
+            if not np.isfinite(pose).all():
+                raise ValueError("Non-finite extrinsics")
+        mesh = grid_surface(points, z, valid, image[i], spherical, pose)
+        if mesh is not None:
+            meshes.append(mesh)
+    if not meshes:
+        raise ValueError("Depth grid has no connected valid surface")
+    return meshes
+
+
+def grid_surface(points, depth, valid, image, spherical, pose):
+    import trimesh
+    from scipy.ndimage import maximum_filter, minimum_filter
+
+    z = np.where(valid, depth, 0)
+    valid &= maximum_filter(z, 3) - minimum_filter(z, 3) <= 0.04 * z
+    vertices = points[valid]
+    if pose is not None:
+        vertices = trimesh.transform_points(vertices, np.linalg.inv(pose))
+    vertices = vertices[:, [1, 2, 0]] if spherical else vertices * [1, -1, -1]
+    indices = np.cumsum(valid).reshape(valid.shape) - 1
+    a, b, c, d = indices[:-1, :-1], indices[:-1, 1:], indices[1:, :-1], indices[1:, 1:]
+    quad = valid[:-1, :-1] & valid[:-1, 1:] & valid[1:, :-1] & valid[1:, 1:]
+    if not quad.any():
+        return None
+    faces = np.concatenate(
+        [np.stack([a, c, b], -1)[quad], np.stack([b, c, d], -1)[quad]]
+    )
+    return trimesh.Trimesh(
+        vertices=vertices, faces=faces, vertex_colors=image[valid], process=False
+    )
+
+
+def load_asset(suffix, data):
+    import trimesh
+
+    try:
+        if suffix in {".splat", ".ply", ".ksplat", ".spz"}:
+            from studio.panorama_splat import decode
+
+            return decode(suffix, data)
+        if suffix == ".npz":
+            return depth_meshes(data)
+        if suffix in {".glb", ".gltf"}:
+            doc = (
+                data
+                if suffix == ".gltf"
+                else data[20 : 20 + int.from_bytes(data[12:16], "little")]
+            )
+            header = json.loads(doc)
+            for entry in [*header.get("buffers", []), *header.get("images", [])]:
+                if "uri" in entry and not entry["uri"].startswith("data:"):
+                    raise ValueError(
+                        "Embed glTF buffers and images in the uploaded asset"
+                    )
+            if set(header.get("extensionsUsed", [])) & {
+                "KHR_draco_mesh_compression",
+                "EXT_meshopt_compression",
+                "KHR_texture_basisu",
+            }:
+                raise ValueError("Compressed glTF geometry or textures are unsupported")
+        scene = trimesh.load_scene(
+            io.BytesIO(data),
+            file_type=suffix[1:],
+            resolver={},
+            allow_remote=False,
+            process=False,
+        )
+        nodes = scene.graph.nodes_geometry
+        if (
+            len(nodes) > 4096
+            or sum(len(scene.geometry[scene.graph[node][1]].faces) for node in nodes)
+            > 4_194_304
+        ):
+            raise ValueError(
+                "World mesh instances exceed 4096 nodes or 4 million triangles"
+            )
+        meshes = scene.dump()
+        if not meshes or sum(len(m.faces) for m in meshes) > 4_194_304:
+            raise ValueError(
+                "A mesh must have surfaces and at most 4 million triangles"
+            )
+        for mesh in meshes:
+            if (
+                not len(mesh.faces)
+                or not np.isfinite(mesh.vertices).all()
+                or mesh.faces.min() < 0
+                or mesh.faces.max() >= len(mesh.vertices)
+            ):
+                raise ValueError("Invalid mesh face or vertex")
+        return meshes
+    except (
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+        OverflowError,
+        OSError,
+        zipfile.BadZipFile,
+        np.linalg.LinAlgError,
+    ) as err:
+        raise ValueError(f"Invalid {suffix} World asset: {err}") from None
+
+
+def plane_hits(texture, origins, rays, obj):
+    crop = obj.crop
+    span = np.array([crop.x1 - crop.x0, crop.y1 - crop.y0])
+    aspect = texture.shape[0] * span[1] / (texture.shape[1] * span[0])
+    if obj.lens:
+        half = math.radians(obj.lens.hfov / 2)
+        k = obj.lens.curve
+        half_width = math.tan(k * half) / k if k else half
+        radius = 0.5 / half_width
+        offset = origins - [0, 0, radius]
+        b = rays @ offset
+        disc = b * b - (offset @ offset - radius * radius)
+        root = np.sqrt(np.maximum(disc, 0))
+        depth = np.full(rays.shape[:2], np.inf)
+        uv = np.zeros((*depth.shape, 2))
+        for distance in (-b - root, -b + root):
+            point = offset + distance[..., None] * rays
+            lateral = np.hypot(point[..., 0], point[..., 1])
+            theta = np.arctan2(lateral, -point[..., 2])
+            mapped = np.tan(k * theta) / k if k else theta
+            scale = np.divide(
+                mapped, lateral, out=np.zeros_like(lateral), where=lateral > 1e-12
+            )
+            coords = 0.5 + point[..., :2] * scale[..., None] / [
+                2 * half_width,
+                -2 * half_width * aspect,
+            ]
+            inside = (
+                (disc >= 0)
+                & (distance > 0)
+                & (distance < depth)
+                & (theta * k < math.pi / 2)
+                & ((coords >= 0) & (coords <= 1)).all(-1)
+            )
+            uv[inside], depth[inside] = coords[inside], distance[inside]
+        valid = np.isfinite(depth)
+    else:
+        depth = np.divide(
+            -origins[2],
+            rays[..., 2],
+            out=np.full(rays.shape[:2], np.inf),
+            where=np.abs(rays[..., 2]) > 1e-9,
+        )
+        hit = (
+            origins[:2]
+            + rays[..., :2] * np.where(np.isfinite(depth), depth, 0)[..., None]
+        )
+        uv = hit / [1, -aspect] + 0.5
+        valid = (depth > 0) & np.isfinite(depth) & ((uv >= 0) & (uv <= 1)).all(-1)
+    uv = uv * span + [crop.x0, crop.y0]
+    return pano.sample(
+        texture,
+        uv[..., 0] * (texture.shape[1] - 1),
+        uv[..., 1] * (texture.shape[0] - 1),
+    ) * valid[..., None], depth
+
+
+def mesh_hits(mesh, origin, rays):
+    import trimesh
+
+    # Avoid Embree's single-precision ambiguity exactly on shared vertex/triangle edges.
+    direction = rays.reshape(-1, 3) + [2e-6, 3e-6, 0]
+    pos, ray, face = mesh.ray.intersects_location(
+        np.broadcast_to(origin, direction.shape), direction, multiple_hits=False
+    )
+    color = np.zeros((len(direction), 4), np.float32)
+    depth = np.full(len(direction), np.inf, np.float32)
+    if len(pos):
+        depth[ray] = np.linalg.norm(pos - origin, axis=1)
+        tri = mesh.faces[face]
+        weights = trimesh.triangles.points_to_barycentric(mesh.vertices[tri], pos)[
+            ..., None
+        ]
+        visual = mesh.visual
+        if visual.kind == "texture" and visual.uv is None:
+            pixels = visual.material.main_color
+        elif visual.kind == "texture":
+            uv = (visual.uv[tri] * weights).sum(1)
+            pixels = visual.material.to_color(uv)
+        elif visual.kind == "vertex":
+            pixels = (visual.vertex_colors[tri] * weights).sum(1)
+        else:
+            pixels = visual.face_colors[face]
+        color[ray] = pixels / 255
+        color[ray, :3] *= color[ray, 3:4]
+    return color.reshape(*rays.shape[:2], 4), depth.reshape(rays.shape[:2])
+
+
+def composite(scene, images, geometry, camera, sky, painted):
+    camera_pose = camera or scene.camera
+    origin = np.asarray(camera_pose.position)
+    width, height = sky.size
+    output, mask = np.array(sky), np.array(painted)
+    layers = []
+    has_depth = False
+    for obj in scene.world:
+        if not obj.visible or obj.opacity == 0:
+            continue
+        angles = pano.Camera(
+            yaw=obj.rotation[0], pitch=obj.rotation[1], roll=obj.rotation[2]
+        )
+        rotation = FLIP[:, None] * pano.basis(angles) * FLIP
+        eye = (origin - obj.position) @ rotation / obj.scale
+        if obj.image:
+            sources = [pano.rgba(images[obj.image])]
+        else:
+            sources = geometry[obj.geometry]
+            has_depth |= obj.geometry.endswith(".npz")
+        for source in sources:
+            layers.append((source, eye, rotation, obj))
+    # Keep per-pixel depth ordering bounded even in a scene with many overlapping objects.
+    rows = max(1, min(64, 262144 // (max(1, len(layers)) * width)))
+    for start in range(0, height, rows):
+        stop = min(start + rows, height)
+        rays = (
+            pano.frame_rays(camera, start, stop)
+            if camera
+            else pano.erp_rays(width, height, scene.coverage, start, stop)
+        ) * FLIP
+        colors, depths = [], []
+        for source, eye, rotation, obj in layers:
+            local = rays @ rotation
+            if obj.image:
+                col, distance = plane_hits(source, eye, local, obj)
+            elif isinstance(source, dict):
+                from studio.panorama_splat import hits
+
+                col, distance = hits(source, eye, local)
+            else:
+                col, distance = mesh_hits(source, eye, local)
+            colors.append(col * obj.opacity)
+            depths.append(np.where(col[..., 3] > 0, distance * obj.scale, np.inf))
+        if colors:
+            order = np.argsort(-np.stack(depths), axis=0, kind="stable")
+            dst = output[start:stop] / 255
+            coverage = np.zeros(dst.shape[:2])
+            for layer in np.take_along_axis(np.stack(colors), order[..., None], axis=0):
+                dst = layer + dst * (1 - layer[..., 3:])
+                coverage += (1 - coverage) * layer[..., 3]
+            output[start:stop] = np.rint(np.clip(dst, 0, 1) * 255)
+            if has_depth:
+                mask[start:stop] = np.maximum(
+                    mask[start:stop], np.rint((1 - coverage) * 255)
+                )
+            if camera and camera.curve != 1:
+                outside = ~rays.any(axis=-1)
+                output[start:stop][outside] = np.asarray(sky)[start:stop][outside]
+                mask[start:stop][outside] = 0
+    return Image.fromarray(output), Image.fromarray(mask)

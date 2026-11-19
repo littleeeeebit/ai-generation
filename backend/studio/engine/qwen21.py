@@ -26,10 +26,12 @@ NAME = "qwen-image-2.1"
 FOLDER = "diffusion_models/qwen-image-2.1"
 REQUIRED = ("qwen21-transformer", "qwen21-encoder", "qwen21-vae", "qwen21-configs")
 LORA = "qwen21-panorama-lora"
+ANYANGLE = "qwen21-anyangle"
 
 
-def missing(models: Path, outpaint=False) -> list[str]:
-    return [name for name in (*REQUIRED, *((LORA,) if outpaint else ()))
+def missing(models: Path, outpaint=False, anyangle=False) -> list[str]:
+    adapters = (ANYANGLE,) if anyangle else (LORA,) if outpaint else ()
+    return [name for name in (*REQUIRED, *adapters)
             if not all(valid(models / ENTRIES[name].dir / ENTRIES[name].saved(f), ENTRIES[name].sha256)
                        if ENTRIES[name].sha256 else (models / ENTRIES[name].dir / ENTRIES[name].saved(f)).is_file()
                        for f in ENTRIES[name].files)]
@@ -205,6 +207,42 @@ def attach_lora(transformer, path: Path, strength: float):
         module.loras.append(term)
 
 
+@torch.inference_mode()
+def reshoot(pipe, images, prompt, seed, steps, cache, progress, cancel):
+    """Resolution zero preserves each reference's own aligned dimensions in both encoders."""
+    from diffusers.models.transformers.transformer_qwenimage21 import QwenImage21KVCache
+    from PIL import Image
+
+    images = [im.resize(reference_size(*im.size), Image.Resampling.LANCZOS) for im in images]
+    width, height = images[-1].size
+    device = torch.device("cuda")
+    text, text_mask, image_mask = pipe.encode_prompt(image=images, prompt=prompt, device=device, num_images_per_prompt=1)
+    pixels = [pipe.image_processor.preprocess(im, height=im.height, width=im.width).unsqueeze(2) for im in images]
+    generator = torch.Generator(device="cpu").manual_seed(seed)
+    latents, references = pipe.prepare_latents(pixels, 1, pipe.transformer.config.in_channels, height, width,
+                                              text.dtype, device, generator)
+    stride = pipe.vae_scale_factor
+    shapes = [[(1, im.height // stride, im.width // stride) for im in [*images, images[-1]]]]
+    image_mask = torch.cat([image_mask, image_mask.new_ones((1, latents.shape[1] // 4))], dim=1)
+    state = QwenImage21KVCache(len(pipe.transformer.transformer_blocks)) if cache else None
+    pipe.scheduler.set_timesteps(sigmas=simple_sigmas(steps).tolist(), device=device)
+    pipe.scheduler.set_begin_index(0)
+    for index, t in enumerate(pipe.scheduler.timesteps):
+        cancel()
+        prediction = pipe.transformer(hidden_states=torch.cat([references, latents], 1), timestep=t.expand(1).to(latents) / 1000,
+                                      encoder_hidden_states=text, encoder_hidden_states_mask=text_mask, img_shapes=shapes,
+                                      img_mask=image_mask, attention_kwargs={}, kv_cache=state,
+                                      kv_cache_mode=("extract" if index == 0 else "cached") if cache else None, return_dict=False)[0]
+        latents = pipe.scheduler.step(prediction[:, -latents.size(1):], t, latents, return_dict=False)[0].to(latents.dtype)
+        progress((index + 1) / steps)
+    cancel()
+    latents = pipe._unpack_latents(latents, height, width, stride).to(pipe.vae.dtype)
+    mean = latents.new_tensor(pipe.vae.config.latents_mean).view(1, -1, 1, 1, 1)
+    std = latents.new_tensor(pipe.vae.config.latents_std).view(1, -1, 1, 1, 1)
+    decoded = pipe.vae.decode(latents * std + mean, return_dict=False)[0][:, :, 0]
+    return pipe.image_processor.postprocess(decoded, output_type="pil")[0]
+
+
 @dataclass
 class Models:
     pipe: object
@@ -218,7 +256,7 @@ class Models:
     def release(self):
         offload_all(self.pipe.vae)
 
-    def run(self, image, prompt, seed, steps, cache, outpaint, progress, cancel):
+    def run(self, image, prompt, seed, steps, cache, outpaint, progress, cancel, reference=None, strength=1.0):
         from PIL import Image
 
         size = reference_size(*image.size)
@@ -243,7 +281,7 @@ class Models:
                 gc.collect()  # Diffusers offload hooks reference their own modules.
             cancel()
             with timing.phase("model load"):
-                self.pipe.transformer = load_transformer(self.folder, outpaint)
+                self.pipe.transformer = load_transformer(self.folder, outpaint, reference is not None, strength)
             return embeddings
 
         def step(pipe, index, timestep, values):
@@ -254,6 +292,8 @@ class Models:
         self.pipe.encode_prompt = encode_then_load
         self.pipe.vae.whole_reference = outpaint
         try:
+            if reference is not None:
+                return reshoot(self.pipe, [reference, image], prompt, seed, steps, cache, progress, cancel)
             return self.pipe(prompt=prompt, image=image, width=image.width, height=image.height,
                              output_resolution=math.sqrt(image.width * image.height), true_cfg_scale=1,
                              num_inference_steps=steps, sigmas=simple_sigmas(steps).tolist(), use_kv_cache=cache,
@@ -280,7 +320,7 @@ def configure_offload(model, **options):
     return model
 
 
-def load_transformer(folder, outpaint):
+def load_transformer(folder, outpaint, anyangle=False, strength=1.0):
     transformer = transformer_model(json.loads((folder / "transformer/config.json").read_text(encoding="utf-8")))
     path = file(folder, "qwen21-transformer")
     header, _ = read_header(path)
@@ -288,6 +328,8 @@ def load_transformer(folder, outpaint):
     fill(transformer, path, checked_names(transformer, header, names), contiguous=False)
     if outpaint:
         attach_lora(transformer, file(folder, LORA), .8)
+    elif anyangle:
+        attach_lora(transformer, file(folder, ANYANGLE), strength)
     # Keep a block resident across the MLP's token chunks.
     configure_offload(transformer, offload_type="block_level", num_blocks_per_group=1)
     forward = transformer.forward

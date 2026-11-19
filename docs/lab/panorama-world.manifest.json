@@ -1,0 +1,199 @@
+{
+ "about": "Static Panorama World on the RTX 3080 with the MOSS T2I red bicycle (20261117-gpu1, artifact 6). Prepare inputs with tools/panorama_world_fixture.py artifacts/panorama/fixtures/world.",
+ "baseline_env": {
+  "STUDIO_COMPILE": "0"
+ },
+ "workloads": {
+  "world-render": {
+   "pipeline": "panorama.render",
+   "panorama": {
+    "assets": {
+     "grid": {
+      "kind": "geometry",
+      "path": "artifacts/panorama/fixtures/world/bicycle.npz",
+      "sha256": "168597a033e9cce0dfc22e9a4c3543575512b13a571a5def2b8bd63b1ee42ed2"
+     },
+     "mesh": {
+      "kind": "geometry",
+      "path": "artifacts/panorama/fixtures/world/triangle.obj",
+      "sha256": "a9ff99284815eb08cb1b1d03a153a946457b044c30e1669e022bc2728607c85f"
+     },
+     "splat": {
+      "kind": "geometry",
+      "path": "artifacts/panorama/fixtures/world/amber.splat",
+      "sha256": "158da89ec90d061b279f40ed317ba4871261bf6c1d413c7f81f4f45a85a6a607"
+     }
+    },
+    "scene": {
+     "camera": {
+      "position": [
+       0.35,
+       0,
+       0
+      ],
+      "width": 1888,
+      "height": 1056,
+      "hfov": 86.9,
+      "curve": 0.23
+     },
+     "world": [
+      {
+       "id": "grid",
+       "geometry": "grid"
+      },
+      {
+       "id": "mesh",
+       "geometry": "mesh"
+      },
+      {
+       "id": "splat",
+       "geometry": "splat"
+      }
+     ]
+    }
+   },
+   "request": {},
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1888,
+     1056
+    ]
+   },
+   "requires": {
+    "files": []
+   },
+   "explicit_offload": true,
+   "max_s": 2400,
+   "stall_s": 600
+  },
+  "world-reconstruct": {
+   "pipeline": "panorama.reconstruct",
+   "panorama": {
+    "assets": {
+     "original": {
+      "path": "artifacts/panorama/fixtures/world/bicycle.png",
+      "sha256": "39252cf0383506f63a1b35db4fc0f6b754fecabc60ac6722b4e76b9ca24c7ecf"
+     }
+    },
+    "scene": {}
+   },
+   "request": {
+    "source": "original",
+    "resolution_level": 9,
+    "refine_steps": 3,
+    "apply_mask": true,
+    "force_projection": true,
+    "fov_x": 0
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     512,
+     512
+    ]
+   },
+   "requires": {
+    "files": [
+     "depth/moge3",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "explicit_offload": true,
+   "max_s": 2400,
+   "stall_s": 600
+  },
+  "world-anyangle": {
+   "pipeline": "panorama.edit",
+   "panorama": {
+    "assets": {
+     "original": {
+      "path": "artifacts/panorama/fixtures/world/bicycle.png",
+      "sha256": "39252cf0383506f63a1b35db4fc0f6b754fecabc60ac6722b4e76b9ca24c7ecf"
+     },
+     "grid": {
+      "kind": "geometry",
+      "path": "artifacts/panorama/fixtures/world/bicycle.npz",
+      "sha256": "168597a033e9cce0dfc22e9a4c3543575512b13a571a5def2b8bd63b1ee42ed2"
+     }
+    },
+    "scene": {
+     "camera": {
+      "position": [
+       0.35,
+       0,
+       0
+      ],
+      "width": 1888,
+      "height": 1056,
+      "hfov": 86.9,
+      "curve": 0.23
+     },
+     "world": [
+      {
+       "id": "bicycle",
+       "geometry": "grid"
+      }
+     ]
+    }
+   },
+   "request": {
+    "mode": "anyangle",
+    "prompt": "Change the camera angle from <image2> to <image1>.",
+    "reference": "original",
+    "use_mask": true,
+    "steps": 25,
+    "seed": 1234,
+    "adapter_strength": 1,
+    "cache": false
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1888,
+     1056
+    ]
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/qwen-image-2.1",
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "explicit_offload": true,
+   "max_s": 2400,
+   "stall_s": 600
+  }
+ },
+ "cases": [
+  {
+   "id": "world-render",
+   "workload": "world-render",
+   "role": "baseline",
+   "candidate": null,
+   "repeats": 1,
+   "attempts": 1
+  },
+  {
+   "id": "world-reconstruct",
+   "workload": "world-reconstruct",
+   "role": "baseline",
+   "candidate": null,
+   "repeats": 1,
+   "attempts": 1
+  },
+  {
+   "id": "world-anyangle",
+   "workload": "world-anyangle",
+   "role": "baseline",
+   "candidate": null,
+   "repeats": 1,
+   "attempts": 1
+  }
+ ]
+}

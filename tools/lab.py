@@ -221,6 +221,10 @@ def identity(m: dict, models_dir: Path, cache_path: Path = HASH_CACHE) -> dict:
     cache = json.loads(cache_path.read_text()) if cache_path.is_file() else {}
     files = sorted({f for c in m["cases"] for f in model_files(m, c)})
     out = {"models": {f: model_identity(models_dir, f, cache) for f in files}, "packages": packages()}
+    if any(w["pipeline"] in ("panorama.render", "panorama.reconstruct") for w in m["workloads"].values()):
+        import importlib.metadata
+        for package in ("trimesh", "embreex", "plyfile", "flex-gemm", "utils3d_moge"):
+            out["packages"][package] = importlib.metadata.version(package)
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     write_atomic(cache_path, json.dumps(cache, indent=1))
     return out
@@ -625,21 +629,49 @@ def submit_panorama(cfg: dict) -> dict:
     for name, fixture in spec["assets"].items():
         data = fixture_bytes(fixture)
         boundary = "studio-panorama-lab"
-        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic.png"\r\n'
-                'Content-Type: image/png\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
-        req = urllib.request.Request(API + "/panoramas/assets", data=body,
+        suffix = Path(fixture["path"]).suffix.lower()
+        geometry = fixture.get("kind") == "geometry"
+        body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic{suffix}"\r\n'
+                'Content-Type: application/octet-stream\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+        path = "/panoramas/world-assets" if geometry else "/panoramas/assets"
+        req = urllib.request.Request(API + path, data=body,
                                      headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
         with urllib.request.urlopen(req, timeout=60) as response:
-            assets[name] = json.loads(response.read())["id"]
+            assets[name] = json.loads(response.read())["geometry" if geometry else "id"]
     scene = json.loads(json.dumps(spec["scene"]))
     if scene.get("background"):
         scene["background"] = assets[scene["background"]]
     for sticker in scene.get("stickers", []):
         sticker["asset"] = assets[sticker["asset"]]
+    for obj in scene.get("world", []):
+        field = "geometry" if "geometry" in obj else "image"
+        obj[field] = assets[obj[field]]
     saved = http("/panoramas", scene)
     base = f"/panoramas/{saved['id']}"
     payload = {**cfg["request"], "revision": saved["revision"]}
-    if payload.get("mode", "capture") == "capture":
+    if cfg["pipeline"] == "panorama.reconstruct":
+        return http("/jobs", {"pipeline": cfg["pipeline"], "request": {
+            **cfg["request"], "scene_id": saved["id"], "source": assets[cfg["request"]["source"]]}})
+    if cfg["pipeline"] == "panorama.render":
+        from concurrent.futures import ThreadPoolExecutor
+        sampler = Sampler(listener(PORT).pid)
+        try:
+            with ThreadPoolExecutor(1) as executor:
+                start = time.monotonic()
+                shot = executor.submit(http, f"{base}/capture?revision={saved['revision']}", {}, timeout=120)
+                while not shot.done():
+                    sampler.sample()
+                    time.sleep(.1)
+                capture = shot.result()
+            seconds = time.monotonic() - start
+        finally:
+            readings = sampler.close()
+        job = http(f"/jobs/{http('/artifacts/' + str(capture['image']))['job_id']}")
+        job["render_measurement"] = {"host": readings, "seconds": round(seconds, 3), "capture": capture["id"]}
+        return job
+    if payload.get("reference"):
+        payload["reference"] = assets[payload["reference"]]
+    if payload.get("mode", "capture") in ("capture", "anyangle"):
         payload["capture"] = http(f"{base}/capture?revision={saved['revision']}", {}, timeout=120)["id"]
     return http(base + "/generate", payload, timeout=600)  # Cold SHA256 checks read the complete pinned weights.
 
@@ -1263,6 +1295,7 @@ class Run:
             return {"job": job_id, "status": job.get("status"), "reason": ending["ending"],
                     "stalled_at_progress": ending.get("stalled_at"), "reattached": True,
                     "note": "the runner stopped while cancelling this job; the verdict it saved before the cancel"}
+        render_measurement = job.get("render_measurement") if reattach is None else None
         seen = self.observe(job_id, case, t["id"], t0, reattach is not None)
         job = seen["job"] or {}
         if case.get("browser") == "reload" and reattach is not None and not seen["browser"] and job.get("status") == "done":
@@ -1275,6 +1308,9 @@ class Run:
                "error": (job.get("error") or "")[:800] or None, "timings": job.get("timings"), "host": seen["host"],
                "warmth": warmth(health0, self.safe_health(), fresh), "browser": seen["browser"],
                "disk_delta_gib": round((tree_bytes(DATA) - disk0) / GIB, 4), "reattached": reattach is not None}
+        if render_measurement:
+            row["render_measurement"] = render_measurement
+            row["host"] = render_measurement["host"]
         if seen["end"] is not None:
             row["reason"] = seen["end"]
             row["stalled_at_progress"] = seen["stalled_at"]
@@ -1298,7 +1334,7 @@ class Run:
         if case.get("browser") == "reload" and not (b and b.get("ok")):
             row["reason"] = "browser"
         explicit = self.m["workloads"][case["workload"]].get("explicit_offload", False)
-        row["spill"] = spill((row["timings"] or {}).get("memory"), seen["host"], explicit)
+        row["spill"] = spill((row["timings"] or {}).get("memory"), row["host"], explicit)
         if reattach is not None and row["spill"] == "none":
             row["spill"] = "unknown"  # the host was sampled from the reattach on: a spill before it went unseen
         if row["reason"] is None and row["spill"] == "suspected":
@@ -1398,6 +1434,12 @@ class Run:
             raise SystemExit("the models or packages differ from the frozen identity; freeze again and start a "
                              "new run:\n  " + "\n  ".join(changed))
         scratch_models()
+        if any(w["pipeline"] == "panorama.reconstruct" for w in self.m["workloads"].values()):
+            code = DATA / "vendor/moge3"
+            code.parent.mkdir(parents=True, exist_ok=True)
+            if not code.exists() and (ROOT / "vendor/moge3").is_dir():
+                subprocess.run(["cmd", "/c", "mklink", "/J", str(code), str(ROOT / "vendor/moge3")],
+                               check=True, capture_output=True)
         self.settle_children()
         finished = {r["trial"] for r in self.rows() if r.get("type") == "trial"}
         todo = [t for t in trials(self.m, lock["identity"])
@@ -1455,7 +1497,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
         if a.get("reattached"):
             host = {}  # sampled from the reattach on: its peaks, minimum and disk growth miss the job's start
         mem = t.get("memory") or {}
-        return {"total_s": t.get("total"), "phases_s": t.get("phases"), "steps": t.get("steps"),
+        return {"total_s": (a.get("render_measurement") or {}).get("seconds", t.get("total")), "phases_s": t.get("phases"), "steps": t.get("steps"),
                 "peak_allocated_gib": t.get("peak_vram_gib"), "peak_reserved_gib": mem.get("peak_reserved_gib"),
                 "resident_after_gib": mem.get("resident_allocated_gib"), "device_peak_used_gib": host.get("device_peak_used_gib"),
                 "backend_rss_peak_gib": host.get("backend_rss_peak_gib"), "ram_available_min_gib": host.get("system_ram_available_min_gib"),

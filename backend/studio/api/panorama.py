@@ -5,6 +5,7 @@ import io
 import json
 import uuid
 from contextlib import ExitStack
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, UploadFile
@@ -12,7 +13,7 @@ from fastapi.responses import Response
 from PIL import Image, ImageOps
 from pydantic import Field, ValidationError
 
-from studio import panorama as pano, storage
+from studio import panorama as pano, panorama_world as world, storage
 from studio.panorama_legacy import Import, import_scene
 from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene, now
 from studio.pipelines.panorama_edit import EditRequest, check_workload
@@ -48,7 +49,9 @@ class Generate(pano.Model):
     seed: int = Field(123, ge=0, le=2**63 - 1)
     steps: int = Field(25, ge=1, le=100)
     cache: bool = False
-    mode: Literal["capture", "outpaint", "seam"] = "capture"
+    mode: Literal["capture", "outpaint", "seam", "anyangle"] = "capture"
+    reference: int | None = Field(None, gt=0)
+    adapter_strength: float = Field(1, ge=0, le=2)
     use_mask: bool = False
 
 
@@ -99,6 +102,12 @@ def router(settings: Settings):
         return row, path
 
     def validate_assets(request, scene):
+        try:
+            paths = [world.asset_path(settings.data_dir, name) for name in {obj.geometry for obj in scene.world if obj.geometry}]
+            if sum(path.stat().st_size for path in paths) > 4 * world.LIMIT:
+                raise ValueError("Scene geometry exceeds 512 MiB")
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
         pixels = 0
         for id in scene.assets():
             row, _ = artifact(request, id)
@@ -146,7 +155,12 @@ def router(settings: Settings):
                         support = mask.convert("L").resize(images[id].size, Image.Resampling.BILINEAR)
                     # The native edit has already blended the feathered pixels once.
                     images[id].paste((0, 0, 0, 0), mask=support.point(lambda v: 255 if v == 0 else 0))
-            return pano.render(layers, images, camera)
+            geometry = {}
+            for obj in layers.world:
+                if obj.visible and obj.geometry and obj.geometry not in geometry:
+                    path = world.asset_path(settings.data_dir, obj.geometry)
+                    geometry[obj.geometry] = world.load_asset(path.suffix, path.read_bytes())
+            return pano.render(layers, images, camera, geometry=geometry)
 
         try:
             return await asyncio.to_thread(work)
@@ -189,6 +203,15 @@ def router(settings: Settings):
         except (OSError, ValueError, Image.DecompressionBombError) as e:
             raise HTTPException(422, str(e)) from None
         return await save_image(request, image, {"filename": (file.filename or "")[:255]})
+
+    @routes.post("/world-assets")
+    async def upload_geometry(file: UploadFile):
+        data = await file.read(world.LIMIT + 1)
+        try:
+            name = await asyncio.to_thread(world.store_asset, settings.data_dir, Path(file.filename or "").suffix.lower(), data)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        return {"geometry": name}
 
     @routes.post("/import", response_model=Saved)
     def import_legacy(body: Import, request: Request):
@@ -358,15 +381,17 @@ def router(settings: Settings):
     async def generate(id: str, body: Generate, request: Request):
         _, scene = current(request, id, body.revision)
         queue = request.app.state.queue
+        from_capture = body.mode in ("capture", "anyangle")
         payload = dict(prompt=body.prompt, seed=body.seed, steps=body.steps, mode=body.mode, cache=body.cache,
-                       scene_id=id, scene_revision=body.revision, capture_id=body.capture if body.mode == "capture" else None)
-        if body.mode == "capture":
+                       reference=body.reference, adapter_strength=body.adapter_strength,
+                       scene_id=id, scene_revision=body.revision, capture_id=body.capture if from_capture else None)
+        if from_capture:
             capture = store(request).get(PanoramaCapture, body.capture) if body.capture else None
             if capture is None or capture.scene_id != id:
                 raise HTTPException(422, "Select a capture from this scene")
             payload.update(source=capture.image, mask=capture.mask if body.use_mask else None)
         try:
-            if body.mode == "capture":
+            if from_capture:
                 edit = await asyncio.to_thread(EditRequest.model_validate, payload, context=queue.context)
                 return queue.submit_validated("panorama.edit", edit)
             if scene.coverage != 360:

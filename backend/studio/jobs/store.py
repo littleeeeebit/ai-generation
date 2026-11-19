@@ -301,7 +301,7 @@ class Store:
 
     def panorama_jobs(self, id: str) -> list[Job]:
         with Session(self._engine) as s:
-            return list(s.exec(select(Job).where(Job.pipeline == "panorama.edit", func.json_extract(Job.request_json, "$.scene_id") == id)
+            return list(s.exec(select(Job).where(Job.pipeline.in_(("panorama.edit", "panorama.reconstruct")), func.json_extract(Job.request_json, "$.scene_id") == id)
                                .order_by(Job.id)))
 
     def add(self, row: SQLModel) -> SQLModel:

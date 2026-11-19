@@ -182,6 +182,7 @@ def resize(data, width, height):
 class Import(pano.Model):
     state: dict
     bindings: dict[str, int] = pano.Field(default_factory=dict)
+    geometry_bindings: dict[str, str] = pano.Field(default_factory=dict, max_length=64)
     background: int | None = pano.Field(None, gt=0)
     coverage: int = pano.Field(360)
     width: int = pano.Field(2048, ge=32, le=8192)
@@ -192,6 +193,8 @@ class Import(pano.Model):
 def import_scene(body, sizes=None):
     state = body.state
     validate_document(state)
+    if state.get('version') == 2:
+        return import_static_world(body)
     if state.get('version', 1) != 1:
         raise ValueError("This importer requires a legacy version 1 still-image state")
     if state.get('projection_model', 'pinhole_rectilinear') != 'pinhole_rectilinear':
@@ -283,6 +286,58 @@ def import_scene(body, sizes=None):
     return pano.Scene(title=body.title, coverage=body.coverage, width=body.width, background=body.background,
                       background_color='#' + color, stickers=stickers, legacy=legacy,
                       camera=shots[0] if shots else pano.Camera())
+
+
+def import_static_world(body):
+    state = body.state
+
+    def lane(item, key, default):
+        track = item.get(key) or {}
+        keys = track.get("keyframes", [])
+        if keys and (len(keys) != 1 or keys[0].get("frame") != 0):
+            raise ValueError("Animated tracks require the timeline workflow")
+        return keys[0]["value"] if keys else track.get("value", default)
+
+    def rotation(item, field="rotation"):
+        angles = lane(item, field, {})
+        return tuple((angles.get(k, 0) + 180) % 360 - 180 for k in ("yaw_deg", "pitch_deg", "roll_deg"))
+
+    cam = state.get("camera") or {}
+    projection = cam.get("projection", "perspective" if cam else "erp")
+    erp_range = cam.get("erp_range", 360)
+    aspect = erp_range / 180 if projection == "erp" else number(cam.get("aspect"), 1, 1/2048, 2048)
+    h = math.sqrt(body.megapixels * 1_000_000 / aspect)
+    yaw, pitch, roll = rotation(cam)
+    camera = pano.Camera(position=lane(cam, "position", [0,0,0]), yaw=yaw, pitch=pitch, roll=roll,
+                         projection=projection, erp_range=erp_range, hfov=lane(cam, "fov", 90), curve=lane(cam, "curve", 1),
+                         width=max(16, min(4096, round(h*aspect/8)*8)), height=max(16, min(4096, round(h/8)*8)))
+    sky, world = [], []
+    if state.get("upstream"):
+        raise ValueError("Bind the upstream scene through a linked Studio scene")
+    items = state.get("stickers") or []
+    if "scene" in body.geometry_bindings:
+        items = [{"placement": "world", **(state.get("scene") or {}), "id": "scene"}, *items]
+    for item in items:
+        key = item["id"]
+        common = dict(id=key, visible=item.get("visible", True), opacity=lane(item, "opacity", 1),
+                      crop=pano.Crop.model_validate(item.get("crop") or {}))
+        if item.get("placement") == "world":
+            lens = item.get("lens")
+            world.append(pano.WorldObject(**common, position=lane(item, "position", [0,0,0]), rotation=rotation(item),
+                                          scale=lane(item, "scale", 1), geometry=body.geometry_bindings.get(key),
+                                          image=body.bindings.get(key),
+                                          lens=pano.Lens(hfov=lens["hFOV_deg"], curve=lens["curve"]) if lens else None))
+        else:
+            angles = rotation(item, "direction")
+            size = lane(item, "size", {})
+            sticker = pano.Camera(yaw=angles[0], pitch=angles[1], roll=lane(item, "roll", 0),
+                                  hfov=size.get("hFOV_deg", 30), vfov=size.get("vFOV_deg", 30), curve=lane(item, "curve", 1))
+            sky.append(pano.Sticker(**common, asset=body.bindings[key], camera=sticker, order=item.get("z_index", 0)))
+    paint = state.get("painting") if state.get("painting_visible", True) else None
+    layers = {k.removeprefix("painting:"): v for k, v in body.bindings.items() if k.startswith("painting:")}
+    return pano.Scene(title=body.title, coverage=body.coverage, width=body.width, background=body.background,
+                      camera=camera, stickers=sorted(sky, key=lambda s: s.order), world=world,
+                      legacy=pano.Legacy(source=state, painting=paint or {}, layers=layers) if paint or layers else None)
 
 
 def render_erp(scene, images):

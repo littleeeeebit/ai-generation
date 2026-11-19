@@ -80,7 +80,7 @@ def test_panorama_trial_uses_backend_capture_identity(tmp_path, monkeypatch):
         assert kwargs['timeout'] == 600  # Cold SHA256 validation reads the pinned model files.
         return {"id": 123}
     monkeypatch.setattr(lab, "http", http)
-    cfg = {"panorama": {"assets": {"bg": {}}, "scene": {"background": "bg"}},
+    cfg = {"pipeline": "panorama.edit", "panorama": {"assets": {"bg": {"path": "background.png"}}, "scene": {"background": "bg"}},
            "request": {"mode": "capture", "cache": False}}
     assert lab.submit_panorama(cfg) == {"id": 123}
     assert calls == [("/panoramas", {"background": 17}), ("/panoramas/scene/capture?revision=1", {}),

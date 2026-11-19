@@ -327,9 +327,10 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
-    from studio.engine import h3, moss, wan, qwen21
+    from studio.engine import h3, moge3, moss, wan, qwen21
 
     groups = {
+        moge3.NAME: Group(lambda: moge3.load(settings.models_dir), 3.0, "moge3"),
         qwen21.NAME: Group(lambda: qwen21.load(settings.models_dir / qwen21.FOLDER), 20.0, "qwen21"),
         ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),
         wan.WAN: Group(
