@@ -40,6 +40,10 @@ reopening and exported a 1702 × 2400 PNG. All three boundary routes preserved t
 frames. The dialogue editor reopened the saved lines and checked the lettered export.
 The receipts recorded 37, 188 and 90 HTTP responses respectively, and all 18 assertions passed.
 
+After the round gate changed, the execution owner repeated the same three flows at
+`923dedb868f26cb28ebb0aa4240d740922df9012`. The wardrobe, boundary and dialogue editors
+recorded 39, 188 and 91 responses respectively. All 18 assertions passed on these inputs.
+
 The World branch's measurements at `1076cd6` describe its earlier runtime.
 [Optimization-lab run](evidence/clothing/28554b5/README.md) · [Earlier wardrobe run](evidence/clothing/66b57e4/README.md)
 
