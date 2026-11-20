@@ -21,7 +21,7 @@ The six upstream node IDs are PanoramaStudio, PanoramaStickers, PanoramaCutout, 
 
 ## Verification with genuine footage
 
-The following records identify the original generation and editor runs. The round gate checks the later browser, Windows and lab executions in the [current review packet](#current-review-packet).
+The following records identify the original generation and editor runs. The round gate checks the [archived measurements](#archived-measurements-at-614de4a). Review of a new candidate also uses the [live editor checks](#live-editor-checks-on-the-reviewed-commit).
 
 The earlier browser and desktop runs used a clock pattern. Their playback, export, reconstruction and recovery results have been withdrawn. The earlier six strip-size trials used camera motion over still illustrations. Their output comparisons have also been withdrawn.
 
@@ -89,7 +89,13 @@ The walking clips and native CrossView run use the H3 installation in `models/di
 
 Cseti's adapter at revision `94dc2a07c5a3f7e10b7c1d053cc700762d15c35d` occupies 596,452,584 bytes. Its SHA-256 is `aab492964261f6611ced672c70866ce9d64bab66fbd28fd39d26bcd09c852f91`. All 200 LoRA down/up pairs match the installed base layers by name and dimensions. [Cseti's model card](https://huggingface.co/Cseti/MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1)
 
-## Current review packet
+## Live editor checks on the reviewed commit
+
+After the last commit, the execution owner runs both registered flows in order, first `panorama-timeline-browser` and then `panorama-timeline-desktop`. Each starts its own backend and opens the production editor with the original walking footage. The browser check saves and reopens the timeline, plays its exports, cancels a job and retries an interrupted job after restarting the backend. The Windows check also reconstructs the promenade depth sequence and generates a new CrossView video from the camera guide and the original picture and sound.
+
+For these runs, `WIKI_VERIFICATION_HEAD` is the full commit being reviewed and `WIKI_VERIFICATION_ARTIFACTS` is the absolute path to `results/panorama-timeline/<commit>` under the owner's verification artifact root. Each flow emits its own receipt there. From the repository root, `python -m pytest -q tests/acceptance/test_panorama_timeline_hosts.py` checks both receipts against the checked-out commit, the build revision read from the running editor, and the registered API and editor assertions. The implementation report records the host identities, observed actions and API results for that commit.
+
+## Archived measurements at 614de4a
 
 The browser and Windows editor flows load a production build from the requested commit, read its revision from the served page and hash the JavaScript the page loaded. Each flow checks the backend process, its listening port and its scratch data directory. The receipts retain the API methods, routes and statuses, the saved scene and job IDs, the frame counts decoded from the resulting files and the actions that played them. The native identity also includes the executable digest. [Registered flows](../../verification.json)
 
