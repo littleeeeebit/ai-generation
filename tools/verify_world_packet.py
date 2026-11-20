@@ -12,8 +12,10 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-REVIEW_ARCHIVE = Path("results/panorama-world/world-round2/world-round2.zip")
+REVIEW_RUN = "world-walking-refresh-20261120"
+REVIEW_ARCHIVE = Path("results/panorama-world") / REVIEW_RUN / f"{REVIEW_RUN}.zip"
 PACKET = Path("artifacts/review") / REVIEW_ARCHIVE
+WORLD_RESULTS = PACKET.parent.parent.as_posix()
 REPORT = "docs/verification/panorama-world.md"
 FORMER_PACKET = "docs/verification/evidence/panorama-world"
 FOCUSED = [f"backend/tests/test_{name}.py" for name in (
@@ -23,9 +25,9 @@ FOCUSED = [f"backend/tests/test_{name}.py" for name in (
 PATTERNS = ("backend/studio/*panorama*", "backend/studio/api/panorama.py", "backend/studio/jobs/store.py",
             "backend/studio/engine/qwen21*", "backend/tests/test_panorama*", *FOCUSED,
             "assets/panorama/world-fixtures/*", "docs/lab/panorama-world*", "docs/lab/character-scenes.json",
-            "tools/*world*", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs",
+            "docs/lab/video-character-scenes.json", "tools/*world*", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs",
             "frontend/src/Panorama*", "verification.json", "tools/verify_round.py", "tools/verify_dialogue_local.py",
-            FORMER_PACKET + "/*", PACKET.parent.as_posix() + "/*", REPORT)
+            FORMER_PACKET + "/*", WORLD_RESULTS + "/*", REPORT)
 DIGEST = re.compile("[0-9a-f]{64}")
 
 
@@ -86,7 +88,7 @@ def check(candidate, packet=None):
             raise ValueError(f"Measured inputs changed since {head}: {changed}")
 
     candidate = git("rev-parse", "--verify", candidate + "^{commit}").decode().strip()
-    tracked = git("ls-tree", "-r", "--name-only", candidate, "--", FORMER_PACKET, PACKET.parent.as_posix())
+    tracked = git("ls-tree", "-r", "--name-only", candidate, "--", FORMER_PACKET, WORLD_RESULTS)
     if tracked:
         raise ValueError(f"World run output is tracked in {candidate}: {tracked.decode().strip()}")
     if packet is None and os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
