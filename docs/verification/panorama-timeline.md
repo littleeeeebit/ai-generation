@@ -65,6 +65,14 @@ The comparison below uses the same promenade clip, the same MoGe surfaces and th
 
 ![The promenade source, Studio World guide and upstream World guide at two camera positions](evidence/panorama-timeline/crossview-renderer-comparison.jpg)
 
+### Generated CrossView video
+
+Windows job 31 generated a new view from the promenade walking clip. On the saved World render, selecting the original video submitted the guide's 124 frames at 24 fps. Studio aligned the 968 × 544 guide to H3's 960 × 544 grid. The input and output frame counts matched. FFprobe counted 124 video frames and reported a 5.167-second stereo AAC track. Hashing each decoded frame found 124 distinct images. The desktop app played the result from job 31's own row. [Generated MP4](evidence/panorama-timeline/promenade-crossview.mp4)
+
+The woman's auburn hair, teal jacket and light trousers follow the sloping walkway into the close shot and recede with the camera. At frame 36 the guide and output both crop the top of her head. Over the 124 guide frames, magenta holes averaged 87.8% of the image. H3 filled them with sky, buildings and a large overhead structure. Those surroundings are inferred from the visible scene. Inspecting every eighth frame showed the jacket and unobserved structure carrying through the camera turn. [Original, guide and generated frames](evidence/panorama-timeline/promenade-crossview-comparison.jpg)
+
+The result is desktop artifact 29, SHA-256 `e47f879ae2477cb32550688c97b21ecdd1fea03debeaba4731f87722dc5bbd98`. Its parents are original upload 27 and World guide 25. FFmpeg's compressed video and audio stream hashes matched the genuine promenade H3 output across upload. Studio recorded seed 1234, CrossView-Warp strength 0.8, 871.8 seconds total and 6.72 GiB peak reserved GPU memory. A separate explicit 141-frame memory check also finished at the same dimensions. [Memory measurements](../../.wiki/h3-low-vram.md)
+
 ## Generation inputs
 
 The pinned LTX workflow connects `EmptyLTXVLatentVideo` and `LTXVEmptyLatentAudio` to the first sampler, with text conditioning. It has no input for an Anima redraw. A run of that graph cannot establish the required female-character i2i lineage. Adding an image condition would change the original workflow.

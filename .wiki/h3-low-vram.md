@@ -154,6 +154,10 @@ not copy their code into this repository.
 
 In the 2026-11-20 Panorama walking run, mapping the entire H3 transformer still crossed the lab's 8 GiB free-RAM floor during the first sampling step. With `STUDIO_H3_PIN_ARENA=0`, Studio reads each block's original INT8 weights when that block runs and releases them afterwards. Platform job 43 generated all 124 frames at 640 × 640 and 24 fps, with audio, from Anima redraw 24. Studio recorded 248.4 s for sampling, 440.3 s overall and 6.13 GiB peak reserved VRAM. This measurement covers that clip and run configuration.
 
+Desktop CrossView job 29 used the promenade source and its soundtrack, 124 MoGe camera-guide frames, the DaSiWa Hybrid V2 INT8 base, and the CrossView-Warp adapter at 0.8. Its explicit 141-frame request at 960 × 544 and 24 fps finished in 961.9 seconds. PyTorch reported 5.51 GiB peak allocated and 6.86 GiB peak reserved on the RTX 3080, with a 0.72 allocator fraction and `STUDIO_H3_PIN_ARENA=0`. The app played the resulting 5.875-second stereo video.
+
+Two failures preceded that measurement. Job 27 exceeded the GPU allocation limit before denoising. Encoding the source and guide one 17-frame VAE chunk at a time and moving only the active codec modules let job 28 finish both encodes. At the start of sampling Windows reported paging error 1455. Job 29 read the INT8 block tensors directly from the file and divided long-sequence attention into groups of seven heads.
+
 ## What we measured and changed (2026-09-26, through the app)
 
 FL2VA, 0.4 MP × 5 s, the synthetic LoRA, the same seed each time. Each line is one app run,
