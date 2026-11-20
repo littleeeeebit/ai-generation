@@ -290,10 +290,39 @@ def freefield_groups(name: str) -> dict[str, list[str]]:
 
 
 def flux_reference_edit(app: dict) -> dict | None:
+    if app["id"] in ("angles", "shots", "whats-next", "relight", "zooms"):
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        sampler = graph["10:3"]["inputs"]
+        assert (sampler["steps"], sampler["cfg"], sampler["sampler_name"], sampler["scheduler"],
+                graph["10:66"]["inputs"]["shift"]) == (4, 1, "euler", "simple", 3)
+        second = graph["10:118"]["inputs"]
+        assert second["model"] == ["10:89", 0]
+        field, binding = next((c["id"], b) for c in app["inputs"] for b in c.get("bind", [])
+                              if (b["node"], b["field"]) == ("15", "value"))
+        return {"engine": "qwen2509", "references": ["image"], "steps": sampler["steps"],
+                "adapter": "freefield-" + Path(second["lora_name"]).stem.lower(),
+                "strength": second["strength_model"], "prefix": graph["14"]["inputs"]["string_a"],
+                "prompt_field": field, "prompt": binding["template"]}
     if app["section"] != "image" or app["pack"] != "image-flux3":
         return None
     graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
     kinds = {node["class_type"] for node in graph.values()}
+    if app["id"] in ("inpaint", "expand-image"):
+        controls = {control["id"]: control for control in app["inputs"]}
+        field = "instruction" if app["id"] == "inpaint" else "details"
+        edit = {"references": [c["id"] for c in app["inputs"] if c["type"] == "image"],
+                "prompt": controls[field]["bind"][0]["template"], "prompt_field": field}
+        if field == "instruction":
+            edit["grow"] = graph["ip_grow"]["inputs"]["expand"]
+        else:
+            edit["padding"] = {}
+            for option in controls["direction"]["options"]:
+                pad = {s["field"]: s["value"] for s in option["sets"] if s["node"] == "op_pad"}
+                edit["padding"][option["value"]] = [pad[k] for k in ("left", "top", "right", "bottom")]
+            edit["feather"] = graph["op_pad"]["inputs"]["feathering"]
+            blur = graph["op_blur"]["inputs"]
+            edit["blur"] = [blur["blur_radius"], blur["sigma"]]
+        return edit
     if kinds == {"CLIPLoader", "CLIPTextEncode", "EmptyFlux2LatentImage", "KSampler", "LatentUpscaleBy",
                  "PreviewAny", "PrimitiveStringMultiline", "SaveImage", "UNETLoader", "VAEDecode", "VAELoader"}:
         return flux_text_workflow(app, graph)
@@ -517,9 +546,10 @@ def freefield_manifest() -> dict:
             files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
         edit = app.get("reference_edit") or flux_reference_edit(app)
         if edit:
-            for dependency in ("flux3-config", "flux3-tokenizer"):
+            dependencies = ("qwen2509-configs",) if edit.get("engine") == "qwen2509" else ("flux3-config", "flux3-tokenizer")
+            for dependency in dependencies:
                 entry = ENTRIES[dependency]
-                files.append(f"{entry.dir}/{entry.files[0]}")
+                files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
         requires = {"files": files}
         if any(m.get("gated") for m in app["models"]):
             requires["gated"] = True
@@ -548,6 +578,12 @@ def freefield_manifest() -> dict:
         elif name == "photodump":
             cases.append({"id": "photodump-beach", "workload": key, "role": "candidate",
                           "candidate": "beach-aesthetic", "request": {"aesthetic": "Beach trip"}})
+        elif edit and edit.get("engine") == "qwen2509":
+            control = next(c for c in app["inputs"] if c["type"] == "select")
+            field = control["id"]
+            alternate = next(o["value"] for o in control["options"] if o["value"] != request.get(field, control.get("default")))
+            cases.append({"id": f"{name}-alternate", "workload": key, "role": "candidate",
+                          "candidate": f"alternate-{field}", "request": {field: alternate}})
         elif edit and "steps" in controls and (steps := controls["steps"]["min"]) != request.get("steps", controls["steps"]["default"]):
             cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",
                           "candidate": "minimum-upstream-steps", "request": {"steps": steps}})

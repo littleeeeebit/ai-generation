@@ -75,13 +75,17 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
     Image.new("RGB", (32, 16)).save(path)
     context = {"artifacts": {i: ArtifactRef("image", path, 32, 16) for i in (1, 2, 3)}.get,
                "models_dir": tmp_path}
-    for key in freefield.flux3.FILES:
+    pipelines = freefield.reference_edits()
+    adapters = {p.Request.workflow["reference_edit"]["adapter"] for p in pipelines
+                if "adapter" in p.Request.workflow["reference_edit"]}
+    for key in (*freefield.flux3.FILES, *freefield.qwen2509.BASE, *adapters):
         entry = ENTRIES[key]
-        target = tmp_path / entry.dir / entry.files[0]
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.touch()
+        for file in entry.files:
+            target = tmp_path / entry.dir / entry.saved(file)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.touch()
     prompts = {}
-    for pipeline in freefield.reference_edits():
+    for pipeline in pipelines:
         app = pipeline.Request.workflow
         if "acceptance" not in app:
             continue  # Mixed-media stages have their parent video's acceptance case.
@@ -95,9 +99,50 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
             assert len(set(req.prompts())) == 4 and req.output_size() == [832, 1248]
         if app["id"] == "moodboard":
             assert [req.style1, req.style2, req.style3] == [1, 2, 3] and req.output_size() == (1248, 832)
+    assert prompts.pop("inpaint") == ["a red scarf. Keep the rest of the image exactly the same."]
+    close = "将镜头转为特写镜头 Turn the camera to a close-up."
+    assert prompts.pop("shots") == prompts.pop("zooms") == [close]
+    assert prompts.pop("angles") == ["将镜头向左旋转45度 Rotate the camera 45 degrees to the left."]
+    assert prompts.pop("whats-next") == ["Next Scene: the camera pulls back to reveal the wider surroundings"]
+    assert prompts.pop("relight") == [
+        "重新照明,relight the image using golden hour sunlight through a low window, warm color temperature, long soft shadows."
+    ]
+    assert prompts.pop("expand-image") == [
+        "The outer part of this photo is blurred: redraw it sharp, continuing the scene, its objects, light "
+        "and perspective naturally out to all four edges, as if the camera had pulled back. The sharp center "
+        "stays exactly the same; one continuous photo, no frame, no border, no text."
+    ]
     # Generated independently with the pinned Freefield lab's resolve_values and apply.
     digest = hashlib.sha256(json.dumps(prompts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     assert digest == "5671efc7c9a0263964f40ee2796cd94b1f4da018f8afc30197c5470ac1d2002d"
+
+
+def test_flux_mask_geometry_and_directional_feather():
+    image = Image.new("RGB", (1024, 1024), (130, 60, 20))
+    brush = Image.new("RGB", image.size, (0, 255, 255))
+    brush.putpixel((110, 200), (255, 0, 0))
+    canvas, mask = freefield.flux3.masked_canvas([image, brush], {"grow": 8})
+    assert canvas.size == image.size
+    assert mask.sum() == 145 and mask[200, 118] == 1 and mask[201, 118] == 0
+    canvas, mask = freefield.flux3.masked_canvas(
+        [image], {"padding": {"wide": [320, 0, 320, 0]}, "blur": [31, 10], "feather": 24}, "wide"
+    )
+    assert canvas.size == (1664, 1024) and canvas.getpixel((320, 0)) == image.getpixel((0, 0))
+    assert mask[0, 319] == 1 and mask[0, 332] == .25 and mask[0, 344] == 0
+
+
+def test_qwen_fp8_projection_uses_the_checkpoint_scale(tmp_path):
+    from safetensors.torch import save_file
+    from torch import nn
+
+    path = tmp_path / "projection.safetensors"
+    save_file({"model.diffusion_model.0.weight": torch.eye(4).to(torch.float8_e4m3fn),
+               "model.diffusion_model.0.scale_weight": torch.tensor(3.)}, str(path))
+    with torch.device("meta"):
+        model = nn.Sequential(nn.Linear(4, 4, bias=False))
+    freefield.qwen2509.load_fp8(model, path)
+    x = torch.arange(4, dtype=torch.bfloat16)[None]
+    assert model[0].weight.dtype == torch.float8_e4m3fn and torch.equal(model(x), 3 * x)
 
 
 def test_native_still_stages_keep_the_video_graphs_fixed_seeds_and_selected_prompts():

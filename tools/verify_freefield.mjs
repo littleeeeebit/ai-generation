@@ -8,7 +8,10 @@ import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 const [entry, map = 'depth_colored', detail = '6'] = process.argv.slice(2).filter(a => a !== '--desktop')
 const desktop = process.argv.includes('--desktop')
 const inventory = JSON.parse(await fs.readFile('docs/lab/inventory.json', 'utf8'))
-const workflow = [...inventory.freefield.apps, ...inventory.smoke.freefield].find(a => a.id === entry)
+const catalogueEntry = [...inventory.freefield.apps, ...inventory.smoke.freefield].find(a =>
+  a.id === entry || a.prerequisite_image?.workflow?.id === entry)
+const stage = catalogueEntry?.id !== entry
+const workflow = stage ? catalogueEntry?.prerequisite_image.workflow : catalogueEntry
 assert.ok(workflow && (workflow.reference_edit || ['depth-map', 'remove-bg', 'smoke', 'smoke-invert'].includes(entry)))
 const api = process.env.STUDIO_BENCHMARK_API
 const data = path.resolve(process.env.STUDIO_BENCHMARK_DATA)
@@ -33,14 +36,21 @@ try {
   assert.equal(await page.evaluate(() => '__TAURI_INTERNALS__' in window), desktop)
   const button = name => page.getByRole('button', { name, exact: true })
   await button('Freefield').click()
-  await page.getByRole('combobox', { name: '분야', exact: true }).selectOption(entry.startsWith('smoke') ? 'smoke' : 'image')
+  await page.getByRole('combobox', { name: '분야', exact: true }).selectOption(catalogueEntry.owner)
   const workflows = page.getByRole('combobox', { name: '워크플로', exact: true })
-  await workflows.selectOption(entry)
-  const inputs = workflow.inputs.filter(c => c.type === 'image')
+  await workflows.selectOption(catalogueEntry.id)
+  if (stage) await button('준비 이미지 만들기').click()
+  const inputs = workflow.inputs.filter(c => ['image', 'video'].includes(c.type))
   const parents = []
   for (const [i, input] of inputs.entries()) {
     let file = process.env.STUDIO_BENCHMARK_IMAGE
-    if (i) {
+    if (input.type === 'video') {
+      assert.ok(process.env.STUDIO_BENCHMARK_VIDEO, 'The stage requires a verified Studio video')
+      file = process.env.STUDIO_BENCHMARK_VIDEO
+    } else if (input.id === 'mask' || (entry === 'character-3' && i)) {
+      file = path.join(path.dirname(file), process.env.STUDIO_BENCHMARK_SCENE + '-' +
+        ({ mask: 'inpaint-mask', photo2: 'moss', photo3: 'alternate-view' }[input.id]) + '.png')
+    } else if (i) {
       const scenes = JSON.parse(await fs.readFile(path.join(path.dirname(file), 'scenes.json'), 'utf8'))
       const current = scenes.findIndex(s => s.name === process.env.STUDIO_BENCHMARK_SCENE)
       assert.ok(current >= 0)
@@ -52,9 +62,9 @@ try {
     parents.push(Number(await field.inputValue()))
   }
   if (workflow.reference_edit) {
-    await page.locator('#ff-seed').fill('1')
-    for (const c of workflow.inputs.filter(c => c.type !== 'image' && c.id !== 'seed')) {
-      const value = workflow.acceptance.inputs[c.id]
+    if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill('1')
+    for (const c of workflow.inputs.filter(c => !['image', 'video', 'seed'].includes(c.type))) {
+      const value = catalogueEntry.acceptance.inputs[c.id]
       if (value === undefined) continue
       const field = page.locator('#ff-' + c.id)
       if (c.multiple) {
@@ -79,19 +89,33 @@ try {
   const output = page.getByRole('button', { name: /결과 열기/ }).first()
   await output.or(page.getByRole('alert')).first().waitFor({ timeout: 1800000 })
   if (!await output.isVisible()) throw Error(await page.getByRole('alert').first().innerText())
-  const artifact = await fetch(api + '/jobs/' + job.id + '/artifacts').then(r => r.json()).then(a => a[0])
+  const artifacts = await fetch(api + '/jobs/' + job.id + '/artifacts').then(r => r.json())
+  assert.equal(artifacts.length, entry === 'photodump' ? 4 : 1)
+  const artifact = artifacts[0]
   const request = JSON.parse(artifact.request_json)
   assert.equal(artifact.pipeline, 'freefield.' + entry)
   if (entry === 'depth-map') assert.deepEqual([request.map, request.detail], [map, Number(detail)])
   if (parents.length) assert.deepEqual(JSON.parse(artifact.parent_ids), parents)
   await output.click()
   await button('이 설정 불러오기').click()
-  assert.equal(await workflows.inputValue(), entry)
+  assert.equal(await workflows.inputValue(), catalogueEntry.id)
+  if (stage) assert.ok(await button('영상 워크플로').isVisible())
   for (const input of inputs) assert.equal(await page.locator('#ff-' + input.id).inputValue(), String(request[input.id]))
   if (entry === 'depth-map') assert.equal(await page.locator('#ff-map').inputValue(), map)
-  const bytes = Buffer.from(await fetch(api + '/artifacts/' + artifact.id + '/file').then(r => r.arrayBuffer()))
   await fs.mkdir(out, { recursive: true })
-  await fs.writeFile(path.join(out, 'output.png'), bytes)
+  const outputs = []
+  for (const [i, item] of artifacts.entries()) {
+    assert.equal(item.pipeline, 'freefield.' + entry)
+    assert.deepEqual(JSON.parse(item.parent_ids), parents)
+    assert.deepEqual(JSON.parse(item.request_json), request)
+    const result = await fetch(api + '/artifacts/' + item.id + '/file')
+    assert.ok(result.ok)
+    const bytes = Buffer.from(await result.arrayBuffer())
+    assert.equal(bytes.toString('hex', 0, 8), '89504e470d0a1a0a')
+    const file = i === 0 ? 'output.png' : 'output-' + (i + 1) + '.png'
+    await fs.writeFile(path.join(out, file), bytes)
+    outputs.push({ id: item.id, file, sha256: createHash('sha256').update(bytes).digest('hex') })
+  }
   for (const width of [1440, 400]) {
     await page.setViewportSize({ width, height: 960 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -99,7 +123,7 @@ try {
   }
   assert.deepEqual(errors, [])
   const receipt = { entry, desktop, job: job.id, instance: identity.instance_id, artifact: artifact.id, request,
-    parents: JSON.parse(artifact.parent_ids), sha256: createHash('sha256').update(bytes).digest('hex') }
+    parents: JSON.parse(artifact.parent_ids), sha256: outputs[0].sha256, outputs }
   await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify(receipt, null, 2))
   console.log(entry, job.id, artifact.id, receipt.sha256)
 } finally { await browser.close() }

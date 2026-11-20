@@ -327,11 +327,12 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
-    from studio.engine import birefnet, flux3, h3, moge3, moss, wan, qwen21
+    from studio.engine import birefnet, flux3, h3, moge3, moss, wan, qwen21, qwen2509
 
     groups = {
         birefnet.NAME: Group(lambda: birefnet.load(settings.models_dir), 1.0, "birefnet"),
         flux3.NAME: Group(lambda: flux3.load(settings.models_dir), 12.0, "flux3"),
+        qwen2509.NAME: Group(lambda: qwen2509.load(settings.models_dir), 31.0, "qwen2509"),
         "moge2-vitl": Group(lambda: moge3.load_v2(settings.models_dir), 1.5, "moge2"),
         moge3.NAME: Group(lambda: moge3.load(settings.models_dir), 3.0, "moge3"),
         qwen21.NAME: Group(lambda: qwen21.load(settings.models_dir / qwen21.FOLDER), 20.0, "qwen21"),

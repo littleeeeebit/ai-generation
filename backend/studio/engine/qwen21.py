@@ -184,14 +184,15 @@ def attach_lora(transformer, path: Path, strength: float):
     used = set()
     terms = []
     for key in weights:
-        if not key.endswith(".lora_A.weight"):
+        suffix = next((s for s in (".lora_A.weight", ".lora_A.default.weight", ".lora_down.weight") if key.endswith(s)), None)
+        if suffix is None:
             continue
-        prefix = key[:-len(".lora_A.weight")]
+        prefix = key[:-len(suffix)]
         name = prefix.removeprefix("diffusion_model.").removeprefix("model.diffusion_model.")
         module = transformer.get_submodule(name)
         if not isinstance(module, quant.QuantLinear):
-            raise ValueError(f"Panorama LoRA target is not an INT8 linear: {name}")
-        up_key, alpha_key = prefix + ".lora_B.weight", prefix + ".alpha"
+            raise ValueError(f"Qwen LoRA target is not a quantized linear: {name}")
+        up_key, alpha_key = prefix + suffix.replace("lora_A", "lora_B").replace("lora_down", "lora_up"), prefix + ".alpha"
         down, up = weights[key], weights[up_key]
         rank = down.shape[0]
         if down.shape[1] != module.in_features or up.shape != (module.out_features, rank):
@@ -311,11 +312,11 @@ class Models:
             torch.cuda.empty_cache()
 
 
-def configure_offload(model, **options):
+def configure_offload(model, *, use_stream=False, **options):
     from diffusers.hooks import apply_group_offloading
 
     model.eval().requires_grad_(False)
-    apply_group_offloading(model, onload_device=torch.device("cuda"), use_stream=False,
+    apply_group_offloading(model, onload_device=torch.device("cuda"), use_stream=use_stream,
                            **(options or {"offload_type": "leaf_level"}))
     return model
 

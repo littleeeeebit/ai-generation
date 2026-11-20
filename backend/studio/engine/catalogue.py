@@ -362,6 +362,14 @@ for file, digest in (
                           (file,), "tokenizers/flux3", sha256=digest)
     FREEFIELD_USES[name] = FREEFIELD_USES["freefield-qwen3vl_4b_int8_convrot"]
 
+ENTRIES["qwen2509-configs"] = Entry(
+    "Qwen/Qwen-Image-Edit-2509", "d3968ef930e841f4c73640fb8afa3b306a78167e",
+    ("transformer/config.json", "text_encoder/config.json", "vae/config.json", "processor/tokenizer.json",
+     "processor/tokenizer_config.json", "processor/preprocessor_config.json", "processor/video_preprocessor_config.json"),
+    "tokenizers/qwen2509",
+)
+FREEFIELD_USES["qwen2509-configs"] = FREEFIELD_USES["freefield-qwen_image_edit_2509_fp8_e4m3fn"]
+
 
 @dataclass(frozen=True)
 class Civitai:

@@ -2424,6 +2424,18 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "engine": "qwen2509",
+     "references": [
+      "image"
+     ],
+     "steps": 4,
+     "adapter": "freefield-镜头转换",
+     "strength": 1,
+     "prefix": "",
+     "prompt_field": "details",
+     "prompt": "{move} {details}"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -8311,6 +8323,38 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The outer part of this photo is blurred: redraw it sharp, continuing the scene, its objects, light and perspective naturally out to all four edges, as if the camera had pulled back. The sharp center stays exactly the same; one continuous photo, no frame, no border, no text. {details}",
+     "prompt_field": "details",
+     "padding": {
+      "out": [
+       192,
+       192,
+       192,
+       192
+      ],
+      "wide": [
+       320,
+       0,
+       320,
+       0
+      ],
+      "tall": [
+       0,
+       320,
+       0,
+       320
+      ]
+     },
+     "feather": 24,
+     "blur": [
+      31,
+      10.0
+     ]
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -10165,6 +10209,15 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image",
+      "mask"
+     ],
+     "prompt": "{instruction}. Keep the rest of the image exactly the same.",
+     "prompt_field": "instruction",
+     "grow": 8
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -14762,6 +14815,18 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "engine": "qwen2509",
+     "references": [
+      "image"
+     ],
+     "steps": 4,
+     "adapter": "freefield-qwen-image-edit-2509-relight",
+     "strength": 1,
+     "prefix": "重新照明,",
+     "prompt_field": "light",
+     "prompt": " relight the image using {light}{direction}{quality}{brightness}{color}. {details}"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -15680,6 +15745,18 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "engine": "qwen2509",
+     "references": [
+      "image"
+     ],
+     "steps": 4,
+     "adapter": "freefield-镜头转换",
+     "strength": 1,
+     "prefix": "",
+     "prompt_field": "details",
+     "prompt": "{shot} {details}"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -18645,6 +18722,18 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "engine": "qwen2509",
+     "references": [
+      "image"
+     ],
+     "steps": 4,
+     "adapter": "freefield-next-scene_lora-v2-3000",
+     "strength": 1,
+     "prefix": "",
+     "prompt_field": "details",
+     "prompt": "Next Scene: {next} {details}"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -18878,6 +18967,18 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "engine": "qwen2509",
+     "references": [
+      "image"
+     ],
+     "steps": 4,
+     "adapter": "freefield-镜头转换",
+     "strength": 1,
+     "prefix": "",
+     "prompt_field": "details",
+     "prompt": "{zoom} {details}"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"

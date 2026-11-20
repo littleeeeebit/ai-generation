@@ -42,6 +42,12 @@ Studio loaded the downloaded BiRefNet checkpoint through the D-drive junction. T
 
 Each decoded 1024 × 1024 PNG contained the original RGB values at every pixel and alpha values spanning 0–255. The browser and desktop outputs matched in all four channels. The greenhouse cutout retained the florist and the foreground flowers, the observatory cutout retained the woman and telescope, and the ferry cutout retained the passenger, map and bag. The telescope tripod has a partially removed leg. The first browser attempt in the fully equipped lab timed out during the greenhouse upload. The table records the subsequent runs in the isolated browser and desktop stores. Receipts, full PNGs, screenshots and the composited comparison are in the benchmark run's `remove-bg-browser` and `remove-bg-desktop` directories.
 
+## AI Influencer Photo and Billboard
+
+AI Influencer Photo jobs 37, 39 and 41 used the same three redraws. All three outputs show a platinum-haired woman wearing glasses and tasting food at a night market. The greenhouse and observatory subjects retain their green apron and mustard top, respectively. The ferry subject wears grey and appears older than the reference. Each output reopened with its saved controls. The three-image comparison is in the run's `ai-influencer-photo-browser` directory.
+
+Billboard jobs 43 and 45 finished. The browser lost its connection during job 47, and the backend exited before recording an output. The repeat used block prefetch with the CPU weights retained and a 0.58 allocator fraction. Jobs 49, 51 and 53 each show the original character and scene on an illuminated skyscraper display above a nighttime plaza. The three results opened in the browser and restored their saved requests. The GPU reserved 3.08–3.10 GiB. Job 49 took 336.5 seconds including loading the models. The two warm jobs took 50.7 and 64.9 seconds. The individual receipts and comparison are in `billboard-browser-stream`.
+
 ## Brick Toy through the FLUX reference-edit workflow
 
 Browser jobs 31, 33 and 35 each restored their saved request after opening the result. All three used the pinned FLUX.3 Klein INT8 transformer, Qwen3-VL 4B INT8 text encoder and full FLUX.2 VAE. The run used seed 1, 16 Euler steps, a 1 MP reference, and the upstream Brick Toy prompt with empty extra direction.

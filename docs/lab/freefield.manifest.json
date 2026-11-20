@@ -65,9 +65,15 @@
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
      "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors"
-    ],
-    "implementation": "freefield.angles"
+     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors",
+     "tokenizers/qwen2509/transformer/config.json",
+     "tokenizers/qwen2509/text_encoder/config.json",
+     "tokenizers/qwen2509/vae/config.json",
+     "tokenizers/qwen2509/processor/tokenizer.json",
+     "tokenizers/qwen2509/processor/tokenizer_config.json",
+     "tokenizers/qwen2509/processor/preprocessor_config.json",
+     "tokenizers/qwen2509/processor/video_preprocessor_config.json"
+    ]
    },
    "image_input": "image"
   },
@@ -512,10 +518,11 @@
     "files": [
      "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
-     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors",
+     "tokenizers/flux3/config.json",
+     "tokenizers/flux3/tokenizer.json"
     ],
-    "gated": true,
-    "implementation": "freefield.expand-image"
+    "gated": true
    },
    "image_input": "image"
   },
@@ -1249,9 +1256,15 @@
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
      "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors"
-    ],
-    "implementation": "freefield.relight"
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors",
+     "tokenizers/qwen2509/transformer/config.json",
+     "tokenizers/qwen2509/text_encoder/config.json",
+     "tokenizers/qwen2509/vae/config.json",
+     "tokenizers/qwen2509/processor/tokenizer.json",
+     "tokenizers/qwen2509/processor/tokenizer_config.json",
+     "tokenizers/qwen2509/processor/preprocessor_config.json",
+     "tokenizers/qwen2509/processor/video_preprocessor_config.json"
+    ]
    },
    "image_input": "image"
   },
@@ -1349,9 +1362,15 @@
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
      "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors"
-    ],
-    "implementation": "freefield.shots"
+     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors",
+     "tokenizers/qwen2509/transformer/config.json",
+     "tokenizers/qwen2509/text_encoder/config.json",
+     "tokenizers/qwen2509/vae/config.json",
+     "tokenizers/qwen2509/processor/tokenizer.json",
+     "tokenizers/qwen2509/processor/tokenizer_config.json",
+     "tokenizers/qwen2509/processor/preprocessor_config.json",
+     "tokenizers/qwen2509/processor/video_preprocessor_config.json"
+    ]
    },
    "image_input": "image"
   },
@@ -1580,9 +1599,15 @@
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
      "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-     "freefield/lovis93/next-scene-qwen-image-lora-2509/next-scene_lora-v2-3000.safetensors"
-    ],
-    "implementation": "freefield.whats-next"
+     "freefield/lovis93/next-scene-qwen-image-lora-2509/next-scene_lora-v2-3000.safetensors",
+     "tokenizers/qwen2509/transformer/config.json",
+     "tokenizers/qwen2509/text_encoder/config.json",
+     "tokenizers/qwen2509/vae/config.json",
+     "tokenizers/qwen2509/processor/tokenizer.json",
+     "tokenizers/qwen2509/processor/tokenizer_config.json",
+     "tokenizers/qwen2509/processor/preprocessor_config.json",
+     "tokenizers/qwen2509/processor/video_preprocessor_config.json"
+    ]
    },
    "image_input": "image"
   },
@@ -1620,9 +1645,15 @@
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
      "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
-     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors"
-    ],
-    "implementation": "freefield.zooms"
+     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors",
+     "tokenizers/qwen2509/transformer/config.json",
+     "tokenizers/qwen2509/text_encoder/config.json",
+     "tokenizers/qwen2509/vae/config.json",
+     "tokenizers/qwen2509/processor/tokenizer.json",
+     "tokenizers/qwen2509/processor/tokenizer_config.json",
+     "tokenizers/qwen2509/processor/preprocessor_config.json",
+     "tokenizers/qwen2509/processor/video_preprocessor_config.json"
+    ]
    },
    "image_input": "image"
   }
@@ -1660,6 +1691,15 @@
    "id": "angles-default",
    "workload": "freefield-angles",
    "role": "baseline"
+  },
+  {
+   "id": "angles-alternate",
+   "workload": "freefield-angles",
+   "role": "candidate",
+   "candidate": "alternate-move",
+   "request": {
+    "move": "将镜头向前移动 Move the camera forward."
+   }
   },
   {
    "id": "billboard-default",
@@ -1882,6 +1922,15 @@
    "id": "expand-image-default",
    "workload": "freefield-expand-image",
    "role": "baseline"
+  },
+  {
+   "id": "expand-image-8-steps",
+   "workload": "freefield-expand-image",
+   "role": "candidate",
+   "candidate": "minimum-upstream-steps",
+   "request": {
+    "steps": 8
+   }
   },
   {
    "id": "face-swap-default",
@@ -2324,6 +2373,15 @@
    "role": "baseline"
   },
   {
+   "id": "relight-alternate",
+   "workload": "freefield-relight",
+   "role": "candidate",
+   "candidate": "alternate-light",
+   "request": {
+    "light": "a single light source"
+   }
+  },
+  {
    "id": "remove-bg-default",
    "workload": "freefield-remove-bg",
    "role": "baseline"
@@ -2365,6 +2423,15 @@
    "id": "shots-default",
    "workload": "freefield-shots",
    "role": "baseline"
+  },
+  {
+   "id": "shots-alternate",
+   "workload": "freefield-shots",
+   "role": "candidate",
+   "candidate": "alternate-shot",
+   "request": {
+    "shot": "将镜头转为广角镜头 Turn the camera to a wide-angle lens."
+   }
   },
   {
    "id": "sketch-to-real-default",
@@ -2476,6 +2543,15 @@
    "role": "baseline"
   },
   {
+   "id": "whats-next-alternate",
+   "workload": "freefield-whats-next",
+   "role": "candidate",
+   "candidate": "alternate-next",
+   "request": {
+    "next": "the camera pushes in to a close-up on the main subject"
+   }
+  },
+  {
    "id": "z-image-default",
    "workload": "freefield-z-image",
    "role": "baseline"
@@ -2484,6 +2560,15 @@
    "id": "zooms-default",
    "workload": "freefield-zooms",
    "role": "baseline"
+  },
+  {
+   "id": "zooms-alternate",
+   "workload": "freefield-zooms",
+   "role": "candidate",
+   "candidate": "alternate-zoom",
+   "request": {
+    "zoom": "将镜头大幅向后移动并转为广角镜头 Move the camera far back and turn it to a wide-angle lens."
+   }
   }
  ]
 }

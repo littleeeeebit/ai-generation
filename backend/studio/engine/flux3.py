@@ -15,7 +15,7 @@ from studio.engine.catalogue import ENTRIES
 from studio.engine.comic_dependencies import valid
 from studio.engine.lora import read_header
 from studio.engine.qwen21 import QuantEmbedding, configure_offload, simple_sigmas
-from studio.engine.sampling import KSampler
+from studio.engine.sampling import Inpaint, KSampler
 
 NAME = "flux3-klein"
 DIT = "freefield-flux3-image-klein-int8-convrot"
@@ -65,7 +65,8 @@ def transformer(path):
         shift, scale = model.norm_out.linear.weight.chunk(2)
         model.norm_out.linear.weight.copy_(torch.cat((scale, shift)))
     model._group_offload_block_modules = ["mode_blocks"]
-    return configure_offload(model, offload_type="block_level", num_blocks_per_group=1)
+    return configure_offload(model, offload_type="block_level", num_blocks_per_group=1,
+                             use_stream=True, low_cpu_mem_usage=True)
 
 
 def text_encoder(files):
@@ -90,7 +91,8 @@ def text_encoder(files):
         if quant.layer_format(meta, prefix) != quant.INT8 or weight.shape != (config.vocab_size, config.hidden_size):
             raise ValueError("Incompatible FLUX text embedding")
         model.embed_tokens = QuantEmbedding(weight, quant.layer_scale(meta, prefix), quant.convrot_group(meta, prefix))
-    return configure_offload(model, offload_type="block_level", num_blocks_per_group=1)
+    return configure_offload(model, offload_type="block_level", num_blocks_per_group=1,
+                             use_stream=True, low_cpu_mem_usage=True)
 
 
 def autoencoder(path):
@@ -139,6 +141,44 @@ def reference_pixels(image):
     return torch.from_numpy(np.array(image)).permute(2, 0, 1)[None].float().div_(255)
 
 
+def masked_canvas(pictures, edit, direction=None):
+    from scipy.ndimage import correlate1d, generate_binary_structure, grey_dilation
+
+    image = pictures[0]
+    scale = math.sqrt(1024**2 / (image.width * image.height))
+    size = tuple(round(side * scale / 16) * 16 for side in image.size)
+    if min(size) < 16:
+        raise ValueError("Source aspect ratio leaves less than one latent patch")
+    image = image.resize(size, Image.Resampling.LANCZOS)
+    if "grow" in edit:
+        red = np.array(pictures[1].getchannel("R").resize(size, Image.Resampling.BILINEAR), dtype=np.float32) / 255
+        for _ in range(edit["grow"]):
+            red = grey_dilation(red, footprint=generate_binary_structure(2, 1))
+        return image, torch.from_numpy(red)
+
+    left, top, right, bottom = edit["padding"][direction]
+    width, height = size
+    padded = (width + left + right, height + top + bottom)
+    stretched = np.array(image.resize(padded, Image.Resampling.BILINEAR), dtype=np.float32)
+    radius, sigma = edit["blur"]
+    # The pinned blur samples its Gaussian on [-1, 1] irrespective of the pixel radius.
+    kernel = np.exp(-np.linspace(-1, 1, 2 * radius + 1)**2 / (2 * sigma**2))
+    kernel /= kernel.sum()
+    blurred = correlate1d(correlate1d(stretched, kernel, axis=0, mode="mirror"), kernel, axis=1, mode="mirror")
+    canvas = Image.fromarray(blurred.round().astype(np.uint8))
+    canvas.paste(image, (left, top))
+    mask = np.ones(padded[::-1], dtype=np.float32)
+    inner = mask[top:top + height, left:left + width]
+    inner.fill(0)
+    feather = edit["feather"]
+    if 0 < 2 * feather < min(width, height):
+        y, x = np.ogrid[:height, :width]
+        distance = np.minimum(np.minimum(y if top else height, height - y if bottom else height),
+                              np.minimum(x if left else width, width - x if right else width))
+        inner[:] = np.maximum(0, 1 - distance / feather)**2
+    return canvas, torch.from_numpy(mask)
+
+
 @dataclass
 class Models:
     dit: nn.Module
@@ -151,7 +191,7 @@ class Models:
         return self
 
     @torch.inference_mode()
-    def edit(self, prompt, pictures, steps, seed, ctx, output_size=None, sampler="euler"):
+    def edit(self, prompt, pictures, steps, seed, ctx, output_size=None, sampler="euler", canvas=None, mask=None):
         from diffusers.modular_pipelines.flux3.before_denoise import _prepare_image_ids
 
         ctx.check_cancel()
@@ -161,6 +201,10 @@ class Models:
         refs, positions = [], []
         if pictures:
             with wan.on_gpu(self.vae):
+                if canvas is not None:
+                    rgb = torch.from_numpy(np.array(canvas)).permute(2, 0, 1)[None].float().div_(255)
+                    source = moss._encode(self.vae, rgb)
+                    output_size = canvas.size
                 for i, picture in enumerate(pictures):
                     ctx.check_cancel()
                     latent = moss._encode(self.vae, reference_pixels(picture))
@@ -177,14 +221,23 @@ class Models:
         x = noise.flatten(2).transpose(1, 2).to("cuda")
         sigmas = [*simple_sigmas(steps, shift=1.93586), 0.]
         solver = None
-        if sampler == "er_sde":
-            solver = KSampler(sampler, "simple", math.exp(1.93586), torch.Generator(device="cuda").manual_seed(seed))
+        if sampler == "er_sde" or mask is not None:
+            inpaint = None
+            if mask is not None:
+                weights = torch.nn.functional.interpolate(mask[None, None], size=(h, w), mode="bilinear", align_corners=False)
+                inpaint = Inpaint(source, noise.to(source), weights.to(source))
+            solver = KSampler(sampler, "simple", math.exp(1.93586), torch.Generator(device="cuda").manual_seed(seed),
+                              inpaint=inpaint)
             solver.set_schedule(torch.tensor(sigmas, dtype=torch.float64))
             sigmas = solver.sigmas.tolist()
         try:
             for i, (sigma, target) in enumerate(zip(sigmas, sigmas[1:])):
                 ctx.check_cancel()
-                velocity = self.dit(x.to(torch.bfloat16), text, timestep=x.new_tensor([sigma]),
+                model_input = x
+                if mask is not None:
+                    grid = x.transpose(1, 2).reshape(1, 128, h, w)
+                    model_input = solver.model_input(grid).flatten(2).transpose(1, 2)
+                velocity = self.dit(model_input.to(torch.bfloat16), text, timestep=x.new_tensor([sigma]),
                                     img_ids=image_ids, txt_ids=txt_ids, image_cond_hidden_states=ref_tokens,
                                     image_cond_ids=ref_ids, target_timestep=x.new_tensor([target]), return_dict=False)[0]
                 if solver is None:

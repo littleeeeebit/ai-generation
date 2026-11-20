@@ -13,7 +13,7 @@ import torch
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationInfo, create_model, model_validator
 
-from studio.engine import birefnet, flux3, moge3
+from studio.engine import birefnet, flux3, moge3, qwen2509
 from studio.engine.catalogue import CODE, ENTRIES
 from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
@@ -144,9 +144,14 @@ class ReferenceEditRequest(Request):
                 raise ValueError(f"{control['label']} is required")
             if control.get("multiple") and len(value) != len(set(value)):
                 raise ValueError(f"{control['label']} contains duplicate selections")
-        if self.model_sha256 != {key: ENTRIES[key].sha256 for key in flux3.FILES}:
-            raise ValueError("Saved FLUX model identity differs from the pinned workflow")
-        flux3.paths(Path(info.context["models_dir"]), verify=False)
+        edit = self.workflow["reference_edit"]
+        folder = Path(info.context["models_dir"])
+        if self.model_sha256 != self.__class__.model_fields["model_sha256"].get_default(call_default_factory=True):
+            raise ValueError("Saved model identity differs from the pinned workflow")
+        if edit.get("engine") == "qwen2509":
+            qwen2509.paths(folder, (*qwen2509.BASE, edit["adapter"]))
+        else:
+            flux3.paths(folder, verify=False)
         if self.seed == -1:
             self.seed = secrets.randbelow(2**32)
         return self
@@ -171,7 +176,7 @@ class ReferenceEditRequest(Request):
         for template in templates:
             text = re.sub(r"\{([a-z][a-z0-9_]*)\}", lambda m: str(values[m[1]]), template)
             text = re.sub(r",\s*,+", ",", re.sub(r"\s+,", ",", text))
-            prompts.append(re.sub(r"\s{2,}", " ", text).strip().rstrip(","))
+            prompts.append(edit.get("prefix", "") + re.sub(r"\s{2,}", " ", text).strip().rstrip(","))
         return prompts
 
     def output_size(self):
@@ -188,6 +193,12 @@ class ReferenceEdit:
         fields = {"seed": (Literal[edit["fixed_seed"]], edit["fixed_seed"])} if "fixed_seed" in edit else {}
         if "steps" in edit:
             fields["steps"] = Literal[edit["steps"]], edit["steps"]
+        if edit.get("engine") == "qwen2509":
+            fields["model_sha256"] = dict[str, str], {
+                key: ENTRIES[key].sha256 for key in (*qwen2509.BASE, edit["adapter"]) if ENTRIES[key].sha256
+            }
+            revision = ENTRIES[qwen2509.CONFIG].revision
+            fields["config_revision"] = Literal[revision], revision
         for c in workflow["inputs"]:
             if c["id"] == "seed":
                 continue
@@ -216,14 +227,25 @@ class ReferenceEdit:
             else:
                 with Image.open(source.path) as im:
                     pictures.append(ImageOps.exif_transpose(im).convert("RGB"))
+        edit = req.workflow["reference_edit"]
+        parents = [getattr(req, key) for key in edit["references"]]
+        if edit.get("engine") == "qwen2509":
+            model = ctx.engine.get(qwen2509.NAME)
+            image = model.edit(pictures[0], req.prompts()[0], edit["adapter"], edit["strength"], req.steps, req.seed, ctx)
+            return [Output(image=image, seed=req.seed, parents=parents, params=req.model_dump())]
         models = ctx.engine.get(flux3.NAME)
-        parents = [getattr(req, key) for key in req.workflow["reference_edit"]["references"]]
+        canvas = mask = None
+        if "grow" in edit or "padding" in edit:
+            canvas, mask = flux3.masked_canvas(pictures, edit, getattr(req, "direction", None))
+            pictures = [canvas]
         prompts = req.prompts()
         outputs = []
         for i, prompt in enumerate(prompts):
             step = replace(ctx, progress=lambda value, index=i: ctx.progress((index + value) / len(prompts)))
             image = models.edit(prompt, pictures, req.steps, req.seed, step, req.output_size(),
-                                req.workflow["reference_edit"].get("sampler", "euler"))
+                                edit.get("sampler", "euler"), canvas, mask)
+            if "grow" in edit:
+                image = Image.composite(image, canvas, Image.fromarray((mask.numpy() * 255).round().astype(np.uint8)))
             outputs.append(Output(image=image, seed=req.seed, parents=parents, params=req.model_dump()))
         return outputs
 

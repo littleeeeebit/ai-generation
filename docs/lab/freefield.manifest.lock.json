@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "60ccec0b693ac29437df072062538b6934858d50d96fcabef27eedbe34ef7841",
- "frozen_at": "2026-11-20T22:24:24+00:00",
+ "manifest_sha256": "6df469096b8db5b842c9f2474aab9bc5d9a81c8724732ee84fe26cd1ac8a513f",
+ "frozen_at": "2026-11-20T22:44:04+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
@@ -30,7 +30,14 @@
    "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors": "sha256:2a32ce938ec71db2b49a817b4844ae86995569518dea56ee0ddc209cbe8e1377",
    "freefield/lovis93/next-scene-qwen-image-lora-2509/next-scene_lora-v2-3000.safetensors": "sha256:8abf2306649a62282f89968515097650acaf7b040687c9b6c56e37558e6df9e1",
    "tokenizers/flux3/config.json": "sha256:edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d",
-   "tokenizers/flux3/tokenizer.json": "sha256:a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"
+   "tokenizers/flux3/tokenizer.json": "sha256:a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7",
+   "tokenizers/qwen2509/processor/preprocessor_config.json": "sha256:9ff8a240516e4ef986717597bb2c5fff3e4d4c0951d02b7dee949ceb369b5b03",
+   "tokenizers/qwen2509/processor/tokenizer.json": "sha256:9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa",
+   "tokenizers/qwen2509/processor/tokenizer_config.json": "sha256:1b20115c83f30580a8c0fc330f47fad9222dccd4f739fe2d48e62ee93d28ac19",
+   "tokenizers/qwen2509/processor/video_preprocessor_config.json": "sha256:d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb",
+   "tokenizers/qwen2509/text_encoder/config.json": "sha256:69d6fa84068de4839c750b05b9e9b0030240a64b22d04e012842070c32f9c029",
+   "tokenizers/qwen2509/transformer/config.json": "sha256:247c94f9b923a7d6b6035ca76d27b556bd0efd1a8c7672f31f037644fcce340e",
+   "tokenizers/qwen2509/vae/config.json": "sha256:c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65"
   },
   "packages": {
    "python": "3.12.14",
@@ -51,7 +58,8 @@
   "ai-influencer-8-steps-93f71a642d2c-r0": "93f71a642d2c",
   "ai-influencer-photo-default-8279c9a7942b-r0": "8279c9a7942b",
   "ai-influencer-photo-8-steps-6267c12713b2-r0": "6267c12713b2",
-  "angles-default-68ff83e0de1f-r0": "68ff83e0de1f",
+  "angles-default-3147f070c6cf-r0": "3147f070c6cf",
+  "angles-alternate-0ee56f022b0b-r0": "0ee56f022b0b",
   "billboard-default-3267258b6878-r0": "3267258b6878",
   "billboard-8-steps-38e4f55281de-r0": "38e4f55281de",
   "breakdown-default-0f0091febf00-r0": "0f0091febf00",
@@ -85,7 +93,8 @@
   "edit-8-steps-55fe1dce6a70-r0": "55fe1dce6a70",
   "edit-text-default-576b903aef2e-r0": "576b903aef2e",
   "edit-text-8-steps-af8e8e232414-r0": "af8e8e232414",
-  "expand-image-default-9e1a64ce4648-r0": "9e1a64ce4648",
+  "expand-image-default-d03a56b76e30-r0": "d03a56b76e30",
+  "expand-image-8-steps-996f66ae8881-r0": "996f66ae8881",
   "face-swap-default-e627643fca35-r0": "e627643fca35",
   "fashion-factory-default-2b1f4ee7f56d-r0": "2b1f4ee7f56d",
   "fashion-factory-8-steps-77c531a1f3c5-r0": "77c531a1f3c5",
@@ -149,14 +158,16 @@
   "poster-8-steps-c5de0abfc425-r0": "c5de0abfc425",
   "product-shot-default-692579aa0323-r0": "692579aa0323",
   "product-shot-8-steps-ed7396c54bdf-r0": "ed7396c54bdf",
-  "relight-default-299715e48851-r0": "299715e48851",
+  "relight-default-514a1e87b54b-r0": "514a1e87b54b",
+  "relight-alternate-8b5b68a18a2d-r0": "8b5b68a18a2d",
   "remove-bg-default-fe024931b80c-r0": "fe024931b80c",
   "renaissance-default-a8a6144c2bc4-r0": "a8a6144c2bc4",
   "renaissance-8-steps-9f5877a7f4a1-r0": "9f5877a7f4a1",
   "render-3d-default-a838ed7dfa0e-r0": "a838ed7dfa0e",
   "render-3d-8-steps-6f6042efda03-r0": "6f6042efda03",
   "roller-coaster-still-default-97701d94ffcd-r0": "97701d94ffcd",
-  "shots-default-abcc2b985ee0-r0": "abcc2b985ee0",
+  "shots-default-69fae2676061-r0": "69fae2676061",
+  "shots-alternate-20c41a432134-r0": "20c41a432134",
   "sketch-to-real-default-184059c46f37-r0": "184059c46f37",
   "sketch-to-real-8-steps-c95af1ad3f9c-r0": "c95af1ad3f9c",
   "skin-enhancer-default-cd8c000fb2b3-r0": "cd8c000fb2b3",
@@ -173,8 +184,10 @@
   "victory-card-default-a2c524595d7b-r0": "a2c524595d7b",
   "victory-card-8-steps-952a2ea2547f-r0": "952a2ea2547f",
   "volcano-ad-still-default-0a98ec2f6b83-r0": "0a98ec2f6b83",
-  "whats-next-default-1c9f8f2f8b55-r0": "1c9f8f2f8b55",
+  "whats-next-default-ba0a44772d83-r0": "ba0a44772d83",
+  "whats-next-alternate-e9c795ce4754-r0": "e9c795ce4754",
   "z-image-default-156e57d26768-r0": "156e57d26768",
-  "zooms-default-b5f3f57f0688-r0": "b5f3f57f0688"
+  "zooms-default-bdf9cb040c6f-r0": "bdf9cb040c6f",
+  "zooms-alternate-b445218657fb-r0": "b445218657fb"
  }
 }
