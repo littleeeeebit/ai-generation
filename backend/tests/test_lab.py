@@ -1008,6 +1008,22 @@ def test_the_inventory_assigns_every_upstream_item_a_task_and_an_acceptance_case
         assert item["task"] in tasks and item["acceptance"]["observable"], item["id"]
     assert {n["id"] for n in inv["panorama"]["nodes"]} >= {"PanoramaStudio", "PanoramaSeamPrep", "PanoramaCutout"}
 
+    ff = inv["freefield"]
+    creative = {a["id"] for a in ff["apps"]}
+    categories = [app for group in ff["categories"].values() for app in group]
+    assert len(categories) == len(creative) and set(categories) == creative
+    video = [app for group in ff["video_tabs"].values() for app in group]
+    assert len(video) == len(set(video))
+    assert set(video) == {a["id"] for a in apps if a["owner"] == "video"}
+    assert all(a["owner"] == "smoke" for a in inv["smoke"]["freefield"])
+    assert all(p["owner"] == a["owner"] for a in apps for p in a.get("presets", []))
+    stages = {a["id"]: a["prerequisite_image"] for a in apps if a.get("prerequisite_image")}
+    assert set(stages) == {
+        "bullet-time-splash", "bullet-time-white", "chameleon", "cinema-video", "cloud-surf",
+        "mixed-media", "morph", "roller-coaster", "volcano-ad",
+    }
+    assert all(s["owner"] == "image" and s["task"] == "impl-flux3-klein" for s in stages.values())
+
 
 def test_the_lock_resolves_every_reference_or_names_its_blocker():
     lock = json.loads((DOCS / "lock.json").read_text(encoding="utf-8"))

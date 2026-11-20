@@ -248,7 +248,9 @@ OUTPUT_CHECK = {"image": "a decodable image, not uniform (pixel std > 2)",
 def app_tasks(a: dict) -> list[str]:
     if a["id"] in AUX:
         return [AUX[a["id"]]]
-    files = " ".join(m["file"] for m in a["models"] if m["phase"].startswith("denoise") and m["dir"] != "loras")
+    # Mixed-media graphs also load still-image denoisers in the auxiliary phase.
+    files = " ".join(m["file"] for m in a["models"] if m["dir"] == "diffusion_models" or
+                     (m["phase"].startswith("denoise") and m["dir"] != "loras"))
     tasks = [t for key, t, _ in FAMILIES if key in files]
     return list(dict.fromkeys(tasks)) or (["impl-smoke"] if not a["models"] else ["unassigned"])
 
@@ -265,9 +267,44 @@ def app_kind(a: dict) -> str:
 
 def acceptance(a: dict) -> dict:
     kinds = sorted({o["type"] for o in a["outputs"]})
-    return {"inputs": a["test"], "expect": [{"type": k, "check": OUTPUT_CHECK.get(k, "a non-empty output")} for k in kinds],
+    checks = dict(OUTPUT_CHECK)
+    if a["id"] == "smoke":
+        checks["image"] = "a solid RGB image at the requested width, height and color"
+    elif a["id"] == "smoke-invert":
+        checks["image"] = "same size as the input, with every RGB channel inverted"
+    elif a["id"] == "photodump":
+        checks["image"] = "four separate photos in the selected aesthetic and scene order"
+    elif a["id"] == "remove-bg":
+        checks["image"] = "an RGBA PNG preserving source colors with a foreground alpha matte"
+    return {"inputs": a["test"], "expect": [{"type": k, "check": checks.get(k, "a non-empty output")} for k in kinds],
             "observable": f"run {a['id']} in the studio with these inputs and seed 1; the job ends done and returns "
                           + " and ".join(kinds) + " passing the checks"}
+
+
+def freefield_groups(name: str) -> dict[str, list[str]]:
+    """Read the pinned frontend's ordered catalogue lists as data."""
+    source = (tree("freefield") / "web/js/catalog.js").read_text(encoding="utf-8")
+    block = source.split(f"export const {name} = [", 1)[1].split("\n];", 1)[0]
+    return {group: json.loads(ids) for group, ids in
+            re.findall(r'\{ id: "([^"]+)", apps: (\[[^\]]*\]) \}', block)}
+
+
+def freefield_owner(a: dict) -> dict:
+    owner = a["section"]
+    if owner == "utility":
+        owner = "video" if any(o["type"] == "video" for o in a["outputs"]) else "smoke"
+    result = {"owner": owner, "pack": a["pack"]}
+    if a.get("modes"):
+        result["modes"] = a["modes"]
+    if a.get("presets"):
+        result["presets"] = [{"id": p["id"], "label": p["label"], "owner": owner} for p in a["presets"]]
+    if owner == "video" and "impl-flux3-klein" in app_tasks(a):
+        graph = read_json(tree("freefield") / "apps" / a["id"] / a["workflow"])
+        # The still decode feeding the video graph is also the hand-off for its native port.
+        [decode] = [k for k, n in graph.items() if n["class_type"] == "VAEDecode"
+                    and k.startswith(("edit:", "still:"))]
+        result["prerequisite_image"] = {"owner": "image", "task": "impl-flux3-klein", "output_node": decode}
+    return result
 
 
 PANO_CAPABILITIES = [
@@ -364,7 +401,7 @@ def inventory() -> dict:
              "higgsfield_feature": a.get("higgsfield_feature"), "tasks": app_tasks(a),
              "models": [{"file": m["file"], "phase": m["phase"], "gb": m["gb"], "license": m["license"],
                          **({"ampere": n} if (n := ampere_note(m["file"])) else {})} for m in a["models"]],
-             "acceptance": acceptance(a)} for a in freefield_apps()]
+             **freefield_owner(a), "acceptance": acceptance(a)} for a in freefield_apps()]
     status = {t: s for _, t, s in FAMILIES}
     for item in (*caps, *nodes):
         stage = {
@@ -382,6 +419,7 @@ def inventory() -> dict:
         "upstreams": {k: v[1] for k, v in UPSTREAMS.items()},
         "panorama": {"nodes": nodes, "capabilities": caps, "workflows": flows},
         "freefield": {"apps": [a for a in apps if a["kind"] != "smoke"],
+                      "categories": freefield_groups("CATEGORIES"), "video_tabs": freefield_groups("VIDEO_TABS"),
                       "counts": {k: sum(a["kind"] == k for a in apps) for k in ("workflow", "ic-lora", "template", "draft", "smoke")}},
         "smoke": {"freefield": [a for a in apps if a["kind"] == "smoke"],
                   "panorama": [c["id"] for c in caps if c["model_free"]] + [n["id"] for n in nodes]},
