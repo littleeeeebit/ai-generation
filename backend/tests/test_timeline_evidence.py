@@ -76,6 +76,7 @@ def test_linked_checkout_reads_only_the_requested_owner_archive(packet, monkeypa
     ("backend/studio/pipelines/panorama_crossview.py", True),
     ("backend/studio/engine/h3.py", True),
     ("backend/tests/test_panorama_timeline.py", True),
+    ("tests/acceptance/test_panorama_timeline_hosts.py", True),
     ("frontend/src/PanoramaTimeline.tsx", True),
     ("tools/verify_panorama_timeline.mjs", True),
     ("docs/verification/evidence/panorama-timeline/browser.json", True),
@@ -95,7 +96,9 @@ def test_round_checks_timeline_packet_and_tests_for_affected_paths(packet, monke
     monkeypatch.setattr(verify_round, "check_timeline", lambda head: calls.append(head), raising=False)
     verify_round.main()
     assert ("reviewed" in calls) is selected
-    assert any(isinstance(args, list) and set(packet.TESTS).issubset(args) for args in calls) is selected
+    required = {"backend/tests/test_panorama_timeline.py", "backend/tests/test_timeline_evidence.py",
+                "tests/acceptance/test_panorama_timeline_hosts.py"}
+    assert any(isinstance(args, list) and required.issubset(args) for args in calls) is selected
 
 
 @pytest.mark.parametrize("path,reusable", [

@@ -93,7 +93,9 @@ Cseti's adapter at revision `94dc2a07c5a3f7e10b7c1d053cc700762d15c35d` occupies 
 
 After the last commit, the execution owner runs both registered flows in order, first `panorama-timeline-browser` and then `panorama-timeline-desktop`. Each starts its own backend and opens the production editor with the original walking footage. The browser check saves and reopens the timeline, plays its exports, cancels a job and retries an interrupted job after restarting the backend. The Windows check also reconstructs the promenade depth sequence and generates a new CrossView video from the camera guide and the original picture and sound.
 
-For these runs, `WIKI_VERIFICATION_HEAD` is the full commit being reviewed and `WIKI_VERIFICATION_ARTIFACTS` is the absolute path to `results/panorama-timeline/<commit>` under the owner's verification artifact root. Each flow emits its own receipt there. From the repository root, `python -m pytest -q tests/acceptance/test_panorama_timeline_hosts.py` checks both receipts against the checked-out commit, the build revision read from the running editor, and the registered API and editor assertions. The implementation report records the host identities, observed actions and API results for that commit.
+For host execution, `WIKI_VERIFICATION_HEAD` is the full commit being reviewed and `WIKI_VERIFICATION_ARTIFACTS` points to the absolute destination `results/panorama-timeline/<commit>` under the owner's artifact root. Each editor writes its own receipt there.
+
+The round gate reads both receipts from that commit's directory and checks the served build revision, API responses and registered editor assertions. The gate prints each validated receipt's SHA-256 and observation counts. A missing, duplicate or stale receipt fails the round. A mounted `WIKI_VERIFICATION_ARTIFACTS` root supplies both the archive and the per-commit results. With no mount, a linked checkout can read the main worktree's `artifacts/review` directory. The same checks can be run separately with `python -m pytest -q tests/acceptance/test_panorama_timeline_hosts.py`.
 
 ## Archived measurements at 614de4a
 

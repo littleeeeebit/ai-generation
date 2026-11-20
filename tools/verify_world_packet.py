@@ -76,6 +76,18 @@ def read_packet(path, expected):
         return {name: archive.read(name) for name in archive.namelist()}
 
 
+def review_artifact(repo, relative):
+    if mount := os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
+        return Path(mount) / relative
+    relative = Path("artifacts/review") / relative
+    if (repo / relative).exists():
+        return repo / relative
+    # Ignored review results are normally held in the main worktree.
+    listing = subprocess.check_output(["git", "--no-replace-objects", "worktree", "list", "--porcelain", "-z"], cwd=repo)
+    main = listing.split(b"\0", 1)[0].removeprefix(b"worktree ")
+    return Path(main.decode()) / relative
+
+
 def review_files(repo, candidate, label, report_path, archive_path, output_paths, packet=None):
     def git(*args):
         return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=repo)
@@ -85,15 +97,8 @@ def review_files(repo, candidate, label, report_path, archive_path, output_paths
     tracked = [p for p in names if any(fnmatchcase(p, pattern) for pattern in output_paths)]
     if tracked:
         raise ValueError(f"{label} run output is tracked in {candidate}: {', '.join(tracked)}")
-    if packet is None and os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
-        packet = Path(os.environ["WIKI_VERIFICATION_ARTIFACTS"]) / archive_path
     if packet is None:
-        # A linked verification checkout shares the main worktree's ignored results.
-        main = git("worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0].removeprefix(b"worktree ")
-        relative = Path("artifacts/review") / archive_path
-        packet = repo / relative
-        if not packet.is_file():
-            packet = Path(main.decode()) / relative
+        packet = review_artifact(repo, archive_path)
     report = git("show", f"{candidate}:{report_path}").decode()
     expected, = re.findall(r"^Review archive SHA-256 `([0-9a-f]{64})`\.$", report, re.MULTILINE)
     files = read_packet(packet, expected)

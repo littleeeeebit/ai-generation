@@ -17,7 +17,8 @@ ARCHIVE = Path("results/panorama-timeline") / RUN / (RUN + ".zip")
 REPORT = "docs/verification/panorama-timeline.md"
 OUTPUT_PATHS = ("docs/verification/evidence/panorama-timeline/*", "artifacts/review/results/panorama-timeline/*",
                 "docs/lab/results/panorama-women-walking-*", "docs/lab/results/panorama-timeline-*")
-TESTS = ["backend/tests/test_panorama_timeline.py", "backend/tests/test_timeline_evidence.py"]
+TESTS = ["backend/tests/test_panorama_timeline.py", "backend/tests/test_timeline_evidence.py",
+         "tests/acceptance/test_panorama_timeline_hosts.py"]
 INPUTS = ["backend", "frontend", "tools", "assets", "docs/lab", "requirements.txt", "verification.json", ".gitattributes"]
 # Editors and lab jobs use the runtime and fixtures. Pytest modules run separately on the candidate.
 INPUTS += [":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
