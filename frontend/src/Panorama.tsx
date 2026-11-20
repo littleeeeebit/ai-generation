@@ -65,6 +65,37 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [strength, setStrength] = useState(1)
   const [jobs, setJobs] = useState<Job[]>([])
   const [results, setResults] = useState<Record<number, Artifact[]>>({})
+
+  function crossViewInput(job: Job, guide: Artifact) {
+    if (!saved || job.pipeline !== 'panorama.video') return null
+    const rendered = JSON.parse(job.request_json).scene as Scene
+    if (!rendered?.world?.length) return null
+    const width = Math.floor(guide.width / 32) * 32
+    const height = Math.floor(guide.height / 32) * 32
+    const frames = rendered.timeline?.length ?? 1
+    if (rendered.timeline?.fps !== 24 || frames < 22 || frames > 141 || frames % 17 !== 5)
+      return <p>CrossView에는 24fps, 22~141프레임(17n + 5)의 카메라 영상이 필요합니다.</p>
+    if (!width || !height || Math.max(width, height) > 2048 || width * height > 524288)
+      return <p>CrossView에는 32픽셀 단위로 맞춘 면적이 0.5MP 이하인 카메라 영상이 필요합니다.</p>
+    const sceneId = saved.id
+    return <label className="grid gap-1 text-sm">원본 영상을 선택해 CrossView 새 시점 생성
+      <span className="text-xs text-muted-foreground">H3 출력 {width} × {height} · {frames}프레임 · 24fps</span>
+      <input aria-label="CrossView 원본 동영상" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy}
+        onChange={e => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void action(async ticket => {
+            const source = (await uploadFile(file, file.name, 'video')).artifact
+            if (ticket !== generation.current) return
+            const { error } = await api.POST('/jobs', { body: { pipeline: 'panorama.crossview', request: {
+              scene_id: sceneId, source: source.id, guide: guide.id, width, height, frames, prompt: 'crossview', seed: 1234,
+            } } })
+            if (error) throw new Error(errorText(error.detail))
+            if (ticket === generation.current) setPoll(n => n + 1)
+          })
+        }} />
+    </label>
+  }
   const [poll, setPoll] = useState(0)
   const gesture = useRef<{ x: number; y: number; before: Scene; stroke?: Stroke } | null>(null)
   const dirty = !!scene && JSON.stringify(scene) !== JSON.stringify(saved?.scene)
@@ -571,24 +602,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
               })}>원래 설정으로 다시 렌더링</Button>}
             {results[job.id!]?.map((art) => art.kind === 'video' ? <div key={art.id}>
               <video aria-label="렌더링한 동영상" className="w-full" controls src={fileUrl(art.id!)} />
-              {job.pipeline === 'panorama.video' && JSON.parse(job.request_json).scene?.world?.length > 0 &&
-                <label className="grid gap-1 text-sm">CrossView 새 시점 · 원본 동영상 선택
-                  <span className="text-xs text-muted-foreground">H3 출력 {Math.floor(art.width / 32) * 32} × {Math.floor(art.height / 32) * 32} · 141프레임 · 24fps</span>
-                  <input aria-label="CrossView 원본 동영상" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy}
-                    onChange={e => {
-                      const file = e.target.files?.[0]; e.target.value = ''
-                      if (file) void action(async ticket => {
-                        const source = (await uploadFile(file, file.name, 'video')).artifact
-                        if (ticket !== generation.current) return
-                        const {error} = await api.POST('/jobs', {body:{pipeline:'panorama.crossview',request:{
-                          scene_id:saved.id, source:source.id, guide:art.id, width:Math.floor(art.width / 32) * 32,
-                          height:Math.floor(art.height / 32) * 32, frames:141, prompt:'crossview', seed:1234,
-                        }}})
-                        if (error) throw new Error(errorText(error.detail))
-                        if (ticket === generation.current) setPoll(n => n + 1)
-                      })
-                    }} />
-                </label>}
+              {crossViewInput(job, art)}
             </div> : <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
                 const params = JSON.parse(job.request_json)

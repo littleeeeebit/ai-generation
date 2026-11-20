@@ -25,7 +25,7 @@ class CrossViewRequest(Model):
     prompt: str = Field(default="crossview", min_length=1, max_length=4096)
     width: int = Field(ge=32, le=2048, multiple_of=32)
     height: int = Field(ge=32, le=2048, multiple_of=32)
-    frames: int = Field(ge=5, le=141)
+    frames: int = Field(ge=22, le=141)
     seed: int = Field(default=1234, ge=0, lt=2**32)
     _source: ArtifactRef = PrivateAttr()
     _guide: ArtifactRef = PrivateAttr()
@@ -61,8 +61,8 @@ def read_clip(path, size, limit, check):
                 raise ValueError("The input clip exceeds the requested target duration")
             pixels[count] = np.frombuffer(frame, dtype=np.uint8).reshape(h, w, 3)
             count += 1
-        if count < 5 or count % 17 != 5:
-            raise ValueError(f"Input contains {count} frames. H3 needs 17n + 5 frames")
+        if count < 22 or count % 17 != 5:
+            raise ValueError(f"Input contains {count} frames. H3 video references need at least 22 frames and 17n + 5 frames")
         return pixels[:count], meta
     finally:
         stream.close()
