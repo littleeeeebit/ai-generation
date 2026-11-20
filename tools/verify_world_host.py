@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import psutil
@@ -22,21 +23,14 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(shared, surface, paths):
+@contextmanager
+def live_host(shared, surface, root, extra_env=None):
     repo = shared.REPO
     desktop = surface == "desktop"
-    head, environment, scope, browser, output = (os.environ["WIKI_VERIFICATION_" + k] for k in shared.VERIFICATION_ENV)
-    assert browser == "playwright-chromium" and environment and scope
-    run_id = os.environ.get("STUDIO_WORLD_COHORT", "world-" + head[:12])
-    recipes = Path(os.environ.get("STUDIO_WORLD_SCENES", SCENES)).resolve()
-    folder, sources = prepare(run_id, recipes)
-    assert folder == run_folder(run_id)
-    case = surface + "-upstream"
-    results = repo / "artifacts/panorama-world/results"
-    results.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix=surface + "-", dir=results))
+    head = os.environ["WIKI_VERIFICATION_HEAD"]
     runtime = shared.Runtime(root)
     env = runtime.env
+    env.update(extra_env or {})
     (root / "provider.env").touch()
     data = root / "data"
     data.mkdir()
@@ -84,18 +78,39 @@ def run(shared, surface, paths):
         port, = [c.laddr.port for c in api_process.net_connections("tcp") if c.status == "LISTEN"]
         assert Path(api_process.exe()).resolve() == Path(sys.executable).resolve()
         assert Path(api_process.environ()["STUDIO_DATA_DIR"]).resolve() == data
-        api = f"http://127.0.0.1:{port}"
-        runtime.command([sys.executable, "tools/image_benchmark.py", "--run", run_id, "--scenes", str(recipes), "--case", case,
-                         "--side", "512", "--api", api, "--data", str(data), "--",
-                         node, "tools/verify_panorama_world.mjs", *(["--desktop"] if desktop else [])], timeout=10800)
-        runtime.command([sys.executable, "tools/panorama_world_results.py", run_id, case])
-        runtime.command([sys.executable, "tools/compare_panorama_world.py", run_id, case, "--data", str(data)], timeout=600)
+        env["STUDIO_BENCHMARK_API"] = f"http://127.0.0.1:{port}"
+        yield runtime, api_process, native_sha
     finally:
         runtime.close()
         if desktop and api_process and api_process.is_running():
             api_process.terminate()
             api_process.wait(timeout=30)
     assert all(p.poll() is not None for p in runtime.processes)
+
+
+def run(shared, surface, paths):
+    repo = shared.REPO
+    desktop = surface == "desktop"
+    head, environment, scope, browser, output = (os.environ["WIKI_VERIFICATION_" + k] for k in shared.VERIFICATION_ENV)
+    assert browser == "playwright-chromium" and environment and scope
+    run_id = os.environ.get("STUDIO_WORLD_COHORT", "world-" + head[:12])
+    recipes = Path(os.environ.get("STUDIO_WORLD_SCENES", SCENES)).resolve()
+    folder, sources = prepare(run_id, recipes)
+    assert folder == run_folder(run_id)
+    case = surface + "-upstream"
+    results = repo / "artifacts/panorama-world/results"
+    results.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix=surface + "-", dir=results))
+    data = root / "data"
+    with live_host(shared, surface, root) as (runtime, api_process, native_sha):
+        env = runtime.env
+        api = env["STUDIO_BENCHMARK_API"]
+        port = int(api.rsplit(":", 1)[1])
+        runtime.command([sys.executable, "tools/image_benchmark.py", "--run", run_id, "--scenes", str(recipes), "--case", case,
+                         "--side", "512", "--api", api, "--data", str(data), "--",
+                         str(shared.NODE), "tools/verify_panorama_world.mjs", *(["--desktop"] if desktop else [])], timeout=10800)
+        runtime.command([sys.executable, "tools/panorama_world_results.py", run_id, case])
+        runtime.command([sys.executable, "tools/compare_panorama_world.py", run_id, case, "--data", str(data)], timeout=600)
     def read(name):
         return json.loads((folder / case / name).read_bytes())
     scenes = []

@@ -313,6 +313,7 @@ class H3Base:
             _vram("end")
         out = ctx.scratch / "h3.mp4"
         storage.write_video(video, out, FPS, audio, None if audio is None else models.rate)
+        ctx.check_cancel()
         params = req.model_copy(update={"prompt": prompt, "expand": None, "origin": origin}).model_dump()
         yield Output(file=out, kind="video", seed=req.seed, params=params, parents=req.parents())
 

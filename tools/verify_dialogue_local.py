@@ -418,13 +418,17 @@ if __name__ == "__main__":
     parser.add_argument('--clothing', action='store_true')
     parser.add_argument('--panorama', choices=('browser', 'desktop'))
     parser.add_argument('--world', choices=('browser', 'desktop'))
+    parser.add_argument('--timeline', choices=('browser', 'desktop'))
     args = parser.parse_args()
-    if args.world:
+    if args.world or args.timeline:
         paths = (*PANORAMA_INPUTS, "docs/lab")
         assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"], paths)
         sys.path.insert(0, str(REPO / "tools"))
-        from verify_world_host import run
-        run(sys.modules[__name__], args.world, paths)
+        if args.timeline:
+            from verify_timeline_host import run
+        else:
+            from verify_world_host import run
+        run(sys.modules[__name__], args.timeline or args.world, paths)
         sys.exit(0)
     if args.panorama:
         assert_reviewed_tree(os.environ["WIKI_VERIFICATION_HEAD"], PANORAMA_INPUTS)

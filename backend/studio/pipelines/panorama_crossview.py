@@ -159,6 +159,7 @@ class PanoramaCrossView:
             models.release()
         out = ctx.scratch / "crossview.mp4"
         storage.write_video(video, out, h3.FPS, wave, models.rate)
+        ctx.check_cancel()
         params = {
             **req.model_dump(), "checkpoint": h3.CHECKPOINT, "adapter": req._adapter.name, "strength": 0.8,
             "turbo": h3.TURBO, "turbo_strength": 1.0, "source_frames": len(source), "source_audio": audio is not None,

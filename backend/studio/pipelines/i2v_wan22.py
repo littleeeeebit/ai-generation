@@ -267,6 +267,7 @@ class I2VWan22:
 
         raw = ctx.scratch / "i2v.mp4"
         storage.write_video(frames, raw, req.fps)
+        ctx.check_cancel()
         params = req.model_copy(update={"prompt": prompt, "expand": None, "origin": origin, "hold": "none"}).model_dump()
         parents = [req.source] + ([req.last] if req.last is not None else [])
         yield Output(file=raw, kind="video", seed=req.seed, params=params, parents=parents)

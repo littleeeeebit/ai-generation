@@ -147,3 +147,53 @@ def test_crossview_guide_shares_target_positions_and_reference_audio_stays_condi
     assert ai[0] == len(ti) + 4
     assert torch.all(tags[vi] == h3.VIDEO_TAG)
     assert torch.all(tags[ai] == h3.AUDIO_TAG)
+
+
+@pytest.mark.parametrize("pipeline", ["crossview", "h3", "wan"])
+def test_cancel_during_final_encoding_publishes_no_video(pipeline, tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import MagicMock
+
+    from diffusers.modular_pipelines.minimax_h3.encoders import MiniMaxH3Ref2VATextEncoderStep
+    from studio.pipelines import h3, i2v_wan22, panorama_crossview as cross
+    from studio.pipelines.base import Cancelled
+    from video_footage import rgb_frames
+
+    frames = rgb_frames(count=22)
+    engine, req = MagicMock(), MagicMock()
+    ctx = RunContext(engine, lambda _: None, scratch=tmp_path)
+    encoded = []
+
+    def finish_encoding(video, *args):
+        assert video is frames
+        encoded.append(True)
+        ctx.cancel.set()
+
+    monkeypatch.setattr(storage, "write_video", finish_encoding)
+    if pipeline == "crossview":
+        runner = cross.PanoramaCrossView()
+        req.width = req.height = req._source.width = req._source.height = 64
+        monkeypatch.setattr(cross, "read_clip", lambda *args: (frames, {}))
+        monkeypatch.setattr(cross.lora, "h3_apply", lambda *args: None)
+        monkeypatch.setattr(MiniMaxH3Ref2VATextEncoderStep, "_gather_vision_features", lambda *args: ([], [], [], []))
+        monkeypatch.setattr(MiniMaxH3Ref2VATextEncoderStep, "_build_presentation", lambda *args: ([], []))
+        monkeypatch.setattr(cross.h3, "encode", lambda *args: None)
+        monkeypatch.setattr(cross, "on_gpu", lambda *_: nullcontext())
+        monkeypatch.setattr(cross, "encode_clip", lambda *args: None)
+        monkeypatch.setattr(cross.h3, "sample", lambda *args, **kwargs: (None, None))
+        monkeypatch.setattr(cross.h3, "decode_video", lambda *args: frames)
+        monkeypatch.setattr(cross.h3, "decode_audio", lambda *args: MagicMock())
+    elif pipeline == "h3":
+        runner = h3.T2VAH3()
+        monkeypatch.setattr(runner, "write_prompt", lambda *args: ("", None))
+        monkeypatch.setattr(runner, "_generate", lambda *args: (frames, None))
+    else:
+        runner = i2v_wan22.I2VWan22()
+        req._last = None
+        monkeypatch.setattr(i2v_wan22, "_image", lambda *args: None)
+        monkeypatch.setattr(runner, "motion_prompt", lambda *args: ("", None))
+        monkeypatch.setattr(runner, "_sample", lambda *args: frames)
+
+    with pytest.raises(Cancelled):
+        next(iter(runner.run(req, ctx)))
+    assert encoded == [True]

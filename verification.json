@@ -4,6 +4,100 @@
   "prose_paths": ["docs/verification/dialogue-action-roles.md"],
   "flows": [
     {
+      "id": "panorama-timeline-browser",
+      "title": "Edit, export and reopen a walking-character timeline in the browser editor",
+      "kind": "browser",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I -c \"import os,pathlib,subprocess,sys; h=os.environ['WIKI_VERIFICATION_HEAD']; assert len(h)==40 and set(h)<=set('0123456789abcdef'), 'Invalid requested commit'; e={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'}}; e.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull); g=['C:/Program Files/Git/cmd/git.exe' if os.name=='nt' else '/usr/bin/git','--no-replace-objects','-c','core.fsmonitor=false']; assert subprocess.check_output(g+['rev-parse','HEAD'],env=e,timeout=30).decode().strip()==h, 'Requested commit differs from the checkout'; sys.argv[1:1]=['--timeline','browser']; __file__=str(pathlib.Path('tools/verify_dialogue_local.py').absolute()); exec(compile(subprocess.check_output(g+['cat-file','blob',h+':tools/verify_dialogue_local.py'],env=e,timeout=30),__file__,'exec'))\"",
+      "paths": [
+        "backend/studio/*",
+        "backend/tests/test_panorama*",
+        "backend/tests/fixtures/walking-platform*",
+        "frontend/*",
+        "assets/panorama/*",
+        "docs/lab/panorama-video*",
+        "docs/lab/video-character-scenes.json",
+        "tools/verify_timeline*",
+        "tools/verify_panorama_timeline.mjs",
+        "tools/verify_world_host.py",
+        "tools/verify_dialogue_local.py",
+        "tools/verify_round.py",
+        "tools/image_benchmark.py",
+        "tools/lab.py",
+        "verification.json",
+        "requirements.txt"
+      ],
+      "environments": [
+        "api",
+        "dataset",
+        "settings"
+      ],
+      "assertions": [
+        {
+          "id": "editor",
+          "expected": "Reopen at frame seven, play to the end and play all three exports with matching audio and frame counts"
+        },
+        {
+          "id": "cancel",
+          "expected": "Cancel a video export and observe zero artifacts before interrupting the next running export"
+        },
+        {
+          "id": "retry",
+          "expected": "After the backend restarts retry the same interrupted request and play its only output"
+        },
+        {
+          "id": "preview",
+          "expected": "Seek from the detached camera window and observe the corresponding editor frame"
+        }
+      ]
+    },
+    {
+      "id": "panorama-timeline-desktop",
+      "title": "Edit, export and reopen a walking-character timeline in the desktop editor",
+      "kind": "desktop",
+      "command": "\"C:\\Users\\dasdk\\anaconda3\\Scripts\\conda.exe\" run --no-capture-output -n ai-generation python -I -c \"import os,pathlib,subprocess,sys; h=os.environ['WIKI_VERIFICATION_HEAD']; assert len(h)==40 and set(h)<=set('0123456789abcdef'), 'Invalid requested commit'; e={k:v for k,v in os.environ.items() if k.upper() in {'SYSTEMROOT','WINDIR','TEMP','TMP','TMPDIR'}}; e.update(GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL=os.devnull); g=['C:/Program Files/Git/cmd/git.exe' if os.name=='nt' else '/usr/bin/git','--no-replace-objects','-c','core.fsmonitor=false']; assert subprocess.check_output(g+['rev-parse','HEAD'],env=e,timeout=30).decode().strip()==h, 'Requested commit differs from the checkout'; sys.argv[1:1]=['--timeline','desktop']; __file__=str(pathlib.Path('tools/verify_dialogue_local.py').absolute()); exec(compile(subprocess.check_output(g+['cat-file','blob',h+':tools/verify_dialogue_local.py'],env=e,timeout=30),__file__,'exec'))\"",
+      "paths": [
+        "backend/studio/*",
+        "backend/tests/test_panorama*",
+        "backend/tests/fixtures/walking-platform*",
+        "frontend/*",
+        "assets/panorama/*",
+        "docs/lab/panorama-video*",
+        "docs/lab/video-character-scenes.json",
+        "tools/verify_timeline*",
+        "tools/verify_panorama_timeline.mjs",
+        "tools/verify_world_host.py",
+        "tools/verify_dialogue_local.py",
+        "tools/verify_round.py",
+        "tools/image_benchmark.py",
+        "tools/lab.py",
+        "verification.json",
+        "requirements.txt"
+      ],
+      "environments": [
+        "api",
+        "dataset",
+        "settings"
+      ],
+      "assertions": [
+        {
+          "id": "editor",
+          "expected": "Reopen at frame seven, play to the end and play all three exports with matching audio and frame counts"
+        },
+        {
+          "id": "depth",
+          "expected": "Reconstruct all synchronized video depth surfaces and play the saved World render"
+        },
+        {
+          "id": "crossview",
+          "expected": "Reshoot the promenade clip from its original video and audio and the depth-rendered camera guide"
+        },
+        {
+          "id": "preview",
+          "expected": "Seek from the detached camera window and observe the corresponding editor frame"
+        }
+      ]
+    },
+    {
       "id": "panorama-world-browser",
       "title": "Reconstruct, reshoot and reopen three generated scenes in the browser editor",
       "kind": "browser",

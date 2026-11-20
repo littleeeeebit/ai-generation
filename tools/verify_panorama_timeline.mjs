@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import fs from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
 const desktop = process.argv.includes('--desktop')
@@ -33,6 +34,12 @@ try {
   if (desktop) await page.reload()
   else await page.goto('http://localhost:5173')
   const errors=[]
+  const requests=[]
+  page.on('response', response => {
+    const url = new URL(response.url())
+    if (url.origin === process.env.STUDIO_BENCHMARK_API && response.request().method() !== 'GET')
+      requests.push({method:response.request().method(), url:url.pathname, status:response.status()})
+  })
   page.on('pageerror', e=>errors.push(e.message))
   page.setDefaultTimeout(60000)
   const click = name=>page.getByRole('button',{name,exact:true}).click()
@@ -46,10 +53,37 @@ try {
   }
   const [r] = await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/panoramas'),click('파노라마')])
   const host=new URL(r.url()).origin
+  assert.equal(host,process.env.STUDIO_BENCHMARK_API)
+  const head=await page.locator('meta[name="verification-head"]').getAttribute('content')
+  assert.equal(head,process.env.WIKI_VERIFICATION_HEAD)
+  const script=await page.locator('script[type="module"][src]').first().getAttribute('src')
+  const bundle=createHash('sha256').update(await (await page.request.get(new URL(script,page.url()).href)).body()).digest('hex')
+  assert.equal(bundle,process.env.PANORAMA_BUNDLE)
+  const build={head,bundle,desktop,browser:browser.version()}
   const settings=await (await page.request.get(host+'/settings')).json()
   assert.equal(path.resolve(settings.find(s=>s.name==='STUDIO_DATA_DIR').running),scratch)
   assert.equal(await page.evaluate(()=> '__TAURI_INTERNALS__' in window),desktop)
-  const get = async route => (await page.request.get(host + route)).json()
+  const get = async route => {
+    const reply=await page.request.get(host+route)
+    requests.push({method:'GET',url:route,status:reply.status()})
+    assert.ok(reply.ok(),route)
+    return reply.json()
+  }
+  const record = async (stage, actual) => {
+    assert.deepEqual(errors,[])
+    await fs.writeFile(path.join(scratch,stage+'.json'),JSON.stringify({
+      ...actual,head,build,environment_id:process.env.WIKI_VERIFICATION_ENVIRONMENT,host,requests,errors,
+    },null,2))
+  }
+  const outputInfo = async job => {
+    const [art] = await get('/jobs/'+job+'/artifacts')
+    const file=await fs.realpath(path.resolve(scratch,art.path))
+    assert.ok(file.startsWith(path.join(scratch,'outputs')+path.sep))
+    const {streams}=JSON.parse(execFileSync(process.env.TIMELINE_FFPROBE,[
+      '-v','error','-count_frames','-show_entries','stream=codec_type,codec_name,width,height,r_frame_rate,nb_read_frames,channels','-of','json',file
+    ],{encoding:'utf8'}))
+    return {artifact:art.id,parents:JSON.parse(art.parent_ids),sha256:createHash('sha256').update(await fs.readFile(file)).digest('hex'),streams}
+  }
   const playJob = async (id, timeout=600000) => {
     const row = page.locator('div.rounded-md.border').filter({has:page.locator('span').filter({hasText:new RegExp('^#'+id+' ·')})})
     const media = row.getByLabel('렌더링한 동영상',{exact:true})
@@ -80,6 +114,7 @@ try {
     await popup.getByRole('img',{name:'카메라 미리보기'}).waitFor()
     await popup.waitForFunction(()=>document.querySelector('img')?.naturalWidth>0)
     assert.equal(await popup.title(),'파노라마 미리보기')
+    await record('preview',{scene,detachedFrame:3})
     console.log(JSON.stringify({desktop,scene,detachedFrame:3,errors}))
     await popup.close()
     assert.deepEqual(errors,[])
@@ -95,6 +130,8 @@ try {
     await playJob(retried.id)
     assert.equal((await get('/jobs/'+retried.id)).status,'done')
     assert.equal((await get('/jobs/'+retried.id+'/artifacts')).length,1)
+    await record('recovery',{scene:id,interrupted:job,interruptedArtifacts:0,retried:retried.id,identicalRequest:true,
+      output:await outputInfo(retried.id)})
     console.log(JSON.stringify({id,interrupted:job,recovered:retried.id,errors}))
     assert.deepEqual(errors,[])
   } else if (process.argv.includes('--depth')) {
@@ -115,6 +152,38 @@ try {
     assert.equal(scene.world[0].depth_frames.length,count-1)
     const job = await submit()
     await playJob(job.id)
+    await record('depth',{scene:id,depthFrames:count,fps,job:job.id,source:source.sha256,output:await outputInfo(job.id)})
+    if (process.argv.includes('--crossview')) {
+      const graphBytes=await fs.readFile('artifacts/lab/upstream/panorama-stickers@6db991a7ef07/example_workflows/pika-h3-flex-moge3-crossview.json')
+      assert.equal(createHash('sha256').update(graphBytes).digest('hex'),'9d7844564a9aa87dfb15e4c9fd47d64dd981f45ec29c1355ee415ec7aad54e1e')
+      const [color,coverage,megapixels,,raw]=JSON.parse(graphBytes).nodes.find(n=>n.id===156).widgets_values
+      const world=scene.world[0]
+      const imported=await page.request.post(host+'/panoramas/import',{data:{
+        state:JSON.parse(raw),megapixels,coverage:Number(coverage),title:'Promenade walking camera',
+        geometry_bindings:{scene:world.geometry},depth_bindings:{scene:world.depth_frames},
+      }})
+      requests.push({method:'POST',url:'/panoramas/import',status:imported.status()})
+      assert.ok(imported.ok(),await imported.text())
+      const importedScene=await imported.json()
+      await page.reload(); await click('파노라마'); await label('파노라마 선택').selectOption(importedScene.id)
+      await label('배경색').fill(color)
+      await label('길이 · 프레임').fill(String(count))
+      const guide=await submit()
+      await playJob(guide.id)
+      const row=page.locator('div.rounded-md.border').filter({has:page.locator('span').filter({hasText:new RegExp('^#'+guide.id+' ·')})})
+      const [submitted]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/jobs' && r.request().method()==='POST'),
+        row.getByLabel('CrossView 원본 동영상',{exact:true}).setInputFiles(video)])
+      assert.ok(submitted.ok(),await submitted.text())
+      const cross=await submitted.json()
+      const media=await playJob(cross.id,2400000)
+      const request=JSON.parse(cross.request_json)
+      const result=await outputInfo(cross.id)
+      const guideOutput=await outputInfo(guide.id)
+      assert.equal(request.guide,guideOutput.artifact)
+      assert.deepEqual(result.parents,[request.source,request.guide])
+      assert.deepEqual([request.width,request.height,request.frames],[960,544,count])
+      await record('crossview',{scene:importedScene.id,source:source.sha256,guide:guideOutput,request,job:cross.id,media,output:result})
+    }
     console.log(JSON.stringify({id,depthFrames:count,job:job.id,source:source.sha256,errors}))
     assert.deepEqual(errors,[])
   } else {
@@ -170,12 +239,12 @@ try {
     const result=await playJob(job.id)
     assert.deepEqual(result.slice(0,2),[width,height])
     assert.ok(Math.abs(result[2]-count/fps)<1/fps)
-    outputs.push({projection,job:job.id,media:result})
+    outputs.push({projection,job:job.id,media:result,output:await outputInfo(job.id)})
   }
   assert.deepEqual(errors,[])
   const receipt={desktop,scene:id,outputs,errors,playbackSeconds,displayed,source:{sha256:source.sha256,job:source.job,artifact:source.artifact,
     seed:source.seed,parents:source.parents ?? [source.parent],pipeline:source.pipeline,frames:count,fps}}
-  await fs.writeFile(path.join(scratch,'timeline-check.json'),JSON.stringify(receipt,null,2))
+  await record('timeline-check',receipt)
   console.log(JSON.stringify(receipt))
   if (process.argv.includes('--interrupt')) {
     const cancel = await submit()
@@ -186,7 +255,7 @@ try {
     const pending = await submit()
     while ((await get('/jobs/'+pending.id)).status === 'queued') await page.waitForTimeout(100)
     assert.equal((await get('/jobs/'+pending.id)).status,'running')
-    await fs.writeFile(statePath,JSON.stringify({id,job:pending.id,cancelled:cancel.id}))
+    await record('timeline-interruption',{id,job:pending.id,cancelled:cancel.id,cancelledArtifacts:0})
     console.log(JSON.stringify({id,cancelled:cancel.id,running:pending.id}))
   }
   }
