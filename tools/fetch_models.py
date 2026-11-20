@@ -73,7 +73,7 @@ def main() -> None:
     args = ap.parse_args()
     if "freefield" in args.names:
         names = [n for n in args.names if n != "freefield"]
-        args.names = list(dict.fromkeys([*names, *FREEFIELD_USES, "moge3-code"]))
+        args.names = list(dict.fromkeys([*names, *FREEFIELD_USES, "moge3-code", "seedvr2-code"]))
     unknown = [n for n in args.names if n not in ENTRIES and n not in CIVITAI and n not in CODE]
     if unknown:
         ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CIVITAI, *CODE])}")

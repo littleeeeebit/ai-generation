@@ -13,7 +13,7 @@ import torch
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationInfo, create_model, model_validator
 
-from studio.engine import birefnet, flux3, freefield_face, freefield_text, freefield_z, moge3, qwen2509
+from studio.engine import birefnet, flux3, freefield_face, freefield_krea, freefield_text, freefield_upscale, freefield_z, moge3, qwen2509
 from studio.engine.catalogue import CODE, ENTRIES
 from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
@@ -154,6 +154,12 @@ class ReferenceEditRequest(Request):
             qwen2509.paths(folder, (*qwen2509.BASE, edit["adapter"]))
         elif edit.get("engine") == "z-image":
             qwen2509.paths(folder, freefield_z.FILES)
+        elif edit.get("engine") == "krea2":
+            required = edit["styles"][self.style] if "styles" in edit else edit["style_adapter"]
+            qwen2509.paths(folder, (*freefield_krea.FILES, required))
+        elif edit.get("engine") == "seedvr2":
+            qwen2509.paths(folder, freefield_upscale.FILES)
+            freefield_upscale.code_path(folder)
         elif edit.get("engine") == "moss":
             qwen2509.paths(folder, ("moss-sft-int8", "moss-vae", "moss-configs", freefield_text.MOSS_WRITER))
         else:
@@ -168,6 +174,8 @@ class ReferenceEditRequest(Request):
 
     def prompts(self):
         edit = self.workflow["reference_edit"]
+        if edit.get("engine") == "seedvr2":
+            return []
         if "aesthetics" in edit:
             templates = edit["aesthetics"][self.aesthetic]
         elif "selector" in edit:
@@ -213,6 +221,15 @@ class ReferenceEdit:
             fields["model_sha256"] = dict[str, str], {k: ENTRIES[k].sha256 for k in freefield_z.FILES if ENTRIES[k].sha256}
             revision = ENTRIES[freefield_z.CONFIG].revision
             fields["config_revision"] = Literal[revision], revision
+        elif edit.get("engine") == "krea2":
+            adapters = edit["styles"].values() if "styles" in edit else [edit["style_adapter"]]
+            fields["model_sha256"] = dict[str, str], {k: ENTRIES[k].sha256 for k in (*freefield_krea.FILES, *adapters) if ENTRIES[k].sha256}
+            revision = ENTRIES["krea2-vae-config"].revision
+            fields["config_revision"] = Literal[revision], revision
+        elif edit.get("engine") == "seedvr2":
+            fields["model_sha256"] = dict[str, str], {key: ENTRIES[key].sha256 for key in freefield_upscale.FILES}
+            revision = freefield_upscale.CODE["seedvr2-code"].commit
+            fields["code_revision"] = Literal[revision], revision
         elif "writer" in edit:
             keys = (("moss-sft-int8", "moss-vae", freefield_text.MOSS_WRITER) if edit.get("engine") == "moss"
                     else (*flux3.FILES, freefield_text.FLUX_WRITER))
@@ -230,7 +247,8 @@ class ReferenceEdit:
             elif c["type"] == "toggle":
                 field = bool, default
             elif c["type"] == "slider":
-                field = int, Field(default, ge=c["min"], le=c["max"], multiple_of=c["step"])
+                numeric = int if float(c["step"]).is_integer() else float
+                field = numeric, Field(default, ge=c["min"], le=c["max"], multiple_of=c["step"])
             elif c["type"] == "select":
                 allowed = Literal[tuple(option["value"] for option in c["options"])]
                 field = (list[allowed], Field(default, max_length=c["multiple"].get("max"))) if c.get("multiple") else (allowed, default)
@@ -242,6 +260,7 @@ class ReferenceEdit:
 
     def run(self, req, ctx):
         ctx.check_cancel()
+        edit = req.workflow["reference_edit"]
         pictures = []
         for source in req._sources:
             if source.kind == "video":
@@ -250,9 +269,14 @@ class ReferenceEdit:
                     pictures.append(VideoReader(source.path, stack).following[1])
             else:
                 with Image.open(source.path) as im:
-                    pictures.append(ImageOps.exif_transpose(im).convert("RGB"))
-        edit = req.workflow["reference_edit"]
+                    pictures.append(ImageOps.exif_transpose(im).convert("RGBA" if edit.get("engine") == "seedvr2" else "RGB"))
         parents = [getattr(req, key) for key in edit["references"]]
+        if edit.get("engine") == "seedvr2":
+            image = ctx.engine.get(freefield_upscale.NAME).upscale(pictures[0], req, ctx)
+            return [Output(image=image, seed=req.seed, parents=parents, params=req.model_dump())]
+        if edit.get("engine") == "krea2":
+            image = ctx.engine.get(freefield_krea.NAME).draw(req, pictures[0] if pictures else None, ctx)
+            return [Output(image=image, seed=req.seed, parents=parents, params=req.model_dump())]
         if edit.get("engine") == "z-image":
             image = ctx.engine.get(freefield_z.NAME).draw(req, ctx)
             return [Output(image=image, seed=req.seed, params=req.model_dump())]

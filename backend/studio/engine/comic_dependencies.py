@@ -2,6 +2,8 @@
 
 import asyncio
 import hashlib
+import json
+import os
 import threading
 import uuid
 from functools import lru_cache
@@ -13,16 +15,54 @@ from tqdm.auto import tqdm
 from studio.engine.catalogue import COMIC_MOSS, ENTRIES
 
 
+def _stamp(stat):
+    return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+_hash_locks = [threading.Lock() for _ in range(32)]
+
+
 @lru_cache(maxsize=512)
-def _digest(path: Path, size: int, mtime: int, ctime: int) -> str:
+def _digest(path: Path, stamp: tuple, cache: Path | None) -> str:
+    if cache is not None:
+        try:
+            saved = json.loads(cache.read_bytes())
+            if saved["stamp"] == list(stamp):
+                return saved["sha256"]
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
     with path.open("rb") as f:
-        return hashlib.file_digest(f, "sha256").hexdigest()
+        actual = hashlib.file_digest(f, "sha256").hexdigest()
+        if _stamp(os.fstat(f.fileno())) != stamp or _stamp(path.stat())[:4] != stamp[:4]:
+            raise OSError(f"Model changed during verification: {path.name}")
+    if cache is not None:
+        temporary = cache.with_suffix(f".{uuid.uuid4().hex}.tmp")
+        try:
+            cache.parent.mkdir(exist_ok=True)
+            temporary.write_text(json.dumps({"stamp": stamp, "sha256": actual}), encoding="utf-8")
+            temporary.replace(cache)
+        except OSError:
+            pass  # Read-only model stores still get an in-memory verification.
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+    return actual
 
 
 def valid(path: Path, expected: str) -> bool:
     try:
-        s = path.stat()
-        return _digest(path, s.st_size, s.st_mtime_ns, s.st_ctime_ns) == expected
+        root = next((p for p in path.parents if p.name == "models"), None)
+        path = path.resolve(strict=True)
+        # Windows stat reports the creation time as ctime; the open handle reports the change time.
+        with path.open("rb") as f:
+            stamp = _stamp(os.fstat(f.fileno()))
+        identity = hashlib.sha256(os.fsencode(os.path.normcase(path))).hexdigest()
+        cache = root / ".studio-sha256" / identity if root and stamp[2] >= 64 * 1024**2 else None
+        # The model screen and GPU loader can request the same large checksum concurrently.
+        with _hash_locks[int(identity[:2], 16) % len(_hash_locks)]:
+            return _digest(path, stamp, cache) == expected
     except OSError:
         return False
 

@@ -73,16 +73,22 @@ def test_matte_decoder_packs_source_patches_column_first():
 def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(tmp_path):
     path = tmp_path / "source.png"
     Image.new("RGB", (32, 16)).save(path)
+    models = tmp_path / "models"
     context = {"artifacts": {i: ArtifactRef("image", path, 32, 16) for i in (1, 2, 3)}.get,
-               "models_dir": tmp_path}
+               "models_dir": models}
+    stamp = tmp_path / "vendor/seedvr2/.commit"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text(freefield.freefield_upscale.CODE["seedvr2-code"].commit, encoding="utf-8")
     pipelines = freefield.reference_edits()
     adapters = {p.Request.workflow["reference_edit"]["adapter"] for p in pipelines
                 if "adapter" in p.Request.workflow["reference_edit"]}
-    for key in (*freefield.flux3.FILES, *freefield.qwen2509.BASE, *freefield.freefield_z.FILES, *adapters, "moss-sft-int8",
+    adapters.update(("freefield-krea2_vintagetarot", "freefield-krea2_style_reference"))
+    for key in (*freefield.flux3.FILES, *freefield.qwen2509.BASE, *freefield.freefield_z.FILES,
+                *freefield.freefield_krea.FILES, *freefield.freefield_upscale.FILES, *adapters, "moss-sft-int8",
                 "moss-vae", "moss-configs", freefield.freefield_text.MOSS_WRITER, freefield.freefield_face.NAME):
         entry = ENTRIES[key]
         for file in entry.files:
-            target = tmp_path / entry.dir / entry.saved(file)
+            target = models / entry.dir / entry.saved(file)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.touch()
     prompts = {}
@@ -107,6 +113,9 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
         "expression, lighting and skin tone."
     ]
     assert prompts.pop("z-image") == prompts.pop("create-image") == prompts.pop("moss-image") == ["a red bicycle against a white wall"]
+    assert prompts.pop("styles") == ["a fox reading under a tree at dusk"]
+    assert prompts.pop("upscale") == []
+    assert prompts.pop("style-reference") == ["a lighthouse on a cliff during a storm, waves crashing"]
     close = "将镜头转为特写镜头 Turn the camera to a close-up."
     assert prompts.pop("shots") == prompts.pop("zooms") == [close]
     assert prompts.pop("angles") == ["将镜头向左旋转45度 Rotate the camera 45 degrees to the left."]
@@ -150,6 +159,17 @@ def test_qwen_fp8_projection_uses_the_checkpoint_scale(tmp_path):
     freefield.qwen2509.load_fp8(model, path)
     x = torch.arange(4, dtype=torch.bfloat16)[None]
     assert model[0].weight.dtype == torch.float8_e4m3fn and torch.equal(model(x), 3 * x)
+
+
+def test_krea_resolution_and_reference_coordinates_preserve_an_odd_latent_edge():
+    from studio.engine import freefield_krea as krea
+
+    assert krea.size("2:3 (Portrait Photo)", 1.) == (840, 1256)
+    z = torch.arange(16 * 3 * 5).reshape(1, 16, 3, 5)
+    tokens, coords, h, w = krea.packed(z, 1)
+    assert [h, w] == [2, 3] and coords.tolist()[-1] == [1, 1, 2]
+    restored = tokens.view(1, h, w, 16, 2, 2).permute(0, 3, 1, 4, 2, 5).reshape(1, 16, 4, 6)
+    assert torch.equal(restored[:, :, :3, :5], z)
 
 
 def test_native_still_stages_keep_the_video_graphs_fixed_seeds_and_selected_prompts():

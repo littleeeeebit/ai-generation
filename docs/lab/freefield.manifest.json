@@ -1517,9 +1517,11 @@
      "freefield/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
      "freefield/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
-     "freefield/Comfy-Org/Krea-2/loras/krea2_style_reference.safetensors"
-    ],
-    "implementation": "freefield.style-reference"
+     "freefield/Comfy-Org/Krea-2/loras/krea2_style_reference.safetensors",
+     "tokenizers/flux3/config.json",
+     "tokenizers/flux3/tokenizer.json",
+     "tokenizers/qwen2509/vae/config.json"
+    ]
    },
    "image_input": "style"
   },
@@ -1560,9 +1562,11 @@
      "freefield/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
      "freefield/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
-     "freefield/Comfy-Org/Krea-2/loras/krea2_vintagetarot.safetensors"
-    ],
-    "implementation": "freefield.styles"
+     "freefield/Comfy-Org/Krea-2/loras/krea2_vintagetarot.safetensors",
+     "tokenizers/flux3/config.json",
+     "tokenizers/flux3/tokenizer.json",
+     "tokenizers/qwen2509/vae/config.json"
+    ]
    }
   },
   "freefield-try-on": {
@@ -1624,8 +1628,7 @@
     "files": [
      "freefield/Comfy-Org/SeedVR2/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
      "freefield/Comfy-Org/SeedVR2/vae/seedvr2_ema_vae_fp16.safetensors"
-    ],
-    "implementation": "freefield.upscale"
+    ]
    },
    "image_input": "image"
   },
@@ -2618,6 +2621,15 @@
    "role": "baseline"
   },
   {
+   "id": "style-reference-enhancement-toggle",
+   "workload": "freefield-style-reference",
+   "role": "candidate",
+   "candidate": "upstream-prompt-enhancement",
+   "request": {
+    "enhance": true
+   }
+  },
+  {
    "id": "style-snap-default",
    "workload": "freefield-style-snap",
    "role": "baseline"
@@ -2635,6 +2647,15 @@
    "id": "styles-default",
    "workload": "freefield-styles",
    "role": "baseline"
+  },
+  {
+   "id": "styles-enhancement-toggle",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-prompt-enhancement",
+   "request": {
+    "enhance": false
+   }
   },
   {
    "id": "try-on-default",
@@ -2668,6 +2689,15 @@
    "id": "upscale-default",
    "workload": "freefield-upscale",
    "role": "baseline"
+  },
+  {
+   "id": "upscale-4x",
+   "workload": "freefield-upscale",
+   "role": "candidate",
+   "candidate": "upstream-resize-multiplier",
+   "request": {
+    "scale": 4
+   }
   },
   {
    "id": "victory-card-default",

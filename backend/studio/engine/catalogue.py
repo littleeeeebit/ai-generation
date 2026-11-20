@@ -376,6 +376,9 @@ ENTRIES["z-image-configs"] = Entry(
      "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"), "tokenizers/z-image",
 )
 FREEFIELD_USES["z-image-configs"] = ("freefield.z-image",)
+ENTRIES["krea2-vae-config"] = replace(ENTRIES["qwen2509-configs"], files=("vae/config.json",))
+for name in ("flux3-config", "flux3-tokenizer", "krea2-vae-config"):
+    FREEFIELD_USES[name] = (*FREEFIELD_USES.get(name, ()), "freefield.styles", "freefield.style-reference")
 
 
 @dataclass(frozen=True)
@@ -532,7 +535,7 @@ def specs(s: Settings) -> list[Spec]:
         fetched("h3-audio-vae", "H3 소리 VAE", "video", H3_PIPES),
         fetched("h3-configs", "H3 설정, 토크나이저, 프로세서", "video", H3_PIPES),
         fetched("seedvr2", "SeedVR2 3B 가중치", "upscale", ("upscale.seedvr2",)),
-        Spec("seedvr2-code", "SeedVR2 CLI 코드", "upscale", (s.seedvr2_code_dir / STAMP,), ("upscale.seedvr2",),
+        Spec("seedvr2-code", "SeedVR2 코드", "upscale", (s.seedvr2_code_dir / STAMP,), ("upscale.seedvr2", "freefield.upscale"),
              "python tools/fetch_models.py seedvr2-code"),
         Spec("gelbooru-tags", "Gelbooru 태그 사전", "llm", (s.tags_path,), (), "python tools/fetch_gelbooru_tags.py"),
         # AGPL-3.0. Comic phase 13: scores more than one candidate per panel; one needs nothing.

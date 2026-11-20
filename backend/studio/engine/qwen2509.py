@@ -37,7 +37,22 @@ def paths(folder, names, verify=False):
     return result
 
 
-def load_fp8(model, path, encoder=False):
+def stream_projections(block, path, weights):
+    # Keep only the active block's FP8 weights in memory. Replacing a parameter retains its LoRA terms.
+    forward = block.forward
+    def streamed(*args, **kwargs):
+        try:
+            with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
+                for layer, key in weights:
+                    layer.weight = nn.Parameter(source.get_tensor(key).to("cuda"), requires_grad=False)
+            return forward(*args, **kwargs)
+        finally:
+            for layer, _ in weights:
+                layer.weight = None
+    block.forward = streamed
+
+
+def load_fp8(model, path, encoder=False, stream_blocks=False):
     """Preserve original FP8 linear weights and scalar scales. Ampere computes in BF16."""
     with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
         names = {}
@@ -50,6 +65,8 @@ def load_fp8(model, path, encoder=False):
                 name = prefix + key.split(".", 1)[1]
             names[name] = key
         state = {}
+        streamed = {}
+        deferred = set()
         for name, original in list(model.named_modules()):
             if not isinstance(original, nn.Linear):
                 continue
@@ -62,11 +79,24 @@ def load_fp8(model, path, encoder=False):
             scale = key.removesuffix(".weight") + ".scale_weight"
             if scale in source.keys():
                 layer.scale = float(source.get_tensor(scale).item())
+            block = next((prefix + "." + name.removeprefix(prefix + ".").split(".")[0]
+                          for prefix in ("transformer_blocks", "model.language_model.layers", "model.visual.blocks")
+                          if name.startswith(prefix + ".")), None)
+            if stream_blocks and block:
+                if tuple(source.get_slice(key).get_shape()) != (layer.out_features, layer.in_features):
+                    raise ValueError(f"Incompatible Qwen projection: {key}")
+                layer.weight = None
+                deferred.add(name + ".weight")
+                streamed.setdefault(block, []).append((layer, key))
         for name, key in names.items():
+            if name in deferred:
+                continue
             tensor = source.get_tensor(key)
             parent = model.get_submodule(name.rpartition(".")[0])
             state[name] = tensor if isinstance(parent, quant.QuantLinear) and name.endswith(".weight") else tensor.to(torch.bfloat16)
         model.load_state_dict(state, strict=True, assign=True)
+        for block, weights in streamed.items():
+            stream_projections(model.get_submodule(block), path, weights)
     return model.eval().requires_grad_(False)
 
 
@@ -102,10 +132,23 @@ class Models:
             torch.cuda.empty_cache()
 
 
+def load_vae(config, path):
+    from accelerate import init_empty_weights
+    from diffusers import AutoencoderKLQwenImage
+    from diffusers.loaders.single_file_utils import convert_wan_vae_to_diffusers
+
+    with init_empty_weights():
+        vae = AutoencoderKLQwenImage.from_config(AutoencoderKLQwenImage.load_config(config / "vae"))
+    with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
+        state = convert_wan_vae_to_diffusers({key: source.get_tensor(key) for key in source.keys()})
+        vae.load_state_dict(state, strict=True, assign=True)
+    vae.enable_tiling()
+    return vae
+
+
 def load(folder):
     from accelerate import init_empty_weights
-    from diffusers import AutoencoderKLQwenImage, FlowMatchEulerDiscreteScheduler, QwenImageEditPlusPipeline, QwenImageTransformer2DModel
-    from diffusers.loaders.single_file_utils import convert_wan_vae_to_diffusers
+    from diffusers import FlowMatchEulerDiscreteScheduler, QwenImageEditPlusPipeline, QwenImageTransformer2DModel
     from transformers import Qwen2_5_VLConfig, Qwen2_5_VLForConditionalGeneration, Qwen2VLProcessor
 
     files = paths(folder, BASE, verify=True)
@@ -116,14 +159,10 @@ def load(folder):
         encoder_config._attn_implementation = "sdpa"
         encoder = Qwen2_5_VLForConditionalGeneration(encoder_config)
         encoder.lm_head = nn.Identity()
-        vae = AutoencoderKLQwenImage.from_config(AutoencoderKLQwenImage.load_config(config / "vae"))
-    load_fp8(dit, files[DIT])
-    load_fp8(encoder, files[ENCODER], encoder=True)
+    load_fp8(dit, files[DIT], stream_blocks=True)
+    load_fp8(encoder, files[ENCODER], encoder=True, stream_blocks=True)
     attach_lora(dit, files[LIGHTNING], 1)
-    with safe_open(str(files[VAE]), framework="pt", device="cpu") as source:
-        state = convert_wan_vae_to_diffusers({key: source.get_tensor(key) for key in source.keys()})
-        vae.load_state_dict(state, strict=True, assign=True)
-    vae.enable_tiling()
+    vae = load_vae(config, files[VAE])
     processor = Qwen2VLProcessor.from_pretrained(config / "processor", local_files_only=True)
     scheduler = FlowMatchEulerDiscreteScheduler(shift=1, use_dynamic_shifting=False, shift_terminal=None)
     pipe = QwenImageEditPlusPipeline(

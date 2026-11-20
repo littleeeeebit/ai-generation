@@ -52,6 +52,14 @@ Billboard jobs 43 and 45 finished. The browser lost its connection during job 47
 
 Browser jobs 55, 57 and 59 expanded the three 1024 × 1024 redraws to 1408 × 1408. Each result opened and restored its saved request. The extension continues the original scene on all four sides. The observatory and ferry have a visible square join between the original and generated regions. Both fail the workflow's seamless-extension goal. The full PNGs and comparison are in `expand-image-browser-stream`.
 
+## Models, fixtures and interrupted jobs
+
+The catalogue now registers 70 image workflows and nine prerequisite still-image stages. The lab manifest includes a separate baseline for each and 68 experimental cases. Inpaint binds a brush mask for each redraw. Character (3 Photos) binds the redraw, its MOSS original and an alternate view of the same person. A missing view blocks only its case. Mixed Media accepts a video after the benchmark has checked its prompt, generation job, parent redraw and SHA-256.
+
+The Z-Image transformer, Krea transformer and encoder, and SeedVR2 transformer and VAE matched the native model parameter names and dimensions against the installed files. The Krea vintage-tarot and style-reference adapter targets also matched. MediaPipe found a 20,885-pixel face mask on the greenhouse redraw and reported no face on a blank image. These checks cover model loading and geometry. Image quality still requires per-workflow readback.
+
+The first Relight job, 61, was interrupted before any output when Windows had 1.7 GB of virtual memory available. The subsequent loader reads the active Qwen block's FP8 weights on demand. Job 63 and FLUX jobs 65, 67 and 69 exposed a separate Windows integrity-check bug. An open file handle reported a different change time from the pathname for the same unmodified file. The integrity check now uses the handle's change time consistently and compares the pathname's identity, size and modification time. It caches the digest only after checking that the file stayed stable throughout the read.
+
 ## Brick Toy through the FLUX reference-edit workflow
 
 Browser jobs 31, 33 and 35 each restored their saved request after opening the result. All three used the pinned FLUX.3 Klein INT8 transformer, Qwen3-VL 4B INT8 text encoder and full FLUX.2 VAE. The run used seed 1, 16 Euler steps, a 1 MP reference, and the upstream Brick Toy prompt with empty extra direction.

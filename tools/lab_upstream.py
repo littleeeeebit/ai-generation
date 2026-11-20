@@ -290,6 +290,23 @@ def freefield_groups(name: str) -> dict[str, list[str]]:
 
 
 def flux_reference_edit(app: dict) -> dict | None:
+    if app["id"] == "upscale":
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        assert graph["66:54"]["inputs"]["steps"] == 1 and graph["66:59"]["inputs"]["color_correction_method"] == "none"
+        return {"engine": "seedvr2", "references": ["image"], "steps": 1}
+    if app["id"] in ("styles", "style-reference"):
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        gen = graph["30:16"]["inputs"]
+        enhancement = {k.removeprefix("sampling_mode."): v for k, v in gen.items() if k.startswith("sampling_mode.")}
+        enhancement.update(max_length=gen["max_length"], instruction=graph["30:18"]["inputs"]["value"])
+        edit = {"engine": "krea2", "references": [], "steps": 8, "prompt": None, "prompt_field": "prompt",
+                "enhancement": enhancement}
+        if app["id"] == "styles":
+            control = next(c for c in app["inputs"] if c["id"] == "style")
+            edit["styles"] = {o["value"]: "freefield-" + Path(o["sets"][0]["value"]).stem for o in control["options"]}
+        else:
+            edit.update(references=["style"], style_adapter="freefield-" + Path(graph["30:15"]["inputs"]["lora_name"]).stem)
+        return edit
     if app["id"] == "z-image":
         graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
         sampler = graph["57:3"]["inputs"]
@@ -565,7 +582,9 @@ def freefield_manifest() -> dict:
             files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
         edit = app.get("reference_edit") or flux_reference_edit(app)
         if edit:
-            dependencies = (("z-image-configs",) if edit.get("engine") == "z-image" else
+            dependencies = (() if edit.get("engine") == "seedvr2" else
+                            ("flux3-config", "flux3-tokenizer", "krea2-vae-config") if edit.get("engine") == "krea2" else
+                            ("z-image-configs",) if edit.get("engine") == "z-image" else
                             ("moss-configs",) if edit.get("engine") == "moss" else
                             ("qwen2509-configs",) if edit.get("engine") == "qwen2509" else ("flux3-config", "flux3-tokenizer"))
             if name == "create-image":
@@ -611,6 +630,14 @@ def freefield_manifest() -> dict:
             field = "rewrite" if name == "moss-image" else "expand"
             cases.append({"id": f"{name}-caption", "workload": key, "role": "candidate",
                           "candidate": "upstream-prompt-rewriting", "request": {field: True}})
+        elif edit and edit.get("engine") == "krea2":
+            enhance = not controls["enhance"]["default"]
+            cases.append({"id": f"{name}-enhancement-toggle", "workload": key, "role": "candidate",
+                          "candidate": "upstream-prompt-enhancement", "request": {"enhance": enhance}})
+        elif name == "upscale":
+            other = next(o["value"] for o in controls["scale"]["options"] if o["value"] != request["scale"])
+            cases.append({"id": f"upscale-{other}x", "workload": key, "role": "candidate",
+                          "candidate": "upstream-resize-multiplier", "request": {"scale": other}})
         elif edit and edit.get("engine") == "qwen2509":
             control = next(c for c in app["inputs"] if c["type"] == "select")
             field = control["id"]

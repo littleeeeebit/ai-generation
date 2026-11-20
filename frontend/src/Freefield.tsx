@@ -33,6 +33,7 @@ interface Entry {
   presets?: { id: string; label: string }[]
   modes?: string[]
   models: { file: string }[]
+  reference_edit?: { references: string[]; styles?: Record<string, string> }
   prerequisite_image?: { workflow?: { id: string; inputs: Control[]; models: { file: string }[] } }
 }
 export interface FreefieldDraft {
@@ -109,6 +110,8 @@ function Workflow({ entry, draft, setDraft, pipelines, missing, onModels, onOpen
   const [paint, setPaint] = useState<Control>()
   const name = 'freefield.' + entry.id
   const values = Object.fromEntries(entry.inputs.map(c => [c.id, draft.values[c.id] ?? c.default]))
+  const styleModel = entry.reference_edit?.styles?.[String(values.style)]
+  const missingModel = missing[name] ?? (styleModel && missing[styleModel])
   const patch = (key: string, value: unknown) => setDraft(d => d.id === entry.id
     ? { ...d, values: { ...d.values, [key]: value } } : d)
   const jobId = draft.job
@@ -200,8 +203,8 @@ function Workflow({ entry, draft, setDraft, pipelines, missing, onModels, onOpen
         </select></label>}
       </fieldset>
       {unavailable && <p className="text-sm text-muted-foreground">{pipelines ? 'Studio 실행 준비 중' : '엔진 확인 중'}</p>}
-      {missing[name] && <Button type="button" variant="outline" onClick={onModels}>모델 관리 · {missing[name]}</Button>}
-      <Button type="submit" disabled={unavailable || !!missing[name] || busy || active}>실행</Button>
+      {missingModel && <Button type="button" variant="outline" onClick={onModels}>모델 관리 · {missingModel}</Button>}
+      <Button type="submit" disabled={unavailable || !!missingModel || busy || active}>실행</Button>
     </form>
     {entry.models.length > 0 && <details className="text-sm">
       <summary className="cursor-pointer">사용 모델 ({entry.models.length})</summary>

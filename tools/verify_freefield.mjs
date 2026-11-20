@@ -64,7 +64,11 @@ try {
   if (workflow.reference_edit) {
     if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill('1')
     for (const c of workflow.inputs.filter(c => !['image', 'video', 'seed'].includes(c.type))) {
-      const value = catalogueEntry.acceptance.inputs[c.id]
+      let value = catalogueEntry.acceptance.inputs[c.id]
+      if (c.id === 'prompt' && !inputs.length && process.env.STUDIO_BENCHMARK_ORIGINAL) {
+        const scenes = JSON.parse(await fs.readFile(path.join(path.dirname(process.env.STUDIO_BENCHMARK_ORIGINAL), 'scenes.json'), 'utf8'))
+        value = scenes.find(s => s.name === process.env.STUDIO_BENCHMARK_SCENE).prompt
+      }
       if (value === undefined) continue
       const field = page.locator('#ff-' + c.id)
       if (c.multiple) {
