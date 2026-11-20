@@ -148,7 +148,8 @@ def config(m: dict, case: dict) -> dict:
     return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
             "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"],
             **({"panorama": w["panorama"]} if "panorama" in w else {}),
-            **({"image_fixture": w["image_fixture"]} if "image_fixture" in w else {})}
+            **({"image_fixture": w["image_fixture"]} if "image_fixture" in w else {}),
+            **({"reference_fixtures": w["reference_fixtures"]} if "reference_fixtures" in w else {})}
 
 
 def trials(m: dict, ident: dict | None = None) -> list[dict]:
@@ -236,6 +237,8 @@ def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache
     for workload in m["workloads"].values():
         if "image_fixture" in workload:
             fixture_bytes(workload["image_fixture"][1])
+        for fixture in workload.get("reference_fixtures", {}).values():
+            fixture_bytes(fixture)
         assets = workload.get("panorama", {}).get("assets", {})
         for fixture in assets.values():
             if "path" in fixture:
@@ -543,6 +546,7 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
     from PIL import Image
 
     problems = []
+    images_seen = set()
     if len(paths) != contract.get("count", 1):
         problems.append(f"{len(paths)} outputs, contract {contract.get('count', 1)}")
     for p in paths:
@@ -552,6 +556,21 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
         if kind == "image":
             with Image.open(p) as im:
                 size, arr = im.size, np.asarray(im.convert("RGB"), np.float32)
+                if contract.get("distinct_images"):
+                    pixels = (size, hashlib.sha256(im.convert("RGBA").tobytes()).digest())
+                    if pixels in images_seen:
+                        problems.append(f"{p.name}: repeats another output image")
+                    images_seen.add(pixels)
+                if "foreground_alpha_from" in contract:
+                    alpha = im.getchannel("A").getextrema() if im.mode == "RGBA" else None
+                    if im.format != "PNG" or alpha is None or not alpha[0] < 128 <= alpha[1]:
+                        problems.append(f"{p.name}: expected an RGBA PNG with a foreground matte")
+                    if source is None:
+                        problems.append(f"{p.name}: missing source image for foreground matte")
+                    else:
+                        with Image.open(source) as original:
+                            if size != original.size or not np.array_equal(arr, np.asarray(original.convert("RGB"))):
+                                problems.append(f"{p.name}: source dimensions or RGB pixels changed")
                 if "min_green_fill" in contract:
                     if problem := green_fill_problem(im, source, contract["min_green_fill"]):
                         problems.append(f"{p.name}: {problem}")
@@ -1338,6 +1357,8 @@ class Run:
                     from image_benchmark import bind_image
                     request = json.loads(json.dumps(request))
                     bind_image(request, field, upload_fixture(fixture))
+                    for field, reference in cfg.get("reference_fixtures", {}).items():
+                        bind_image(request, field, upload_fixture(reference))
                 job = submit_panorama(cfg) if "panorama" in cfg else http(
                     "/jobs", {"pipeline": cfg["pipeline"], "request": request}, timeout=600)
             except urllib.error.HTTPError as e:
@@ -1386,8 +1407,10 @@ class Run:
         kind, paths, ids = self.outputs(job_id)
         row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
         reference = None
-        if "min_green_fill" in cfg["contract"]:
-            source_id = int(json.loads(job["request_json"])["source"])
+        contract = cfg["contract"]
+        reference_field = contract.get("foreground_alpha_from") or ("source" if "min_green_fill" in contract else None)
+        if reference_field:
+            source_id = int(json.loads(job["request_json"])[reference_field])
             reference = self.dir / "outputs" / f"reference-{source_id}.png"
             reference.write_bytes(http(f"/artifacts/{source_id}/file"))
             row["reference"] = str(reference.relative_to(self.dir))

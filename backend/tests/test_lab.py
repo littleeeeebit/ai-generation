@@ -44,6 +44,38 @@ def test_frozen_panorama_workloads_keep_upstream_megapixel_convention():
         assert workload['contract']['size'] == [erp_height * 2, erp_height]
 
 
+def test_freefield_matte_and_photodump_contracts_inspect_decoded_pixels(tmp_path):
+    from PIL.PngImagePlugin import PngInfo
+
+    m = lab.load_manifest(DOCS / "freefield.manifest.json")
+    matte = m["workloads"]["freefield-remove-bg"]["contract"]
+    batch = m["workloads"]["freefield-photodump"]["contract"]
+    source, output = tmp_path / "source.png", tmp_path / "matte.png"
+    im = Image.new("RGB", (8, 8), "orange")
+    im.save(source)
+    im.putalpha(255)
+    im.save(output)
+    assert any("matte" in p for p in lab.inspect("image", [output], matte, source))
+    im.putpixel((0, 0), (*im.getpixel((0, 0))[:3], 0))
+    im.save(output)
+    assert lab.inspect("image", [output], matte, source) == []
+    im.putpixel((0, 0), (10, 20, 30, 0))
+    im.save(output)
+    assert any("RGB" in p for p in lab.inspect("image", [output], matte, source))
+
+    paths = []
+    for i in range(4):
+        p = tmp_path / f"photo-{i}.png"
+        im.putpixel((1, 1), (i, 140, 255, 255))
+        im.save(p)
+        paths.append(p)
+    assert lab.inspect("image", paths, batch) == []
+    metadata = PngInfo()
+    metadata.add_text("different", "file bytes")
+    im.save(paths[0], pnginfo=metadata)
+    assert any("repeats" in p for p in lab.inspect("image", paths, batch))
+
+
 def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
     import hashlib
 

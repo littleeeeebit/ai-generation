@@ -338,6 +338,63 @@ def freefield_assets() -> dict:
     return dict(sorted(assets.items()))
 
 
+def freefield_manifest() -> dict:
+    """Build one native lab baseline per still workflow with available input roles."""
+    sys.path.insert(0, str(ROOT / "backend"))
+    from studio.engine.catalogue import ENTRIES, FREEFIELD_SHARED
+
+    workloads, cases = {}, []
+    for app in freefield_apps():
+        name = app["id"]
+        # These require three views of one identity or a brush mask matched to each scene.
+        if app["section"] != "image" or name in ("character-3", "inpaint"):
+            continue
+        controls = {i["id"]: i for i in app["inputs"]}
+        images = [field for field, i in controls.items() if i["type"] == "image"]
+        request = {k: v for k, v in app["test"].items() if k not in images}
+        if "seed" in controls:
+            request["seed"] = 1
+        files = []
+        for model in app["models"]:
+            if name == "styles" and model["dir"] == "loras":
+                style = next(o for o in controls["style"]["options"] if o["value"] == request["style"])
+                if Path(model["file"]).name != next(s["value"] for s in style["sets"] if s["field"] == "lora_name"):
+                    continue
+            stem = Path(model["file"]).stem.lower()
+            entry = ENTRIES[FREEFIELD_SHARED.get(stem, f"freefield-{stem}")]
+            files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
+        requires = {"files": files}
+        if any(m.get("gated") for m in app["models"]):
+            requires["gated"] = True
+        if name != "depth-map":
+            requires["implementation"] = f"freefield.{name}"
+        contract = {"kind": "image", "count": 1}
+        if name == "photodump":
+            contract.update(count=4, distinct_images=True)
+        if name == "remove-bg":
+            contract["foreground_alpha_from"] = "image"
+        key = f"freefield-{name}"
+        w = workloads[key] = {"pipeline": f"freefield.{name}", "request": request,
+                              "contract": contract, "requires": requires}
+        if images:
+            w["image_input"] = images[0]
+        if len(images) > 1:
+            w["additional_image_inputs"] = images[1:]
+        if name == "depth-map":
+            request.update(map="depth_colored", detail=6)
+            contract["size"] = [1024, 1024]
+            w["max_s"] = 300
+        cases.append({"id": f"{name}-default", "workload": key, "role": "baseline"})
+        if name == "depth-map":
+            cases.append({"id": "depth-map-detail-9", "workload": key, "role": "candidate",
+                          "candidate": "moge2-detail-9", "request": {"detail": 9}})
+        elif name == "photodump":
+            cases.append({"id": "photodump-beach", "workload": key, "role": "candidate",
+                          "candidate": "beach-aesthetic", "request": {"aesthetic": "Beach trip"}})
+    return {"about": "Freefield native still workflows with per-entry requests and model requirements.",
+            "baseline_env": {"STUDIO_COMPILE": "0"}, "workloads": workloads, "cases": cases}
+
+
 PANO_CAPABILITIES = [
     # (id, what, source, model-free, acceptance)
     ("paste-to-erp", "Paste images anywhere on a 360° panorama and shoot an ERP with the background colour around them", "README: Main uses 1", True,
@@ -460,9 +517,15 @@ def inventory() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["lock", "inventory", "freefield-assets"])
+    ap.add_argument("cmd", choices=["lock", "inventory", "freefield-assets", "freefield-manifest"])
     args = ap.parse_args()
     DOCS.mkdir(parents=True, exist_ok=True)
+    if args.cmd == "freefield-manifest":
+        out = DOCS / "freefield.manifest.json"
+        data = freefield_manifest()
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"{out}: {len(data['workloads'])} workflows and {len(data['cases'])} cases")
+        return
     if args.cmd == "freefield-assets":
         out = ROOT / "backend/studio/engine/freefield_models.json"
         data = freefield_assets()

@@ -1,19 +1,1773 @@
 {
- "about": "Native Freefield image jobs on the three character redraws generated for this run.",
- "baseline_env": {"STUDIO_COMPILE": "0"},
+ "about": "Freefield native still workflows with per-entry requests and model requirements.",
+ "baseline_env": {
+  "STUDIO_COMPILE": "0"
+ },
  "workloads": {
+  "freefield-ai-influencer": {
+   "pipeline": "freefield.ai-influencer",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.ai-influencer"
+   }
+  },
+  "freefield-ai-influencer-photo": {
+   "pipeline": "freefield.ai-influencer-photo",
+   "request": {
+    "haircolor": "Platinum hair.",
+    "accessory": [
+     "Glasses."
+    ],
+    "scene": "Tasting a dish at a busy street food stall at night.",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.ai-influencer-photo"
+   },
+   "image_input": "image"
+  },
+  "freefield-angles": {
+   "pipeline": "freefield.angles",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors"
+    ],
+    "implementation": "freefield.angles"
+   },
+   "image_input": "image"
+  },
+  "freefield-billboard": {
+   "pipeline": "freefield.billboard",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.billboard"
+   },
+   "image_input": "image"
+  },
+  "freefield-breakdown": {
+   "pipeline": "freefield.breakdown",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.breakdown"
+   },
+   "image_input": "image"
+  },
+  "freefield-brick-toy": {
+   "pipeline": "freefield.brick-toy",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.brick-toy"
+   },
+   "image_input": "image"
+  },
+  "freefield-burning-sunset": {
+   "pipeline": "freefield.burning-sunset",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.burning-sunset"
+   },
+   "image_input": "image"
+  },
+  "freefield-cafe-60s": {
+   "pipeline": "freefield.cafe-60s",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.cafe-60s"
+   },
+   "image_input": "image"
+  },
+  "freefield-character": {
+   "pipeline": "freefield.character",
+   "request": {
+    "scene": "on a beach at sunset",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.character"
+   },
+   "image_input": "reference"
+  },
+  "freefield-character-swap": {
+   "pipeline": "freefield.character-swap",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.character-swap"
+   },
+   "image_input": "image",
+   "additional_image_inputs": [
+    "image2"
+   ]
+  },
+  "freefield-cinema-studio": {
+   "pipeline": "freefield.cinema-studio",
+   "request": {
+    "prompt": "a lighthouse in a storm",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.cinema-studio"
+   }
+  },
+  "freefield-color-grade": {
+   "pipeline": "freefield.color-grade",
+   "request": {
+    "look": "a strong teal and orange cinematic grade, shadows pushed to deep teal, skin tones and highlights warm orange, high contrast, slightly lifted blacks, fine film grain, like a blockbuster movie still",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.color-grade"
+   },
+   "image_input": "image"
+  },
+  "freefield-comic-book": {
+   "pipeline": "freefield.comic-book",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.comic-book"
+   },
+   "image_input": "image"
+  },
+  "freefield-commercial-faces": {
+   "pipeline": "freefield.commercial-faces",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.commercial-faces"
+   },
+   "image_input": "image"
+  },
+  "freefield-create-image": {
+   "pipeline": "freefield.create-image",
+   "request": {
+    "prompt": "a red bicycle against a white wall",
+    "expand": false,
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.create-image"
+   }
+  },
   "freefield-depth-map": {
    "pipeline": "freefield.depth-map",
+   "request": {
+    "map": "depth_colored",
+    "detail": 6
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "size": [
+     1024,
+     1024
+    ]
+   },
+   "requires": {
+    "files": [
+     "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors"
+    ]
+   },
    "image_input": "image",
-   "request": {"map": "depth_colored", "detail": 6},
-   "contract": {"kind": "image", "count": 1, "size": [1024, 1024]},
-   "requires": {"files": ["depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors"]},
    "max_s": 300
+  },
+  "freefield-edit": {
+   "pipeline": "freefield.edit",
+   "request": {
+    "instruction": "make the background a beach",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.edit"
+   },
+   "image_input": "image"
+  },
+  "freefield-edit-text": {
+   "pipeline": "freefield.edit-text",
+   "request": {
+    "old": "OPEN",
+    "new": "CLOSED",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.edit-text"
+   },
+   "image_input": "image"
+  },
+  "freefield-expand-image": {
+   "pipeline": "freefield.expand-image",
+   "request": {
+    "direction": "out",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.expand-image"
+   },
+   "image_input": "image"
+  },
+  "freefield-face-swap": {
+   "pipeline": "freefield.face-swap",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors",
+     "freefield/Comfy-Org/mediapipe/detection/mediapipe_face_fp32.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.face-swap"
+   },
+   "image_input": "image",
+   "additional_image_inputs": [
+    "image2"
+   ]
+  },
+  "freefield-fashion-factory": {
+   "pipeline": "freefield.fashion-factory",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.fashion-factory"
+   },
+   "image_input": "image",
+   "additional_image_inputs": [
+    "image2"
+   ]
+  },
+  "freefield-figure-3d": {
+   "pipeline": "freefield.figure-3d",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.figure-3d"
+   },
+   "image_input": "image"
+  },
+  "freefield-fridge-ad": {
+   "pipeline": "freefield.fridge-ad",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.fridge-ad"
+   },
+   "image_input": "image"
+  },
+  "freefield-game-styles": {
+   "pipeline": "freefield.game-styles",
+   "request": {
+    "style": "a cel-shaded action game",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.game-styles"
+   },
+   "image_input": "image"
+  },
+  "freefield-giallo": {
+   "pipeline": "freefield.giallo",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.giallo"
+   },
+   "image_input": "image"
+  },
+  "freefield-giant-product": {
+   "pipeline": "freefield.giant-product",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.giant-product"
+   },
+   "image_input": "image"
+  },
+  "freefield-glitter-sticker": {
+   "pipeline": "freefield.glitter-sticker",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.glitter-sticker"
+   },
+   "image_input": "image"
+  },
+  "freefield-graffiti-ad": {
+   "pipeline": "freefield.graffiti-ad",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.graffiti-ad"
+   },
+   "image_input": "image"
+  },
+  "freefield-headshot": {
+   "pipeline": "freefield.headshot",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.headshot"
+   },
+   "image_input": "image"
+  },
+  "freefield-image-effects": {
+   "pipeline": "freefield.image-effects",
+   "request": {
+    "effect": "a heavy digital glitch effect: strong horizontal displacement bands, red and cyan RGB channel split, blocky pixel corruption, scan lines and data-mosh smears across the frame",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.image-effects"
+   },
+   "image_input": "image"
+  },
+  "freefield-j-magazine": {
+   "pipeline": "freefield.j-magazine",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.j-magazine"
+   },
+   "image_input": "image"
+  },
+  "freefield-j-poster": {
+   "pipeline": "freefield.j-poster",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.j-poster"
+   },
+   "image_input": "image"
+  },
+  "freefield-japanese-show": {
+   "pipeline": "freefield.japanese-show",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.japanese-show"
+   },
+   "image_input": "image"
+  },
+  "freefield-macro-product": {
+   "pipeline": "freefield.macro-product",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.macro-product"
+   },
+   "image_input": "image"
+  },
+  "freefield-macro-scene": {
+   "pipeline": "freefield.macro-scene",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.macro-scene"
+   },
+   "image_input": "image"
+  },
+  "freefield-mascot": {
+   "pipeline": "freefield.mascot",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.mascot"
+   },
+   "image_input": "image"
+  },
+  "freefield-meme": {
+   "pipeline": "freefield.meme",
+   "request": {
+    "scene": "a golden retriever sitting at a desk in front of three monitors, looking proud",
+    "top": "WHEN THE TESTS",
+    "bottom": "PASS FIRST TRY",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.meme"
+   }
+  },
+  "freefield-micro-beasts": {
+   "pipeline": "freefield.micro-beasts",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.micro-beasts"
+   },
+   "image_input": "image"
+  },
+  "freefield-moodboard": {
+   "pipeline": "freefield.moodboard",
+   "request": {
+    "prompt": "a lighthouse",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.moodboard"
+   },
+   "image_input": "style1",
+   "additional_image_inputs": [
+    "style2",
+    "style3"
+   ]
+  },
+  "freefield-moss-image": {
+   "pipeline": "freefield.moss-image",
+   "request": {
+    "prompt": "a red bicycle against a white wall",
+    "rewrite": false,
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "diffusion_models/moss-image/diffusion_models/moss_image_sft_int8_convrot.safetensors",
+     "freefield/Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+     "diffusion_models/moss-image/vae/flux2-vae_small.safetensors"
+    ],
+    "implementation": "freefield.moss-image"
+   }
+  },
+  "freefield-mural": {
+   "pipeline": "freefield.mural",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.mural"
+   },
+   "image_input": "image"
+  },
+  "freefield-outfit-shot": {
+   "pipeline": "freefield.outfit-shot",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.outfit-shot"
+   },
+   "image_input": "image",
+   "additional_image_inputs": [
+    "image2"
+   ]
+  },
+  "freefield-outfit-swap": {
+   "pipeline": "freefield.outfit-swap",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.outfit-swap"
+   },
+   "image_input": "image",
+   "additional_image_inputs": [
+    "image2"
+   ]
+  },
+  "freefield-outfit-vending": {
+   "pipeline": "freefield.outfit-vending",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.outfit-vending"
+   },
+   "image_input": "image"
+  },
+  "freefield-packshot": {
+   "pipeline": "freefield.packshot",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.packshot"
+   },
+   "image_input": "image"
+  },
+  "freefield-paint-app": {
+   "pipeline": "freefield.paint-app",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.paint-app"
+   },
+   "image_input": "image"
+  },
+  "freefield-photodump": {
+   "pipeline": "freefield.photodump",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 4,
+    "distinct_images": true
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.photodump"
+   },
+   "image_input": "photo"
+  },
+  "freefield-pixel-game": {
+   "pipeline": "freefield.pixel-game",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.pixel-game"
+   },
+   "image_input": "image"
+  },
+  "freefield-plushie": {
+   "pipeline": "freefield.plushie",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.plushie"
+   },
+   "image_input": "image"
+  },
+  "freefield-poster": {
+   "pipeline": "freefield.poster",
+   "request": {
+    "headline": "NOIR",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.poster"
+   },
+   "image_input": "image"
+  },
+  "freefield-product-shot": {
+   "pipeline": "freefield.product-shot",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.product-shot"
+   },
+   "image_input": "product"
+  },
+  "freefield-relight": {
+   "pipeline": "freefield.relight",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors"
+    ],
+    "implementation": "freefield.relight"
+   },
+   "image_input": "image"
+  },
+  "freefield-remove-bg": {
+   "pipeline": "freefield.remove-bg",
+   "request": {},
+   "contract": {
+    "kind": "image",
+    "count": 1,
+    "foreground_alpha_from": "image"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/BiRefNet/background_removal/birefnet.safetensors"
+    ],
+    "implementation": "freefield.remove-bg"
+   },
+   "image_input": "image"
+  },
+  "freefield-renaissance": {
+   "pipeline": "freefield.renaissance",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.renaissance"
+   },
+   "image_input": "image"
+  },
+  "freefield-render-3d": {
+   "pipeline": "freefield.render-3d",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.render-3d"
+   },
+   "image_input": "image"
+  },
+  "freefield-shots": {
+   "pipeline": "freefield.shots",
+   "request": {
+    "shot": "将镜头转为特写镜头 Turn the camera to a close-up.",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors"
+    ],
+    "implementation": "freefield.shots"
+   },
+   "image_input": "image"
+  },
+  "freefield-sketch-to-real": {
+   "pipeline": "freefield.sketch-to-real",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.sketch-to-real"
+   },
+   "image_input": "image"
+  },
+  "freefield-skin-enhancer": {
+   "pipeline": "freefield.skin-enhancer",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.skin-enhancer"
+   },
+   "image_input": "image"
+  },
+  "freefield-style-reference": {
+   "pipeline": "freefield.style-reference",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+     "freefield/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/Comfy-Org/Krea-2/loras/krea2_style_reference.safetensors"
+    ],
+    "implementation": "freefield.style-reference"
+   },
+   "image_input": "style"
+  },
+  "freefield-style-snap": {
+   "pipeline": "freefield.style-snap",
+   "request": {
+    "style": "streetwear",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.style-snap"
+   },
+   "image_input": "image"
+  },
+  "freefield-styles": {
+   "pipeline": "freefield.styles",
+   "request": {
+    "style": "vintage tarot style",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
+     "freefield/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/Comfy-Org/Krea-2/loras/krea2_vintagetarot.safetensors"
+    ],
+    "implementation": "freefield.styles"
+   }
+  },
+  "freefield-try-on": {
+   "pipeline": "freefield.try-on",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.try-on"
+   },
+   "image_input": "image",
+   "additional_image_inputs": [
+    "image2"
+   ]
+  },
+  "freefield-ugc-shot": {
+   "pipeline": "freefield.ugc-shot",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.ugc-shot"
+   },
+   "image_input": "image"
+  },
+  "freefield-upscale": {
+   "pipeline": "freefield.upscale",
+   "request": {
+    "scale": 2,
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/SeedVR2/diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+     "freefield/Comfy-Org/SeedVR2/vae/seedvr2_ema_vae_fp16.safetensors"
+    ],
+    "implementation": "freefield.upscale"
+   },
+   "image_input": "image"
+  },
+  "freefield-victory-card": {
+   "pipeline": "freefield.victory-card",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors"
+    ],
+    "gated": true,
+    "implementation": "freefield.victory-card"
+   },
+   "image_input": "image"
+  },
+  "freefield-whats-next": {
+   "pipeline": "freefield.whats-next",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+     "freefield/lovis93/next-scene-qwen-image-lora-2509/next-scene_lora-v2-3000.safetensors"
+    ],
+    "implementation": "freefield.whats-next"
+   },
+   "image_input": "image"
+  },
+  "freefield-z-image": {
+   "pipeline": "freefield.z-image",
+   "request": {
+    "prompt": "a red bicycle against a white wall",
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/z_image_turbo/split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+     "freefield/Comfy-Org/z_image_turbo/split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+     "freefield/Comfy-Org/z_image_turbo/split_files/vae/ae.safetensors"
+    ],
+    "implementation": "freefield.z-image"
+   }
+  },
+  "freefield-zooms": {
+   "pipeline": "freefield.zooms",
+   "request": {
+    "seed": 1
+   },
+   "contract": {
+    "kind": "image",
+    "count": 1
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Qwen-Image-Edit_ComfyUI/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+     "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
+     "freefield/lightx2v/Qwen-Image-Lightning/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+     "freefield/dx8152/Qwen-Edit-2509-Multiple-angles/镜头转换.safetensors"
+    ],
+    "implementation": "freefield.zooms"
+   },
+   "image_input": "image"
   }
  },
  "cases": [
-  {"id": "depth-map-default", "workload": "freefield-depth-map", "role": "baseline", "repeats": 1},
-  {"id": "depth-map-detail-9", "workload": "freefield-depth-map", "role": "candidate",
-   "candidate": "moge2-detail-9", "request": {"detail": 9}, "repeats": 1}
+  {
+   "id": "ai-influencer-default",
+   "workload": "freefield-ai-influencer",
+   "role": "baseline"
+  },
+  {
+   "id": "ai-influencer-photo-default",
+   "workload": "freefield-ai-influencer-photo",
+   "role": "baseline"
+  },
+  {
+   "id": "angles-default",
+   "workload": "freefield-angles",
+   "role": "baseline"
+  },
+  {
+   "id": "billboard-default",
+   "workload": "freefield-billboard",
+   "role": "baseline"
+  },
+  {
+   "id": "breakdown-default",
+   "workload": "freefield-breakdown",
+   "role": "baseline"
+  },
+  {
+   "id": "brick-toy-default",
+   "workload": "freefield-brick-toy",
+   "role": "baseline"
+  },
+  {
+   "id": "burning-sunset-default",
+   "workload": "freefield-burning-sunset",
+   "role": "baseline"
+  },
+  {
+   "id": "cafe-60s-default",
+   "workload": "freefield-cafe-60s",
+   "role": "baseline"
+  },
+  {
+   "id": "character-default",
+   "workload": "freefield-character",
+   "role": "baseline"
+  },
+  {
+   "id": "character-swap-default",
+   "workload": "freefield-character-swap",
+   "role": "baseline"
+  },
+  {
+   "id": "cinema-studio-default",
+   "workload": "freefield-cinema-studio",
+   "role": "baseline"
+  },
+  {
+   "id": "color-grade-default",
+   "workload": "freefield-color-grade",
+   "role": "baseline"
+  },
+  {
+   "id": "comic-book-default",
+   "workload": "freefield-comic-book",
+   "role": "baseline"
+  },
+  {
+   "id": "commercial-faces-default",
+   "workload": "freefield-commercial-faces",
+   "role": "baseline"
+  },
+  {
+   "id": "create-image-default",
+   "workload": "freefield-create-image",
+   "role": "baseline"
+  },
+  {
+   "id": "depth-map-default",
+   "workload": "freefield-depth-map",
+   "role": "baseline"
+  },
+  {
+   "id": "depth-map-detail-9",
+   "workload": "freefield-depth-map",
+   "role": "candidate",
+   "candidate": "moge2-detail-9",
+   "request": {
+    "detail": 9
+   }
+  },
+  {
+   "id": "edit-default",
+   "workload": "freefield-edit",
+   "role": "baseline"
+  },
+  {
+   "id": "edit-text-default",
+   "workload": "freefield-edit-text",
+   "role": "baseline"
+  },
+  {
+   "id": "expand-image-default",
+   "workload": "freefield-expand-image",
+   "role": "baseline"
+  },
+  {
+   "id": "face-swap-default",
+   "workload": "freefield-face-swap",
+   "role": "baseline"
+  },
+  {
+   "id": "fashion-factory-default",
+   "workload": "freefield-fashion-factory",
+   "role": "baseline"
+  },
+  {
+   "id": "figure-3d-default",
+   "workload": "freefield-figure-3d",
+   "role": "baseline"
+  },
+  {
+   "id": "fridge-ad-default",
+   "workload": "freefield-fridge-ad",
+   "role": "baseline"
+  },
+  {
+   "id": "game-styles-default",
+   "workload": "freefield-game-styles",
+   "role": "baseline"
+  },
+  {
+   "id": "giallo-default",
+   "workload": "freefield-giallo",
+   "role": "baseline"
+  },
+  {
+   "id": "giant-product-default",
+   "workload": "freefield-giant-product",
+   "role": "baseline"
+  },
+  {
+   "id": "glitter-sticker-default",
+   "workload": "freefield-glitter-sticker",
+   "role": "baseline"
+  },
+  {
+   "id": "graffiti-ad-default",
+   "workload": "freefield-graffiti-ad",
+   "role": "baseline"
+  },
+  {
+   "id": "headshot-default",
+   "workload": "freefield-headshot",
+   "role": "baseline"
+  },
+  {
+   "id": "image-effects-default",
+   "workload": "freefield-image-effects",
+   "role": "baseline"
+  },
+  {
+   "id": "j-magazine-default",
+   "workload": "freefield-j-magazine",
+   "role": "baseline"
+  },
+  {
+   "id": "j-poster-default",
+   "workload": "freefield-j-poster",
+   "role": "baseline"
+  },
+  {
+   "id": "japanese-show-default",
+   "workload": "freefield-japanese-show",
+   "role": "baseline"
+  },
+  {
+   "id": "macro-product-default",
+   "workload": "freefield-macro-product",
+   "role": "baseline"
+  },
+  {
+   "id": "macro-scene-default",
+   "workload": "freefield-macro-scene",
+   "role": "baseline"
+  },
+  {
+   "id": "mascot-default",
+   "workload": "freefield-mascot",
+   "role": "baseline"
+  },
+  {
+   "id": "meme-default",
+   "workload": "freefield-meme",
+   "role": "baseline"
+  },
+  {
+   "id": "micro-beasts-default",
+   "workload": "freefield-micro-beasts",
+   "role": "baseline"
+  },
+  {
+   "id": "moodboard-default",
+   "workload": "freefield-moodboard",
+   "role": "baseline"
+  },
+  {
+   "id": "moss-image-default",
+   "workload": "freefield-moss-image",
+   "role": "baseline"
+  },
+  {
+   "id": "mural-default",
+   "workload": "freefield-mural",
+   "role": "baseline"
+  },
+  {
+   "id": "outfit-shot-default",
+   "workload": "freefield-outfit-shot",
+   "role": "baseline"
+  },
+  {
+   "id": "outfit-swap-default",
+   "workload": "freefield-outfit-swap",
+   "role": "baseline"
+  },
+  {
+   "id": "outfit-vending-default",
+   "workload": "freefield-outfit-vending",
+   "role": "baseline"
+  },
+  {
+   "id": "packshot-default",
+   "workload": "freefield-packshot",
+   "role": "baseline"
+  },
+  {
+   "id": "paint-app-default",
+   "workload": "freefield-paint-app",
+   "role": "baseline"
+  },
+  {
+   "id": "photodump-default",
+   "workload": "freefield-photodump",
+   "role": "baseline"
+  },
+  {
+   "id": "photodump-beach",
+   "workload": "freefield-photodump",
+   "role": "candidate",
+   "candidate": "beach-aesthetic",
+   "request": {
+    "aesthetic": "Beach trip"
+   }
+  },
+  {
+   "id": "pixel-game-default",
+   "workload": "freefield-pixel-game",
+   "role": "baseline"
+  },
+  {
+   "id": "plushie-default",
+   "workload": "freefield-plushie",
+   "role": "baseline"
+  },
+  {
+   "id": "poster-default",
+   "workload": "freefield-poster",
+   "role": "baseline"
+  },
+  {
+   "id": "product-shot-default",
+   "workload": "freefield-product-shot",
+   "role": "baseline"
+  },
+  {
+   "id": "relight-default",
+   "workload": "freefield-relight",
+   "role": "baseline"
+  },
+  {
+   "id": "remove-bg-default",
+   "workload": "freefield-remove-bg",
+   "role": "baseline"
+  },
+  {
+   "id": "renaissance-default",
+   "workload": "freefield-renaissance",
+   "role": "baseline"
+  },
+  {
+   "id": "render-3d-default",
+   "workload": "freefield-render-3d",
+   "role": "baseline"
+  },
+  {
+   "id": "shots-default",
+   "workload": "freefield-shots",
+   "role": "baseline"
+  },
+  {
+   "id": "sketch-to-real-default",
+   "workload": "freefield-sketch-to-real",
+   "role": "baseline"
+  },
+  {
+   "id": "skin-enhancer-default",
+   "workload": "freefield-skin-enhancer",
+   "role": "baseline"
+  },
+  {
+   "id": "style-reference-default",
+   "workload": "freefield-style-reference",
+   "role": "baseline"
+  },
+  {
+   "id": "style-snap-default",
+   "workload": "freefield-style-snap",
+   "role": "baseline"
+  },
+  {
+   "id": "styles-default",
+   "workload": "freefield-styles",
+   "role": "baseline"
+  },
+  {
+   "id": "try-on-default",
+   "workload": "freefield-try-on",
+   "role": "baseline"
+  },
+  {
+   "id": "ugc-shot-default",
+   "workload": "freefield-ugc-shot",
+   "role": "baseline"
+  },
+  {
+   "id": "upscale-default",
+   "workload": "freefield-upscale",
+   "role": "baseline"
+  },
+  {
+   "id": "victory-card-default",
+   "workload": "freefield-victory-card",
+   "role": "baseline"
+  },
+  {
+   "id": "whats-next-default",
+   "workload": "freefield-whats-next",
+   "role": "baseline"
+  },
+  {
+   "id": "z-image-default",
+   "workload": "freefield-z-image",
+   "role": "baseline"
+  },
+  {
+   "id": "zooms-default",
+   "workload": "freefield-zooms",
+   "role": "baseline"
+  }
  ]
 }

@@ -121,6 +121,28 @@ def test_lab_compares_the_same_three_images_for_each_candidate(
     assert workload["request"]["references"] == [42, 43]
 
 
+def test_moodboard_rotates_three_distinct_references_and_freezes_their_order(bench, tmp_path, monkeypatch):
+    m = bench.lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
+    key = "freefield-moodboard"
+    case = next(c for c in m["cases"] if c["workload"] == key)
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    recipes, _ = source_set(bench, tmp_path)
+    rows = bench.read_set(tmp_path, recipes)
+    m = bench.expand_lab({**m, "cases": [case], "workloads": {key: m["workloads"][key]}}, tmp_path, rows)
+    expected = [r["name"] for r in rows]
+    for i, trial in enumerate(bench.lab.trials(m)):
+        cfg = trial["config"]
+        fixtures = dict([cfg["image_fixture"]], **cfg["reference_fixtures"])
+        assert list(fixtures) == ["style1", "style2", "style3"]
+        assert len({f["sha256"] for f in fixtures.values()}) == 3
+        for offset, fixture in enumerate(fixtures.values()):
+            assert (tmp_path / fixture["path"]).name.startswith(expected[(i + offset) % 3] + "-")
+    hashes = [t["hash"] for t in bench.lab.trials(m)]
+    refs = m["workloads"][key + "-" + expected[0]]["reference_fixtures"]
+    refs["style2"], refs["style3"] = refs["style3"], refs["style2"]
+    assert bench.lab.trials(m)[0]["hash"] != hashes[0]
+
+
 def test_charref_uses_the_generated_redraw_for_each_character(
     bench, tmp_path, monkeypatch
 ):

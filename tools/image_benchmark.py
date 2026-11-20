@@ -239,17 +239,33 @@ def expand_lab(manifest, folder, rows):
     inputs.mkdir(parents=True, exist_ok=True)
     variants = {}
     fields = lab_inputs(manifest)
+    fixtures = {}
+
+    def image_fixture(row, size=None):
+        cache_key = (row["name"], tuple(size or ()))
+        if cache_key not in fixtures:
+            with Image.open(folder / row["anima"]["file"]) as im:
+                size = tuple(size or im.size)
+                path = inputs / f"{row['name']}-{size[0]}x{size[1]}.png"
+                ImageOps.fit(im.convert("RGB"), size, method=Image.Resampling.LANCZOS).save(path)
+            fixtures[cache_key] = {"path": path.relative_to(ROOT).as_posix(),
+                                   "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        return fixtures[cache_key]
+
     for key, workload in manifest["workloads"].items():
         source = fields.get(key)
+        references = workload.get("additional_image_inputs", [])
+        if references and (not source or workload.get("panorama") or len(references) >= len(rows)
+                           or len(set([source, *references])) != 1 + len(references)):
+            raise ValueError(f"{key} needs a distinct scene and field for every reference")
         variants[key] = []
         if source is None:
             expanded["workloads"][key] = workload
             variants[key].append(("", key))
             continue
-        for row in rows:
+        for index, row in enumerate(rows):
             name = row["name"]
             w = copy.deepcopy(workload)
-            original = folder / row["anima"]["file"]
             size = None
             if spec := w.get("panorama"):
                 asset = spec["assets"][source]
@@ -269,20 +285,16 @@ def expand_lab(manifest, folder, rows):
 
                     with Image.open(io.BytesIO(lab.fixture_bytes(asset))) as template:
                         size = template.size
-            with Image.open(original) as im:
-                size = tuple(size or im.size)
-                path = inputs / f"{name}-{size[0]}x{size[1]}.png"
-                ImageOps.fit(
-                    im.convert("RGB"), size, method=Image.Resampling.LANCZOS
-                ).save(path)
-            fixture = {
-                "path": path.relative_to(ROOT).as_posix(),
-                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            }
+            fixture = image_fixture(row, size)
             if spec:
                 spec["assets"][source] = fixture
             else:
                 w["image_fixture"] = [source, fixture]
+                if references:
+                    w["reference_fixtures"] = {
+                        field: image_fixture(rows[(index + offset) % len(rows)])
+                        for offset, field in enumerate(references, 1)
+                    }
             variant = key + "-" + name
             expanded["workloads"][variant] = w
             variants[key].append(("-" + name, variant))
