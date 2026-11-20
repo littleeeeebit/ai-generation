@@ -12,8 +12,10 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-REVIEW_ARCHIVE = Path("results/panorama-world/world-round2/world-round2.zip")
+REVIEW_RUN = "world-timeline-r1-20261120"
+REVIEW_ARCHIVE = Path("results/panorama-world") / REVIEW_RUN / f"{REVIEW_RUN}.zip"
 PACKET = Path("artifacts/review") / REVIEW_ARCHIVE
+WORLD_RESULTS = PACKET.parent.parent.as_posix()
 REPORT = "docs/verification/panorama-world.md"
 FORMER_PACKET = "docs/verification/evidence/panorama-world"
 FOCUSED = [f"backend/tests/test_{name}.py" for name in (
@@ -23,9 +25,9 @@ FOCUSED = [f"backend/tests/test_{name}.py" for name in (
 PATTERNS = ("backend/studio/*panorama*", "backend/studio/api/panorama.py", "backend/studio/jobs/store.py",
             "backend/studio/engine/qwen21*", "backend/tests/test_panorama*", *FOCUSED,
             "assets/panorama/world-fixtures/*", "docs/lab/panorama-world*", "docs/lab/character-scenes.json",
-            "tools/*world*", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs",
+            "docs/lab/video-character-scenes.json", "tools/*world*", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs",
             "frontend/src/Panorama*", "verification.json", "tools/verify_round.py", "tools/verify_dialogue_local.py",
-            FORMER_PACKET + "/*", PACKET.parent.as_posix() + "/*", REPORT)
+            FORMER_PACKET + "/*", WORLD_RESULTS + "/*", REPORT)
 DIGEST = re.compile("[0-9a-f]{64}")
 
 
@@ -69,9 +71,39 @@ def verify_host(receipt, surface):
 def read_packet(path, expected):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError(f"World review archive checksum differs at {path}")
+        raise ValueError(f"Review archive checksum differs at {path}")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return {name: archive.read(name) for name in archive.namelist()}
+
+
+def review_artifact(repo, relative):
+    if mount := os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
+        return Path(mount) / relative
+    relative = Path("artifacts/review") / relative
+    if (repo / relative).exists():
+        return repo / relative
+    # Ignored review results are normally held in the main worktree.
+    listing = subprocess.check_output(["git", "--no-replace-objects", "worktree", "list", "--porcelain", "-z"], cwd=repo)
+    main = listing.split(b"\0", 1)[0].removeprefix(b"worktree ")
+    return Path(main.decode()) / relative
+
+
+def review_files(repo, candidate, label, report_path, archive_path, output_paths, packet=None):
+    def git(*args):
+        return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=repo)
+
+    candidate = git("rev-parse", "--verify", candidate + "^{commit}").decode().strip()
+    names = git("ls-tree", "-rz", "--name-only", candidate).decode("utf-8", "surrogateescape").split("\0")
+    tracked = [p for p in names if any(fnmatchcase(p, pattern) for pattern in output_paths)]
+    if tracked:
+        raise ValueError(f"{label} run output is tracked in {candidate}: {', '.join(tracked)}")
+    if packet is None:
+        packet = review_artifact(repo, archive_path)
+    report = git("show", f"{candidate}:{report_path}").decode()
+    expected, = re.findall(r"^Review archive SHA-256 `([0-9a-f]{64})`\.$", report, re.MULTILINE)
+    files = read_packet(packet, expected)
+    print(f"{label} review archive: {len(files)} files, SHA-256 {expected}")
+    return files
 
 
 def check(candidate, packet=None):
@@ -86,21 +118,8 @@ def check(candidate, packet=None):
             raise ValueError(f"Measured inputs changed since {head}: {changed}")
 
     candidate = git("rev-parse", "--verify", candidate + "^{commit}").decode().strip()
-    tracked = git("ls-tree", "-r", "--name-only", candidate, "--", FORMER_PACKET, PACKET.parent.as_posix())
-    if tracked:
-        raise ValueError(f"World run output is tracked in {candidate}: {tracked.decode().strip()}")
-    if packet is None and os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
-        packet = Path(os.environ["WIKI_VERIFICATION_ARTIFACTS"]) / REVIEW_ARCHIVE
-    if packet is None:
-        # A linked verification checkout shares the main worktree's ignored results.
-        main = git("worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0].removeprefix(b"worktree ")
-        packet = REPO / PACKET
-        if not packet.is_file():
-            packet = Path(main.decode()) / PACKET
-    report = git("show", f"{candidate}:{REPORT}").decode()
-    expected, = re.findall(r"^Review archive SHA-256 `([0-9a-f]{64})`\.$", report, re.MULTILINE)
-    files = read_packet(packet, expected)
-    print(f"World review archive: {len(files)} files, SHA-256 {expected}")
+    files = review_files(REPO, candidate, "World", REPORT, REVIEW_ARCHIVE,
+                         (FORMER_PACKET + "/*", WORLD_RESULTS + "/*"), packet)
     catalog = {f["id"]: f for f in json.loads(git("show", f"{candidate}:verification.json"))["flows"]}
     sources = None
     for surface in ("browser", "desktop"):
@@ -110,7 +129,8 @@ def check(candidate, packet=None):
         equivalent(r["head"], ["backend", "tools", "frontend", "assets",
                                 "requirements.txt", ".gitattributes", "verification.json", "docs/lab",
                                 ":(exclude,glob)backend/tests/test_*.py",
-                                ":(exclude)tools/verify_world_packet.py"])
+                                ":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
+                                ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"])
         if sources is not None:
             assert sources == r["sources"]
         sources = r["sources"]
@@ -128,7 +148,8 @@ def check(candidate, packet=None):
         for path, oid in identity["code"].items():
             assert git("rev-parse", identity["head"] + ":" + path).decode().strip() == oid
     equivalent(lab["source"]["head"], ["backend/studio", "frontend", "requirements.txt", "assets/panorama",
-                "tools/lab.py", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "docs/lab"])
+                "tools/lab.py", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "docs/lab",
+                ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"])
     assert lab["host"]["gpu"]["memory_gib"] == 10 and lab["denominator"] == lab["counts"]["passed"] == 9
     names = [s["name"] for s in sources]
     assert {t["case"] for t in lab["trials"]} == {f"world-{work}-{n}" for work in ("render", "reconstruct", "anyangle") for n in names}

@@ -325,18 +325,20 @@
      "VHS_VideoCombine"
     ],
     "models": [
-     "gemma_3_12B_it.safetensors",
-     "ltx-2-19b-dev-fp8.safetensors",
-     "ltx-2-19b-distilled-lora-384.safetensors",
-     "ltx-2-spatial-upscaler-x2-1.0.safetensors"
+     "LTX2.3_360vr.safetensors",
+     "gemma_3_12B_it_fp8_scaled.safetensors",
+     "ltx-2.3-22b-dev-fp8.safetensors",
+     "ltx-2.3-22b-distilled-lora-384.safetensors",
+     "ltx-2.3-spatial-upscaler-x2-1.1.safetensors"
     ],
     "tasks": [
-     "impl-ltx2-19b",
+     "impl-ltx23-22b",
      "impl-pano-panoramacutout",
      "impl-pano-panoramapreview"
     ],
     "ampere": [
-     "ltx-2-19b-dev-fp8.safetensors: FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
+     "gemma_3_12B_it_fp8_scaled.safetensors: FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer",
+     "ltx-2.3-22b-dev-fp8.safetensors: FP8 weights: Ampere has no FP8 math, so they run as weight-only storage upcast per layer"
     ],
     "acceptance": {
      "observable": "the studio's port of LTX-2.3_360vr_distilled_3stage.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
@@ -389,7 +391,7 @@
      "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors: NVFP4 needs Blackwell (compute capability 10+): incompatible here; an INT8 file is a declared substitution"
     ],
     "acceptance": {
-     "observable": "the studio's port of pika-h3-flex-moge3-crossview.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+     "observable": "the installed H3 and CrossView-Warp LoRA use the original video and audio with a frame-zero World camera guide to generate a coherent alternate view at the declared size, fps and duration"
     }
    },
    {
@@ -6951,7 +6953,7 @@
    "studio": "none"
   },
   {
-   "id": "impl-ltx2-19b",
+   "id": "impl-ltx23-22b",
    "studio": "none"
   },
   {
@@ -6968,91 +6970,91 @@
   },
   {
    "id": "impl-pano-erp-180",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-erp-outpaint",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-frame-cutout",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-h3-crossview",
-   "studio": "none"
+   "studio": "timeline: native H3 with the CrossView-Warp adapter, reference video and audio, and camera guide"
   },
   {
    "id": "impl-pano-keyframes-video",
-   "studio": "none"
+   "studio": "timeline"
   },
   {
    "id": "impl-pano-legacy-nodes",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-ltx-360vr",
-   "studio": "none"
+   "studio": "pending by decision: original LTX 2.3 22B three-stage text-to-video generation"
   },
   {
    "id": "impl-pano-paint-mask",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-panoramacutout",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-panoramapreview",
-   "studio": "none"
+   "studio": "still and timeline"
   },
   {
    "id": "impl-pano-panoramapreviewnode",
-   "studio": "none"
+   "studio": "still and timeline"
   },
   {
    "id": "impl-pano-panoramaseamprep",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-panoramastickers",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-panoramastudio",
-   "studio": "none"
+   "studio": "still, World and timeline"
   },
   {
    "id": "impl-pano-paste-to-erp",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-preview",
-   "studio": "none"
+   "studio": "still and timeline"
   },
   {
    "id": "impl-pano-scene-chaining",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-seam-prep",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-sticker-state-return",
-   "studio": "none"
+   "studio": "still"
   },
   {
    "id": "impl-pano-video-background",
-   "studio": "none"
+   "studio": "timeline"
   },
   {
    "id": "impl-pano-world-mesh-splat",
-   "studio": "none"
+   "studio": "World and timeline"
   },
   {
    "id": "impl-pano-world-reshoot",
-   "studio": "none"
+   "studio": "World and timeline"
   },
   {
    "id": "impl-qwen-image-21",

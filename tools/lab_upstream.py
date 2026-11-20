@@ -305,7 +305,7 @@ PANO_CAPABILITIES = [
     ("ltx-360vr", "Make a 360° VR video with LTX-2 in three stages", "example_workflows/LTX-2.3_360vr_distilled_3stage.json", False,
      "a 2:1 video whose left and right edges match within a seam tolerance in every frame"),
 ]
-PANO_WORKFLOW_TASKS = {"qwen_image_2.1": "impl-qwen-image-21", "ltx-2": "impl-ltx2-19b", "minimax_h3": "impl-h3-official",
+PANO_WORKFLOW_TASKS = {"qwen_image_2.1": "impl-qwen-image-21", "ltx-2.3": "impl-ltx23-22b", "minimax_h3": "impl-h3-official",
                        "moge": "impl-aux-moge3"}
 
 
@@ -345,20 +345,37 @@ def inventory() -> dict:
             for c, w, s, f, a in PANO_CAPABILITIES]
     flows = []
     for name, w in panorama_workflows().items():
-        files = [m.get("name", "") for n in workflow_nodes(w) for m in (n.get("properties", {}).get("models") or [])]
+        # Saved loader widgets select the actual weights. Download suggestions can name an older checkpoint.
+        files = [value.replace("\\", "/").rsplit("/", 1)[-1] for n in workflow_nodes(w)
+                 for value in n.get("widgets_values") or [] if isinstance(value, str) and value.endswith(".safetensors")
+                 and "\n" not in value]
         types = sorted({n.get("type") for n in workflow_nodes(w)} - {None, "MarkdownNote", "Reroute"})
         tasks = sorted({t for key, t in PANO_WORKFLOW_TASKS.items() if any(key in f.lower() for f in files)}
                        | {f"impl-pano-{t.lower()}" for t in types if t.startswith("Panorama")})
+        observable = (f"the studio's port of {name} runs with the workflow's own widget values and seed "
+                      "and its output matches the workflow's output contract (size, frame count, fps)")
+        if name == "pika-h3-flex-moge3-crossview.json":
+            observable = ("the installed H3 and CrossView-Warp LoRA use the original video and audio with a "
+                          "frame-zero World camera guide to generate a coherent alternate view at the declared size, fps and duration")
         flows.append({"id": name, "node_types": types, "models": sorted(set(files)), "tasks": tasks,
                       "ampere": sorted({f"{f}: {n}" for f in files if (n := ampere_note(f))}),
-                      "acceptance": {"observable": f"the studio's port of {name} runs with the workflow's own widget values and seed "
-                                                   "and its output matches the workflow's output contract (size, frame count, fps)"}})
+                      "acceptance": {"observable": observable}})
     apps = [{"id": a["id"], "name": a["name"], "section": a["section"], "status": a["status"], "kind": app_kind(a),
              "higgsfield_feature": a.get("higgsfield_feature"), "tasks": app_tasks(a),
              "models": [{"file": m["file"], "phase": m["phase"], "gb": m["gb"], "license": m["license"],
                          **({"ampere": n} if (n := ampere_note(m["file"])) else {})} for m in a["models"]],
              "acceptance": acceptance(a)} for a in freefield_apps()]
     status = {t: s for _, t, s in FAMILIES}
+    for item in (*caps, *nodes):
+        stage = {
+            "keyframes-video": "timeline", "video-background": "timeline",
+            "world-reshoot": "World and timeline", "world-mesh-splat": "World and timeline",
+            "preview": "still and timeline", "PanoramaPreview": "still and timeline",
+            "PanoramaPreviewNode": "still and timeline", "PanoramaStudio": "still, World and timeline",
+            "h3-crossview": "timeline: native H3 with the CrossView-Warp adapter, reference video and audio, and camera guide",
+            "ltx-360vr": "pending by decision: original LTX 2.3 22B three-stage text-to-video generation",
+        }.get(item["id"], "still")
+        status[item["task"]] = stage
     tasks = sorted({t for a in apps for t in a["tasks"]} | {t for f in flows for t in f["tasks"]}
                    | {n["task"] for n in nodes} | {c["task"] for c in caps})
     return {

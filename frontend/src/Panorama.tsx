@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { baseUrl, fileUrl, type Artifact } from './api'
+import type { PreviewFrame } from './PanoramaPreview'
+import { api, baseUrl, errorText, fileUrl, uploadFile, type Artifact } from './api'
 import type { components } from './api/schema'
 import { Button } from './components/ui/button'
+import { PanoramaTimeline } from './PanoramaTimeline'
 import { PanoramaImport } from './PanoramaImport'
 
 type Camera = components['schemas']['Camera']
@@ -32,7 +34,12 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [playing, setPlaying] = useState(false)
+  const playbackStart = useRef(0)
+  const previewLatency = useRef(0)
   const [frame, setFrame] = useState('')
+  const displayedFrame = useRef(0)
+  const [previewPort, setPreviewPort] = useState<BroadcastChannel | null>(null)
   const [erp, setErp] = useState('')
   const [mask, setMask] = useState('')
   const previewUrls = useRef(new Map<string, string>())
@@ -58,9 +65,80 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   const [strength, setStrength] = useState(1)
   const [jobs, setJobs] = useState<Job[]>([])
   const [results, setResults] = useState<Record<number, Artifact[]>>({})
+
+  function crossViewInput(job: Job, guide: Artifact) {
+    if (!saved || job.pipeline !== 'panorama.video') return null
+    const rendered = JSON.parse(job.request_json).scene as Scene
+    if (!rendered?.world?.length) return null
+    const width = Math.floor(guide.width / 32) * 32
+    const height = Math.floor(guide.height / 32) * 32
+    const frames = rendered.timeline?.length ?? 1
+    if (rendered.timeline?.fps !== 24 || frames < 22 || frames > 141 || frames % 17 !== 5)
+      return <p>CrossView에는 24fps, 22~141프레임(17n + 5)의 카메라 영상이 필요합니다.</p>
+    if (!width || !height || Math.max(width, height) > 2048 || width * height > 524288)
+      return <p>CrossView에는 32픽셀 단위로 맞춘 면적이 0.5MP 이하인 카메라 영상이 필요합니다.</p>
+    const sceneId = saved.id
+    return <label className="grid gap-1 text-sm">원본 영상을 선택해 CrossView 새 시점 생성
+      <span className="text-xs text-muted-foreground">H3 출력 {width} × {height} · {frames}프레임 · 24fps</span>
+      <input aria-label="CrossView 원본 동영상" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy}
+        onChange={e => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void action(async ticket => {
+            const source = (await uploadFile(file, file.name, 'video')).artifact
+            if (ticket !== generation.current) return
+            const { error } = await api.POST('/jobs', { body: { pipeline: 'panorama.crossview', request: {
+              scene_id: sceneId, source: source.id, guide: guide.id, width, height, frames, prompt: 'crossview', seed: 1234,
+            } } })
+            if (error) throw new Error(errorText(error.detail))
+            if (ticket === generation.current) setPoll(n => n + 1)
+          })
+        }} />
+    </label>
+  }
   const [poll, setPoll] = useState(0)
   const gesture = useRef<{ x: number; y: number; before: Scene; stroke?: Stroke } | null>(null)
   const dirty = !!scene && JSON.stringify(scene) !== JSON.stringify(saved?.scene)
+
+  useEffect(() => {
+    if (!previewPort) return
+    return () => { previewPort.postMessage('close'); previewPort.close() }
+  }, [previewPort])
+
+  useEffect(() => {
+    if (!previewPort || !scene || !frame || displayedFrame.current !== scene.timeline.frame) return
+    const state: PreviewFrame = {image:frame, index:scene.timeline.frame, length:scene.timeline.length,
+      yaw:scene.camera.yaw, pitch:scene.camera.pitch}
+    previewPort.onmessage = ({data}) => {
+      if (data === 'ready') previewPort.postMessage(state)
+      else if (data === 'closed') setPreviewPort(null)
+      else if (Number.isFinite(data?.value)) {
+        const {key,value} = data
+        setPlaying(false)
+        if (key === 'index' && Number.isInteger(value) && value >= 0 && value < scene.timeline.length) {
+          setScene({...scene,timeline:{...scene.timeline,frame:value}})
+        } else if ((key === 'yaw' && Math.abs(value)<=180) || (key === 'pitch' && Math.abs(value)<=90)) {
+          change({...scene,camera:{...scene.camera,[key]:value}})
+        }
+      }
+    }
+    previewPort.postMessage(state)
+    return () => { previewPort.onmessage = null }
+  }, [previewPort, scene, frame])
+
+  async function openPreview() {
+    const channel = crypto.randomUUID()
+    const port = new BroadcastChannel(channel)
+    try {
+      if ('__TAURI_INTERNALS__' in window) {
+        const {invoke} = await import('@tauri-apps/api/core')
+        await invoke('panorama_preview',{channel})
+      } else if (!window.open('?panorama-preview='+channel,'_blank','popup,width=800,height=600')) {
+        throw new Error('미리보기 창을 열 수 없습니다. 팝업을 허용하세요.')
+      }
+      setPreviewPort(port)
+    } catch (e) { port.close(); setError(String(e)) }
+  }
 
   async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
     const response = await fetch(`${host}/panoramas${path}`, {
@@ -120,7 +198,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   }, [saved?.id, host, poll])
 
   function accept(next: Saved) {
-    if (next.id !== saved?.id) { setWorldId(''); setReference(null) }
+    if (next.id !== saved?.id) { setPlaying(false); setWorldId(''); setReference(null) }
     setSaved(next); setScene(next.scene)
     setScenes((rows) => [next, ...rows.filter((row) => row.id !== next.id)])
   }
@@ -146,7 +224,9 @@ export function Panorama({ onModels }: { onModels: () => void }) {
 
   function change(next: Scene) {
     if (scene) setUndo((rows) => [...rows.slice(-49), scene])
-    setRedo([]); setScene(next)
+    const tracks = Object.fromEntries(Object.entries(next.timeline.tracks ?? {}).filter(([target]) =>
+      target === 'camera' || target === 'background' || next.stickers.some(s => 'sky:'+s.id === target) || next.world.some(s => 'world:'+s.id === target)))
+    setPlaying(false); setRedo([]); setScene({...next, timeline:{...next.timeline, tracks}})
   }
 
   async function persist(ticket: number) {
@@ -168,34 +248,62 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     setMask('')
     if (!saved || !scene) return
     const controller = new AbortController()
-    const timer = setTimeout(() => {
-      const draw = async (query: string, setter: (url: string) => void) => {
-        try {
+    let timer: ReturnType<typeof setTimeout>
+    const render = async () => {
+      const queries = ['frame=true','frame=false', ...(['mask','erase-mask'].includes(tool) ? ['frame=false&mask=true'] : [])]
+      const {frame: current, fps, length} = scene.timeline
+      const started = performance.now()
+      const elapsed = Math.floor((started + previewLatency.current - playbackStart.current) * fps / 1000)
+      const index = playing ? Math.min(length-1, Math.max(current+1, elapsed)) : current
+      const draft = {...scene, timeline:{...scene.timeline, frame:index}}
+      try {
+        const blobs = await Promise.all(queries.map(async query => {
           const response = await fetch(`${host}/panoramas/${saved.id}/preview?${query}`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-            body: JSON.stringify({ revision: saved.revision, scene }),
+            body: JSON.stringify({ revision: saved.revision, scene: draft }),
           })
-          if (!response.ok) throw new Error((await response.json()).detail)
-          const blob = await response.blob()
+          if (!response.ok) throw new Error(JSON.stringify((await response.json()).detail))
+          return response.blob()
+        }))
+        const show = () => {
           if (controller.signal.aborted) return
-          const url = URL.createObjectURL(blob)
-          const previous = previewUrls.current.get(query)
-          previewUrls.current.set(query, url); setter(url)
-          if (previous) URL.revokeObjectURL(previous)
-        } catch (e) { if (!controller.signal.aborted) setError(String(e)) }
-      }
-      void draw('frame=true', setFrame)
-      void draw('frame=false', setErp)
-      if (tool === 'mask' || tool === 'erase-mask') void draw('frame=false&mask=true', setMask)
-    }, 180)
+          displayedFrame.current = index
+          blobs.forEach((blob,i) => {
+            const key=queries[i], old=previewUrls.current.get(key), url=URL.createObjectURL(blob)
+            previewUrls.current.set(key,url); [setFrame,setErp,setMask][i](url)
+            if (old) URL.revokeObjectURL(old)
+          })
+          if (playing) {
+            setScene(draft)
+            if (index === scene.timeline.length-1) setPlaying(false)
+          }
+        }
+        if (playing && !controller.signal.aborted) {
+          previewLatency.current = performance.now() - started
+          timer = setTimeout(show, Math.max(0, playbackStart.current + index * 1000/fps - performance.now()))
+        }
+        else show()
+      } catch (e) { if (!controller.signal.aborted) { setPlaying(false); setError(String(e)) } }
+    }
+    timer = setTimeout(render, playing ? 0 : 100)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [host, saved, scene, tool])
+  }, [host, saved, scene, tool, playing])
+
+  async function media(file: File) {
+    const form = new FormData(); form.append('file', file)
+    if (!file.type.startsWith('video/') && !/\.(mp4|mov|webm)$/i.test(file.name)) return request<Artifact>('/assets', 'POST', form)
+    return (await uploadFile(file,file.name,'video')).artifact
+  }
 
   async function upload(file: File, kind: 'background' | 'sticker' | 'return') {
     await action(async (ticket) => {
-      const form = new FormData(); form.append('file', file)
-      const art = await request<Artifact>('/assets', 'POST', form)
+      const art = await media(file)
       if (ticket !== generation.current || !scene || !saved) return
+      const meta = art.kind==='video' ? JSON.parse(art.request_json) : null
+      const sourceFps = meta?.source_fps ?? meta?.video.fps
+      const fps = meta && scene.timeline.length===1 ? sourceFps : scene.timeline.fps
+      const frames = meta && (meta.source_frames ?? Math.round(meta.video.duration * sourceFps))
+      const timeline = meta ? {...scene.timeline, fps, length:Math.max(scene.timeline.length, Math.ceil(frames * fps / sourceFps - 1e-7))} : scene.timeline
       if (kind === 'return') {
         const next = dirty ? await persist(ticket) : saved
         if (ticket !== generation.current) return
@@ -203,17 +311,17 @@ export function Panorama({ onModels }: { onModels: () => void }) {
         if (ticket === generation.current) { accept(result); setHistory((rows) => [...rows, result]) }
       } else if (kind === 'background') {
         if (art.width !== art.height && art.width !== 2 * art.height) throw new Error('360°는 2:1, 180°는 정사각형 그림을 선택하세요')
-        change({ ...scene, background: art.id, coverage: art.width === art.height ? 180 : 360 })
+        change({ ...scene, timeline, background: art.id, coverage: art.width === art.height ? 180 : 360 })
       } else {
         const id = crypto.randomUUID()
-        change({ ...scene, stickers: [...scene.stickers, { id, asset: art.id, camera: { ...scene.camera, width: art.width, height: art.height }, opacity: 1, visible: true, order: frontOrder(scene) }] })
+        change({ ...scene, timeline, stickers: [...scene.stickers, { id, asset: art.id, camera: { ...scene.camera, width: art.width, height: art.height }, opacity: 1, visible: true, order: frontOrder(scene) }] })
         setSelected(id)
       }
     })
   }
 
   const picker = (label: string, kind: 'background' | 'sticker' | 'return', disabled = false) => <label className={`${field} inline-flex items-center cursor-pointer ${disabled || busy ? 'pointer-events-none opacity-50' : ''}`}>
-    {label}<input aria-label={label} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={disabled || busy}
+    {label}<input aria-label={label} type="file" accept={kind === 'return' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm'} className="sr-only" disabled={disabled || busy}
       onChange={(e) => { const file = e.target.files?.[0]; if (file) void upload(file, kind); e.target.value = '' }} />
   </label>
   const number = (label: string, value: number, onChange: (value: number) => void, min: number, max: number, step = 1) => <label key={label} className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -239,25 +347,35 @@ export function Panorama({ onModels }: { onModels: () => void }) {
   function updateWorld(patch: Partial<World>) {
     if (scene) change({ ...scene, world: scene.world.map((obj) => obj.id === worldId ? { ...obj, ...patch } : obj) })
   }
-  function addWorld(obj: Partial<World>, camera?: Camera) {
+  function addWorld(obj: Partial<World>, camera?: Camera, animationSeconds = 0, mediaFps?: number) {
     if (!scene) return
-    const item: World = { id: crypto.randomUUID(), position: [0, 0, 0], rotation: [0, 0, 0], scale: 1, opacity: 1, visible: true, crop: { x0: 0, y0: 0, x1: 1, y1: 1 }, ...obj }
-    change({ ...scene, camera: camera ?? scene.camera, world: [...scene.world, item] })
+    const item: World = { id: crypto.randomUUID(), position: [0, 0, 0], rotation: [0, 0, 0], scale: 1, opacity: 1, visible: true, animation_speed: 1, crop: { x0: 0, y0: 0, x1: 1, y1: 1 }, ...obj }
+    const fps = scene.timeline.length === 1 ? obj.depth_fps ?? mediaFps ?? scene.timeline.fps : scene.timeline.fps
+    const frames = obj.depth_times?.length || (obj.depth_frames?.length ? obj.depth_frames.length + 1 : Math.ceil(animationSeconds * fps - 1e-7))
+    const end = obj.depth_times?.length && obj.depth_fps ? Math.ceil((obj.depth_times.at(-1)! + 1 / obj.depth_fps)*fps - 1e-7) : frames
+    change({ ...scene, timeline: {...scene.timeline, fps, length:Math.max(scene.timeline.length,end)}, camera: camera ?? scene.camera, world: [...scene.world, item] })
     setWorldId(item.id)
   }
-  const worldFile = (label: string, kind: 'mesh' | 'plane' | 'reference') =>
+  const worldFile = (label: string, kind: 'mesh' | 'plane' | 'reference' | 'reconstruct') =>
     <label className={`${field} inline-flex items-center cursor-pointer`}>{label}<input type="file" aria-label={label} className="sr-only" disabled={busy}
-      accept={kind === 'mesh' ? '.glb,.gltf,.obj,.stl,.ply,.splat,.ksplat,.spz,.npz' : 'image/png,image/jpeg,image/webp'} onChange={(e) => {
+      accept={kind === 'mesh' ? '.glb,.gltf,.obj,.stl,.ply,.splat,.ksplat,.spz,.npz' : kind === 'reference' ? 'image/png,image/jpeg,image/webp' : 'image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm'} onChange={(e) => {
         const file = e.target.files?.[0]; e.target.value = ''
         if (file) void action(async (ticket) => {
           const form = new FormData(); form.append('file', file)
           if (kind === 'mesh') {
-            const { geometry } = await request<{ geometry: string }>('/world-assets', 'POST', form)
-            if (ticket === generation.current) addWorld({ geometry })
+            const { animations, ...geometry } = await request<{ geometry: string; depth_frames?: string[]; animations?: Record<string, number> }>('/world-assets', 'POST', form)
+            if (ticket === generation.current) {
+              const first = Object.entries(animations ?? {})[0]
+              addWorld({...geometry, animation_clip: first?.[0]}, undefined, first?.[1])
+            }
           } else {
-            const art = await request<Artifact>('/assets', 'POST', form)
+            const art = await media(file)
             if (ticket !== generation.current) return
-            if (kind === 'plane') addWorld({ image: art.id, position: [0, 0, -2] })
+            if (kind === 'plane') {
+              const meta = art.kind === 'video' ? JSON.parse(art.request_json) : null
+              addWorld({ image: art.id, position: [0, 0, -2] }, undefined,
+                meta ? meta.source_frames / meta.source_fps : 0, meta?.source_fps)
+            }
             else setReference(art.id!)
           }
         })
@@ -303,6 +421,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
     {!scene || !saved ? <p className="text-sm text-muted-foreground">파노라마를 만들거나 선택하세요.</p> : <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_352px]">
       <section className="min-w-0 space-y-4" aria-label="파노라마 미리보기">
         <div className="flex gap-2 flex-wrap">{picker('배경 불러오기', 'background')}{picker('스티커 추가', 'sticker')}
+          <Button size="sm" variant="outline" disabled={!frame} onClick={() => void openPreview()}>미리보기 창 열기</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
             const next = dirty ? await persist(ticket) : saved
             const art = await request<Artifact>(`/${next.id}/export?revision=${next.revision}`, 'POST')
@@ -314,6 +433,24 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             if (ticket === generation.current) setExports(arts)
           })}>이음새 준비</Button>
         </div>
+        <PanoramaTimeline key={saved.id} scene={scene} busy={busy} playing={playing}
+          change={timeline => change({...scene, timeline})}
+          seek={frame => { setPlaying(false); setScene({...scene,timeline:{...scene.timeline,frame}}) }}
+          play={() => {
+            if (!playing) {
+              const start = scene.timeline.frame===scene.timeline.length-1 ? 0 : scene.timeline.frame
+                previewLatency.current = 0
+              playbackStart.current = performance.now() - start * 1000/scene.timeline.fps
+              if (start !== scene.timeline.frame) setScene({...scene,timeline:{...scene.timeline,frame:start}})
+            }
+            setPlaying(p => !p)
+          }}
+          render={() => void action(async ticket => {
+            setPlaying(false)
+            const next = dirty ? await persist(ticket) : saved
+            await request<Job>(`/${next.id}/video?revision=${next.revision}`, 'POST')
+            if (ticket===generation.current) setPoll(n=>n+1)
+          })} />
         <div className="relative border rounded-[10px] overflow-hidden touch-none" style={{ aspectRatio: scene.camera.width / scene.camera.height }}
           onPointerDown={(e) => { if (busy) return; e.currentTarget.setPointerCapture(e.pointerId); gesture.current = { x: e.clientX, y: e.clientY, before: scene } }}
           onPointerMove={(e) => { const g = gesture.current; if (!g) return; setScene({ ...g.before, camera: { ...g.before.camera, yaw: wrap(g.before.camera.yaw - (e.clientX - g.x) * .2), pitch: Math.max(-90, Math.min(90, g.before.camera.pitch + (e.clientY - g.y) * .2)) } }) }}
@@ -381,6 +518,10 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             <option value="">개체 선택</option>{scene.world.map((obj, i) => <option key={obj.id} value={obj.id}>{i+1} · {obj.geometry?.split('.').at(-1)?.toUpperCase() ?? '그림'}</option>)}</select>
           {worldObject && <>{vectorFields('개체 위치', worldObject.position, (position) => updateWorld({ position }))}
             <label className="block text-sm"><input type="checkbox" checked={worldObject.visible} onChange={(e) => updateWorld({ visible: e.target.checked })} /> 개체 표시</label>
+            {worldObject.geometry && /\.(glb|gltf)$/.test(worldObject.geometry) && <>
+              <label className="grid gap-1 text-xs">애니메이션 클립<input className={field} value={worldObject.animation_clip ?? ''} onChange={e => updateWorld({animation_clip:e.target.value || null})} /></label>
+              {number('애니메이션 속도', worldObject.animation_speed ?? 1, animation_speed=>updateWorld({animation_speed}), .01, 16, .01)}
+            </>}
             {worldObject.image && <>
               <div className="grid grid-cols-2 gap-2">{(['x0','y0','x1','y1'] as const).map((key) => number(`자르기 ${key}`, worldObject.crop![key], (v) => updateWorld({ crop: { ...worldObject.crop!, [key]: v } }), 0, 1, .01))}</div>
               <label className="text-sm"><input type="checkbox" checked={!!worldObject.lens} onChange={(e) => updateWorld({ lens: e.target.checked ? { hfov: 90, curve: 1 } : null })} /> 곡면 렌즈</label>
@@ -394,7 +535,7 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             <Button size="sm" variant="outline" disabled={busy} onClick={() => change({ ...scene, world: scene.world.filter((obj) => obj.id !== worldId) })}>개체 제거</Button></>}
         </section>
         <section className="space-y-2"><h2 className="text-sm font-medium">사진으로 월드 만들기 · MoGe 3</h2>
-          {worldFile('원본 사진', 'reference')}{reference && <span className="ml-2 text-xs">#{reference}</span>}
+          {worldFile('원본 사진', 'reconstruct')}{reference && <span className="ml-2 text-xs">#{reference}</span>}
           <div className="grid grid-cols-3 gap-2">{number('해상도 단계', level, setLevel, 0, 9)}{number('정밀화 횟수', refine, setRefine, 0, 10)}
             {number('원본 화각 · 0 자동', fov, setFov, 0, 178, .1)}</div>
           <label className="block text-sm"><input type="checkbox" checked={project} onChange={(e) => setProject(e.target.checked)} /> 카메라 투영 적용</label>
@@ -453,13 +594,22 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             <div className="flex justify-between gap-2"><span>#{job.id} · {statusLabel[job.status] ?? job.status} · {Math.round(job.progress * 100)}%</span>
               {['queued', 'running'].includes(job.status) && <button type="button" aria-label={`작업 ${job.id} 취소`} className="underline" onClick={() => void action(async () => { const response = await fetch(`${host}/jobs/${job.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error('취소하지 못했습니다') })}>취소</button>}</div>
             {job.error && <p className="text-destructive wrap-anywhere">{job.error}</p>}
-            {results[job.id!]?.map((art) => <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
+            {['panorama.video', 'panorama.crossview'].includes(job.pipeline) && ['cancelled', 'failed'].includes(job.status) &&
+              <Button size="sm" variant="outline" disabled={busy} aria-label={`작업 ${job.id} 다시 렌더링`} onClick={() => void action(async (ticket) => {
+                const { error } = await api.POST('/jobs', { body: { pipeline: job.pipeline, request: JSON.parse(job.request_json) } })
+                if (error) throw new Error(errorText(error.detail))
+                if (ticket === generation.current) setPoll(n => n + 1)
+              })}>원래 설정으로 다시 렌더링</Button>}
+            {results[job.id!]?.map((art) => art.kind === 'video' ? <div key={art.id}>
+              <video aria-label="렌더링한 동영상" className="w-full" controls src={fileUrl(art.id!)} />
+              {crossViewInput(job, art)}
+            </div> : <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
                 const params = JSON.parse(job.request_json)
                 if (job.pipeline === 'panorama.reconstruct') {
                   const output = JSON.parse(art.request_json)
                   const scale = Math.min(1, 4096 / Math.max(art.width, art.height))
-                  addWorld({ geometry: output.geometry }, { ...scene.camera, projection: 'perspective', sampling: 'modern', position: [0,0,0], yaw: 0, pitch: 0, roll: 0, curve: 1, vfov: null, hfov: output.hfov, width: Math.max(16, Math.round(art.width*scale)), height: Math.max(16, Math.round(art.height*scale)) })
+                  addWorld({ geometry: output.geometry, depth_frames: output.depth_frames, depth_fps: output.depth_fps, depth_times: output.depth_times }, { ...scene.camera, projection: 'perspective', sampling: 'modern', position: [0,0,0], yaw: 0, pitch: 0, roll: 0, curve: 1, vfov: null, hfov: output.hfov, width: Math.max(16, Math.round(art.width*scale)), height: Math.max(16, Math.round(art.height*scale)) })
                   setReference(params.source)
                 } else if (params.mode === 'capture' || params.mode === 'anyangle') {
                   const next = dirty ? await persist(ticket) : saved

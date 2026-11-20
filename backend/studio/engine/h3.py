@@ -24,6 +24,7 @@ H3 conditions on.
 
 import json
 import logging
+import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -261,6 +262,17 @@ def _processor_class():
                     qc, kc = _apply_rotary_emb(qc, cos, sin), _apply_rotary_emb(kc, cos, sin)
                 q[:, sl], k[:, sl], v[:, sl] = qc, kc, vc
             del w, hidden_states, qc, kc, vc
+            if s > 40000:
+                # Each head attends independently. Reuse Q for the result to bound the attention workspace.
+                for start in range(0, heads, 7):
+                    part = slice(start, start + 7)
+                    q[:, :, part] = dispatch_attention_fn(
+                        q[:, :, part].contiguous(), k[:, :, part].contiguous(), v[:, :, part].contiguous(),
+                        attn_mask=attention_mask, dropout_p=0.0, is_causal=False,
+                        backend=self._attention_backend, parallel_config=self._parallel_config,
+                    )
+                del k, v
+                return _chunked(attn.to_out[0], q.flatten(2, 3), dim)
             out = dispatch_attention_fn(
                 q, k, v, attn_mask=attention_mask, dropout_p=0.0, is_causal=False,
                 backend=self._attention_backend, parallel_config=self._parallel_config,
@@ -323,18 +335,41 @@ def transformer_names(header: dict, model) -> dict[str, str]:
     return {to_model(k): k for k in header if k not in COMPUTED}
 
 
+def _stream_block_weights(block, path, weights):
+    """Read immutable INT8 weights for one block. LoRA factors stay on their modules."""
+    for layer, _ in weights:
+        layer.weight = None
+    forward = block.forward
+
+    def streamed(*args, **kwargs):
+        try:
+            # Windows can charge another whole checkpoint mapping against the process commit limit.
+            with _File(path) as checkpoint:
+                for layer, key in weights:
+                    layer.weight = nn.Parameter(checkpoint.get(key).to(layer.scale.device), requires_grad=False)
+            return forward(*args, **kwargs)
+        finally:
+            for layer, _ in weights:
+                layer.weight = None
+
+    block.forward = streamed
+
+
 def load_transformer(path: Path, config: dict, *, offload: bool = True):
     header, _ = read_header(path)
     if "adaln_t_table" not in header:
         raise H3LoadError(f"{path.name}: no adaln_t_table; only the curve-form (pruned) checkpoint is supported")
     model = build_transformer(config, tuple(header["adaln_t_table"]["shape"]))
     names = transformer_names(header, model)
-    model.studio_arena = fill(model, path, names, keep_fp32=KEEP_FP32)
+    pin_arena = os.environ.get("STUDIO_H3_PIN_ARENA", "1") != "0"
+    # Without an arena, keep native weights file-backed until their block runs.
+    model.studio_arena = fill(model, path, names, keep_fp32=KEEP_FP32, contiguous=pin_arena,
+                              read_backend="pread" if pin_arena else "mmap")
     model.norm_out.norm.to(torch.bfloat16)  # BF16 in the file; KEEP_FP32 names only its linear
     if "rope.inv_freq" in header:
         from safetensors import safe_open
 
-        with safe_open(str(path), framework="pt", device="cpu") as f:
+        with safe_open(str(path), framework="pt", device="cpu", backend="pread") as f:
             stored = f.get_tensor("rope.inv_freq")
         if not torch.allclose(stored.float(), model.rope.inv_freq, rtol=1e-6, atol=0):
             raise H3LoadError(f"{path.name}: rope.inv_freq differs from the config's rope_theta")
@@ -342,7 +377,12 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
     if offload:
         from diffusers.hooks import apply_group_offloading
 
-        model.studio_arena.pin()  # before: group offloading keeps a pinned copy of every tensor
+        if not pin_arena:
+            for index, block in enumerate(model.transformer_blocks):
+                weights = [(layer, names[f"transformer_blocks.{index}.{name}.weight"])
+                           for name, layer in block.named_modules()
+                           if isinstance(layer, quant.QuantLinear) and layer.format == quant.INT8]
+                _stream_block_weights(block, path, weights)
         # The refiner's two blocks (1.5 GiB) stream too rather than sit on the GPU through the
         # whole forward. Offloaded on its own: diffusers' `block_modules` nests two lazy
         # prefetch hooks that both register a `layer_execution_tracker` and fail.
@@ -356,10 +396,11 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
                 offload_type="block_level",
                 num_blocks_per_group=1,
                 use_stream=True,
+                low_cpu_mem_usage=True,
             )
         model.token_refiner = refiner
-        model.studio_arena.unpin()  # pinned again by the hook below when a forward runs
-        model.register_forward_pre_hook(lambda module, args: module.studio_arena.pin())
+        if pin_arena:
+            model.register_forward_pre_hook(lambda module, args: module.studio_arena.pin())
     return model
 
 
@@ -389,7 +430,8 @@ class _File:
             start, end, shape[0] = start + rows.start * width, start + rows.stop * width, rows.stop - rows.start
         t = torch.empty(end - start, dtype=torch.uint8)
         self.file.seek(self.base + start)
-        self.file.readinto(t.numpy())
+        if self.file.readinto(t.numpy()) != t.numel():
+            raise OSError(f"Short read for {key} in {self.file.name}")
         return t.view(DTYPES[entry["dtype"]]).reshape(shape)
 
     def __enter__(self):
@@ -565,9 +607,29 @@ def _patchify(latents: torch.Tensor) -> torch.Tensor:
     return patchify_video_latents(latents, (1, 2, 2))
 
 
+def guided_layout(text_tags, reference, visual, soundtrack, guide, frames, size):
+    """Place the guide at target frame zero, followed by the reference AV block and the target."""
+    from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3Ref2VAPrepareLayoutStep
+
+    w, h = size
+    pos, tags, vi, ai, ti, ncv, nca = MiniMaxH3Ref2VAPrepareLayoutStep.build_ref2va_packed_sequence(
+        torch.tensor(text_tags), [reference], [visual], [soundtrack] if soundtrack is not None else [],
+        latent_frames(frames), h // 16, w // 16, audio_latents(frames), (1, 2, 2), AUDIO_CHANNELS, AUDIO_TAG, VIDEO_TAG,
+    )
+    if guide.shape[-2:] != (h // 16, w // 16) or guide.shape[2] > latent_frames(frames):
+        raise ValueError("The camera guide must fit the target grid and duration")
+    count = guide.shape[2] * (h // 32) * (w // 32)
+    start = len(text_tags)
+    guide_pos = pos[vi[ncv:ncv + count]]
+    pos = torch.cat((pos[:start], guide_pos, pos[start:]))
+    tags = torch.cat((tags[:start], tags.new_full((count,), VIDEO_TAG), tags[start:]))
+    vi = torch.cat((torch.arange(start, start + count), vi + count))
+    return (pos, tags, vi, ai + count, ti), ncv + count, nca
+
+
 def sample(
     transformer, embeds, text_tags, conds, anchors, frames: int, size, steps: int,
-    video_shift: float, audio_shift: float, seed: int, on_step=None,
+    video_shift: float, audio_shift: float, seed: int, on_step=None, *, reference=None, soundtrack=None,
 ):  # fmt: skip
     """The denoise loop: one forward per step (the checkpoint is guidance-distilled). Returns the
     generated video rows and audio rows (float32, GPU). Noise is drawn from one CPU generator in
@@ -576,7 +638,13 @@ def sample(
     from diffusers.modular_pipelines.minimax_h3.before_denoise import MiniMaxH3SetTimestepsStep
 
     w, h = size
-    (position_ids, token_tags, video_idx, audio_idx, text_idx), ncv = layout(text_tags, conds, anchors, frames, size)
+    nca = 0
+    if reference is None:
+        packed, ncv = layout(text_tags, conds, anchors, frames, size)
+    else:
+        guide, visual = conds
+        packed, ncv, nca = guided_layout(text_tags, reference, visual, soundtrack, guide, frames, size)
+    position_ids, token_tags, video_idx, audio_idx, text_idx = packed
     gen = torch.Generator("cpu").manual_seed(seed)
     scheduler, audio_scheduler = MiniMaxH3Scheduler(shift=video_shift), MiniMaxH3Scheduler(shift=audio_shift)
     cond_rows = []
@@ -585,6 +653,8 @@ def sample(
         cond_rows.append(_patchify(scheduler.scale_noise(c, COND_T, noise)))
     video = torch.randn((1, 24, latent_frames(frames), h // 16, w // 16), generator=gen, dtype=torch.float32)
     audio = torch.randn((audio_latents(frames) * AUDIO_CHANNELS, 32), generator=gen, dtype=torch.float32).cuda()
+    if nca:
+        audio = torch.cat((soundtrack.to(audio), audio))
     latents = torch.cat([*cond_rows, _patchify(video)]).cuda()
     if latents.shape[0] - video_idx.numel():
         raise RuntimeError(f"the layout holds {video_idx.numel()} video rows, the latents {latents.shape[0]}")
@@ -599,7 +669,7 @@ def sample(
     n = len(scheduler.timesteps)
     for i, (t, ta) in enumerate(zip(scheduler.timesteps, audio_scheduler.timesteps)):
         uniq, idx = MiniMaxH3SetTimestepsStep.build_row_timesteps(
-            video_idx, audio_idx, ncv, 0, text_idx.numel(), float(t), float(ta), max(float(t), COND_T), 1.0
+            video_idx, audio_idx, ncv, nca, text_idx.numel(), float(t), float(ta), max(float(t), COND_T), 1.0
         )
         with torch.no_grad():
             v, a = transformer(
@@ -607,11 +677,11 @@ def sample(
                 timestep=uniq.cuda(), timestep_indices=idx.cuda(), return_dict=False, **layout_kwargs,
             )  # fmt: skip
         latents[ncv:] = scheduler.step(v[0, ncv:].float(), t, latents[ncv:], return_dict=False)[0]
-        audio = audio_scheduler.step(a[0].float(), ta, audio, return_dict=False)[0]
+        audio[nca:] = audio_scheduler.step(a[0, nca:].float(), ta, audio[nca:], return_dict=False)[0]
         del v, a
         if on_step is not None:
             on_step(i + 1, n)
-    return latents[ncv:], audio
+    return latents[ncv:], audio[nca:]
 
 
 def unpatchify(rows: torch.Tensor, frames: int, size) -> torch.Tensor:
@@ -649,7 +719,7 @@ def decode_video(vae, rows: torch.Tensor, frames: int, size, on_tile=None):
 
     handle = vae.decoder.register_forward_pre_hook(hook)
     try:
-        with torch.no_grad(), on_gpu(vae), torch.autocast("cuda", dtype=torch.float16):
+        with torch.no_grad(), on_gpu(vae.decoder), on_gpu(vae.post_quant_conv), torch.autocast("cuda", dtype=torch.float16):
             video = vae.decode(latents, return_dict=False)[0][0]
             del latents
             mean = torch.tensor(PIXEL_MEAN, device=video.device).view(-1, 1, 1, 1)
@@ -700,7 +770,8 @@ class H3Models:
 
     def release(self) -> None:
         offload_all(self.transformer)
-        self.transformer.studio_arena.unpin()
+        if self.transformer.studio_arena is not None:
+            self.transformer.studio_arena.unpin()
 
 
 def offload_all(model) -> None:
@@ -740,7 +811,7 @@ def load(folder: Path, *, sage: bool = True) -> H3Models:
     transformer = load_transformer(folder / CHECKPOINT, config)
     attention.select(transformer, sage=sage)
     # fp32 on disk; kept in fp16, the dtype its decode autocasts to anyway.
-    vae = AutoencoderKLMiniMaxH3.from_pretrained(folder / "vae").to(torch.float16).eval().requires_grad_(False)
+    vae = AutoencoderKLMiniMaxH3.from_pretrained(folder / "vae", torch_dtype=torch.float16).eval().requires_grad_(False)
     audio_vae = AutoencoderKLMiniMaxH3Audio.from_pretrained(folder / "audio_vae").eval().requires_grad_(False)
     # weight_norm's pre-hook sets each conv's `weight` as a plain attribute computed on the GPU, which
     # on_gpu cannot move back: 0.26 GiB stayed on the card after every job. Folded once, it is a parameter.
@@ -757,6 +828,6 @@ def load(folder: Path, *, sage: bool = True) -> H3Models:
     log.info(
         "h3 loaded in %.0f s: %.1f GiB in system RAM",
         time.monotonic() - start,
-        (transformer.studio_arena.buffer.numel() + ram_bytes(vae, audio_vae)) / 1024**3,
+        ram_bytes(transformer, vae, audio_vae) / 1024**3,
     )
     return models

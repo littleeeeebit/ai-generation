@@ -31,6 +31,7 @@ resumes by reattaching to that job.
 """
 
 import argparse
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -62,7 +63,7 @@ CONTROLLED = ("STUDIO_SAGE", "STUDIO_COMPILE", "STUDIO_STEP_CACHE", "STUDIO_ANIM
 # Read by the process, not a studio setting: a case may cap the allocator to force a real OOM
 # (this card's Windows driver spills to system memory instead of raising one). The server's own
 # default is expandable_segments:True, so a case setting it keeps that.
-PROCESS = ("PYTORCH_CUDA_ALLOC_CONF",)
+PROCESS = ("PYTORCH_CUDA_ALLOC_CONF", "STUDIO_H3_PIN_ARENA")
 GIB = 2**30
 SHARED_FLOOR_GIB = 0.08  # Windows' shared GPU usage of a backend that never spilled, on this machine
 
@@ -239,8 +240,8 @@ def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache
         for fixture in assets.values():
             if "path" in fixture:
                 fixture_bytes(fixture)
-            elif fixture.get("generated") != "image" and fixture.get("reconstruct") not in assets:
-                raise ValueError("Expected an image source, reconstruction or pinned fixture")
+            elif fixture.get("generated") not in ("image", "video") and fixture.get("reconstruct") not in assets:
+                raise ValueError("Expected generated media, reconstruction or a pinned fixture")
     ident = identity(m, models_dir, cache_path)
     data = {"manifest_sha256": digest(m), "frozen_at": now(), "identity": ident,
             "trials": {t["id"]: t["hash"] for t in trials(m, ident)}}
@@ -578,6 +579,23 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                 problems.append(f"{p.name}: {v['frames']} frames, contract {contract['frames']}")
             if "audio" in contract and v["audio"] != contract["audio"]:
                 problems.append(f"{p.name}: audio {v['audio']}, contract {contract['audio']}")
+            if contract.get("continuous_wrap") or "hold_from" in contract:
+                import imageio_ffmpeg
+                with contextlib.closing(imageio_ffmpeg.read_frames(str(p))) as reader:
+                    width, height = next(reader)["size"]
+                    held = None
+                    for i, data in enumerate(reader):
+                        rgb = np.frombuffer(data, np.uint8).reshape(height, width, 3).astype(np.int16)
+                        if contract.get("continuous_wrap"):
+                            jump = np.abs(rgb[:, -1] - rgb[:, 0]).mean()
+                            if jump > np.abs(np.diff(rgb, axis=1)).mean(axis=(0, 2)).max() + 1:
+                                problems.append(f"{p.name}: visible wrap on frame {i}")
+                                break
+                        if i == contract.get("hold_from"):
+                            held = rgb
+                        elif held is not None and np.abs(rgb - held).mean() > 1:
+                            problems.append(f"{p.name}: held pose changed on frame {i}")
+                            break
             arr = np.stack(video_frames(p, 4)).astype(np.float32)
         if "size" in contract and list(size) != contract["size"]:
             problems.append(f"{p.name}: {size[0]}x{size[1]}, contract {contract['size'][0]}x{contract['size'][1]}")
@@ -635,13 +653,17 @@ def upload_fixture(fixture: dict):
     boundary = "studio-panorama-lab"
     suffix = Path(fixture["path"]).suffix.lower()
     geometry = fixture.get("kind") == "geometry"
-    body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="synthetic{suffix}"\r\n'
-            'Content-Type: application/octet-stream\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
-    path = "/panoramas/world-assets" if geometry else "/panoramas/assets"
+    video = fixture.get("kind") == "video"
+    fields = f'--{boundary}\r\nContent-Disposition: form-data; name="kind"\r\n\r\nvideo\r\n' if video else ""
+    media_type = "video/mp4" if video else "application/octet-stream"
+    body = (fields + f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="source{suffix}"\r\n'
+            f'Content-Type: {media_type}\r\n\r\n').encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    path = "/uploads" if video else "/panoramas/world-assets" if geometry else "/panoramas/assets"
     req = urllib.request.Request(API + path, data=body,
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
     with urllib.request.urlopen(req, timeout=60) as response:
-        return json.loads(response.read())["geometry" if geometry else "id"]
+        result = json.loads(response.read())
+        return result["artifact"]["id"] if video else result["geometry" if geometry else "id"]
 
 
 def submit_panorama(cfg: dict) -> dict:
@@ -676,6 +698,9 @@ def submit_panorama(cfg: dict) -> dict:
     saved = http("/panoramas", scene)
     base = f"/panoramas/{saved['id']}"
     payload = {**cfg["request"], "revision": saved["revision"]}
+    if cfg["pipeline"] == "panorama.video":
+        return http("/jobs", {"pipeline": cfg["pipeline"], "request": {
+            **payload, "scene_id": saved["id"], "scene": saved["scene"]}})
     if cfg["pipeline"] == "panorama.reconstruct":
         return http("/jobs", {"pipeline": cfg["pipeline"], "request": {
             **cfg["request"], "scene_id": saved["id"], "source": assets[cfg["request"]["source"]]}})
@@ -1711,7 +1736,10 @@ def main() -> None:
             template = check_frozen(m, lock_path)
             if differences := check_identity(m, template, ROOT / "models"):
                 raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
-            folder, rows = prepare(args.run, args.scenes or SCENES)
+            video = any(asset.get("generated") == "video" for w in m["workloads"].values()
+                        for asset in w.get("panorama", {}).get("assets", {}).values())
+            recipes = args.scenes or (DOCS / "video-character-scenes.json" if video else SCENES)
+            folder, rows = prepare(args.run, recipes, video=video)
             m = expand_lab(m, folder, rows)
             lock_path = folder / f"lab-{template['manifest_sha256'][:12]}.lock.json"
             if not lock_path.exists():

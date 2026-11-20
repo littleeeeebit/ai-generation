@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
 import uuid
 from contextlib import contextmanager
 from datetime import datetime
@@ -19,6 +20,7 @@ import lab
 ROOT = lab.ROOT
 RESULTS = ROOT / "artifacts/panorama/character-scenes/results"
 SCENES = ROOT / "docs/lab/character-scenes.json"
+VIDEO_SCENES = ROOT / "docs/lab/video-character-scenes.json"
 ARTIST = r"@wagashi \(dagashiya\)"
 
 
@@ -87,7 +89,7 @@ def read_set(folder, recipes):
 
 
 @contextmanager
-def studio(run_name, api, data):
+def studio(run_name, api, data, *, video=False):
     if api:
         from urllib.parse import urlsplit
 
@@ -100,9 +102,10 @@ def studio(run_name, api, data):
         yield api, data.resolve()
         return
     lab.scratch_models()
-    owner = lab.Run(
-        "image-sources-" + run_name, {"baseline_env": {"STUDIO_COMPILE": "0"}}, None
-    )
+    environment = {"STUDIO_COMPILE": "0"}
+    if video:
+        environment["STUDIO_H3_PIN_ARENA"] = "0"
+    owner = lab.Run("image-sources-" + run_name, {"baseline_env": environment}, None)
     try:
         owner.backend.ensure(owner.m["baseline_env"], owner.hole)
         owner.ensure_vite()
@@ -112,10 +115,33 @@ def studio(run_name, api, data):
         owner.hole.sock.close()
 
 
-def prepare(run_name, recipes_path=SCENES, api=None, data=None):
+def video_sources(folder, rows, recipes):
+    from studio.storage import read_meta
+
+    jobs = json.loads((folder / "jobs.json").read_bytes())
+    sources = []
+    for row, recipe in zip(rows, recipes, strict=True):
+        name = row["name"]
+        record = jobs[name + "-i2va.h3"]
+        path = folder / f"{name}-i2v.mp4"
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        meta = read_meta(path)
+        if (digest != record["sha256"] or meta["pipeline"] != "i2va.h3"
+                or meta["request"]["seed"] != record["seed"]
+                or meta["request"]["source"] != record["parent"] or record["parent"] != row["anima"]["artifact"]
+                or meta["request"]["prompt"] != recipe["motion"]):
+            raise ValueError(f"Video generation or lineage disagrees for {name}")
+        sources.append({**row, "video": {"file": path.name, "sha256": digest,
+                        **{key: record[key] for key in ("job", "artifact", "parent", "seed")}}})
+    return sources
+
+
+def prepare(run_name, recipes_path=SCENES, api=None, data=None, *, video=False):
     folder = run_folder(run_name)
     folder.mkdir(parents=True, exist_ok=True)
     recipes = json.loads(recipes_path.read_bytes())
+    if video and recipes != json.loads(VIDEO_SCENES.read_bytes()):
+        raise ValueError("Panorama video requires the three approved walking women and their artist-tagged redraws")
     recipe_file = folder / "scenes.json"
     if recipe_file.exists() and json.loads(recipe_file.read_bytes()) != recipes:
         raise ValueError("This run already has different scene prompts")
@@ -142,6 +168,15 @@ def prepare(run_name, recipes_path=SCENES, api=None, data=None):
     if bound.exists() and json.loads(bound.read_bytes()) != rows:
         raise ValueError("Generated sources changed since this run was bound")
     lab.write_atomic(bound, json.dumps(rows, indent=2))
+    if video:
+        try:
+            rows = video_sources(folder, rows, recipes)
+        except (KeyError, FileNotFoundError):
+            with studio(run_name, api, data, video=True) as (base, scratch):
+                env = dict(os.environ, STUDIO_BENCHMARK_API=base, STUDIO_BENCHMARK_DATA=str(scratch),
+                           STUDIO_BENCHMARK_RESULTS=str(folder), STUDIO_BENCHMARK_SCENES=str(recipe_file))
+                subprocess.run(["node", "tools/generate_benchmark_scenes.mjs", "--video"], cwd=ROOT, env=env, check=True)
+            rows = video_sources(folder, rows, recipes)
     return folder, rows
 
 
@@ -218,6 +253,16 @@ def expand_lab(manifest, folder, rows):
             size = None
             if spec := w.get("panorama"):
                 asset = spec["assets"][source]
+                if asset.get("generated") == "video":
+                    video = row["video"]
+                    path = inputs / video["file"]
+                    shutil.copyfile(folder / video["file"], path)
+                    spec["assets"][source] = {"kind": "video", "path": path.relative_to(ROOT).as_posix(),
+                                              "sha256": video["sha256"]}
+                    variant = key + "-" + name
+                    expanded["workloads"][variant] = w
+                    variants[key].append(("-" + name, variant))
+                    continue
                 size = asset.get("size")
                 if not size and "path" in asset:
                     import io

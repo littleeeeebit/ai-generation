@@ -33,10 +33,19 @@ run is a server-certified result.
 
 ## Retained execution results
 
-On the Panorama World branch, the execution owner ran the wardrobe, boundary and dialogue
-flows on Windows with Python 3.12.14 at commit `1076cd6`. Each flow used its own disposable
-store and browser session. Earlier receipts describe their original releases, whose application
-and verifier trees differ from this branch. [Optimization-lab run](evidence/clothing/28554b5/README.md) · [Earlier wardrobe run](evidence/clothing/66b57e4/README.md)
+The timeline branch's execution owner ran the wardrobe, boundary and dialogue editors at
+`70071ab73a638974831fc212f85d767ac3f58c36` on Windows with Python 3.12.14 and Chromium
+149. Each used its own disposable store. The wardrobe editor retained the red jacket after
+reopening and exported a 1702 × 2400 PNG. All three boundary routes preserved the requested
+frames. The dialogue editor reopened the saved lines and checked the lettered export.
+The receipts recorded 37, 188 and 90 HTTP responses respectively, and all 18 assertions passed.
+
+After the round gate changed, the execution owner repeated the same three flows at
+`923dedb868f26cb28ebb0aa4240d740922df9012`. The wardrobe, boundary and dialogue editors
+recorded 39, 188 and 91 responses respectively. All 18 assertions passed on these inputs.
+
+The World branch's measurements at `1076cd6` describe its earlier runtime.
+[Optimization-lab run](evidence/clothing/28554b5/README.md) · [Earlier wardrobe run](evidence/clothing/66b57e4/README.md)
 
 The tracked pointer contains the SHA-256 digest of the current review archive. The owner
 stores the archive as `results/clothing/<digest>.zip` under `artifacts/review` or a mounted

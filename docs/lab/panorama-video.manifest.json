@@ -1,0 +1,115 @@
+{
+ "about": "Compare strip sizes on each full H3 walking clip as a camera turn crosses the 360° join.",
+ "baseline_env": {
+  "STUDIO_COMPILE": "0"
+ },
+ "workloads": {
+  "animated-seam": {
+   "pipeline": "panorama.video",
+   "image_input": "subject",
+   "panorama": {
+    "assets": {
+     "subject": {
+      "generated": "video"
+     }
+    },
+    "scene": {
+     "width": 1280,
+     "camera": {
+      "projection": "erp",
+      "erp_range": 360,
+      "width": 1280,
+      "height": 640
+     },
+     "stickers": [
+      {
+       "id": "subject",
+       "asset": "subject",
+       "camera": {
+        "yaw": 179,
+        "hfov": 70,
+        "width": 640,
+        "height": 640
+       }
+      }
+     ],
+     "timeline": {
+      "fps": 24,
+      "length": 124,
+      "tracks": {
+       "camera": {
+        "lanes": {
+         "rotation": [
+          {
+           "frame": 0,
+           "value": {
+            "yaw_deg": -8,
+            "pitch_deg": 0,
+            "roll_deg": 0
+           },
+           "easing": "auto"
+          },
+          {
+           "frame": 123,
+           "value": {
+            "yaw_deg": 8,
+            "pitch_deg": 0,
+            "roll_deg": 0
+           }
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   "request": {},
+   "contract": {
+    "kind": "video",
+    "count": 1,
+    "size": [
+     1280,
+     640
+    ],
+    "fps": 24,
+    "frames": 124,
+    "audio": false,
+    "continuous_wrap": true
+   },
+   "requires": {
+    "files": [
+     "taggers/pixai-tagger-v1.0",
+     "taggers/gelbooru.csv"
+    ]
+   },
+   "explicit_offload": true,
+   "stall_s": 120,
+   "max_s": 600
+  }
+ },
+ "cases": [
+  {
+   "id": "video-strips-64",
+   "workload": "animated-seam",
+   "role": "baseline",
+   "candidate": null,
+   "request": {
+    "strip_rows": 64
+   },
+   "repeats": 1,
+   "attempts": 1
+  },
+  {
+   "id": "video-strips-16",
+   "workload": "animated-seam",
+   "role": "candidate",
+   "candidate": "16-row-projection",
+   "request": {
+    "strip_rows": 16
+   },
+   "repeats": 1,
+   "attempts": 1
+  }
+ ]
+}

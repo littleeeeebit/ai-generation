@@ -5,7 +5,7 @@ Images are sampled with premultiplied alpha so transparent sticker borders do no
 """
 
 import math
-from typing import Literal
+from typing import Annotated, Literal
 
 import numpy as np
 from PIL import Image
@@ -83,6 +83,11 @@ class WorldObject(Model):
     id: str = Field(min_length=1, max_length=64)
     image: int | None = Field(None, gt=0)
     geometry: str | None = Field(None, pattern=r"^[0-9a-f]{64}\.(glb|gltf|obj|stl|ply|splat|spz|ksplat|npz)$")
+    depth_frames: list[Annotated[str, Field(pattern=r"^[0-9a-f]{64}\.npz$")]] = Field(default_factory=list, max_length=10_000)
+    depth_times: list[Annotated[float, Field(ge=0)]] = Field(default_factory=list, max_length=10_001)
+    depth_fps: float | None = Field(None, gt=0, le=1000)
+    animation_clip: str | None = Field(None, min_length=1, max_length=256)
+    animation_speed: float = Field(1, ge=.01, le=16)
     position: Vector = (0, 0, 0)
     rotation: Vector = (0, 0, 0)
     scale: float = Field(1, gt=0, le=1e6)
@@ -97,6 +102,13 @@ class WorldObject(Model):
             raise ValueError("A World object requires one image or geometry asset")
         if self.lens and not self.image:
             raise ValueError("A World lens requires an image")
+        if self.depth_frames and (not self.geometry or not self.geometry.endswith(".npz")):
+            raise ValueError("A depth sequence must start with a depth grid")
+        if self.animation_clip and (not self.geometry or not self.geometry.endswith((".glb", ".gltf"))):
+            raise ValueError("Animation clips require glTF geometry")
+        if self.depth_times and (len(self.depth_times) != 1 + len(self.depth_frames) or not self.depth_fps
+                                 or self.depth_times != sorted(set(self.depth_times))):
+            raise ValueError("Depth timestamps require one ordered presentation time per frame")
         if any(abs(v) > 1e6 for v in self.position):
             raise ValueError("Object position exceeds the World coordinate range")
         if any(abs(v) > limit for v, limit in zip(self.rotation, (180, 90, 180))):
@@ -156,6 +168,39 @@ class Legacy(Model):
         return self
 
 
+class Keyframe(Model):
+    frame: int = Field(ge=-10_000_000, le=10_000_000)
+    value: float | Vector | dict[str, float]
+    easing: Literal["auto", "hold"] | tuple[float, float, float, float] = (.42, 0, .58, 1)
+    handles: dict[Literal["in", "out"], Vector] = Field(default_factory=dict)
+
+
+class Clip(Model):
+    start: int = Field(0, ge=-10_000_000, le=10_000_000)
+    trim: int = Field(0, ge=0, le=10_000_000)
+    duration: int | None = Field(None, ge=1, le=10_000_000)
+
+
+class Track(Model):
+    clip: Clip = Field(default_factory=Clip)
+    lanes: dict[str, list[Keyframe]] = Field(default_factory=dict, max_length=6)
+
+
+class Timeline(Model):
+    fps: float = Field(24, ge=1, le=1000)
+    length: int = Field(1, ge=1, le=10_000_000)
+    frame: int = Field(0, ge=0)
+    tracks: dict[str, Track] = Field(default_factory=dict, max_length=194)
+
+    @model_validator(mode="after")
+    def bounds(self):
+        if self.frame >= self.length:
+            raise ValueError("Playhead must be inside the timeline")
+        if sum(len(keys) for track in self.tracks.values() for keys in track.lanes.values()) > 16_384:
+            raise ValueError("Timeline exceeds 16384 keyframes")
+        return self
+
+
 class Scene(Model):
     title: str = Field("Panorama", min_length=1, max_length=100)
     coverage: Literal[180, 360] = 360
@@ -169,6 +214,7 @@ class Scene(Model):
     seam: SeamSettings = Field(default_factory=SeamSettings)
     upstream: SceneInput | None = None
     legacy: Legacy | None = None
+    timeline: Timeline = Field(default_factory=Timeline)
 
     @property
     def height(self):
@@ -184,6 +230,8 @@ class Scene(Model):
             raise ValueError("World object IDs must be unique")
         if sum(len(s.points) for s in self.strokes) > 16_384:
             raise ValueError("A scene may contain at most 16384 brush points")
+        from studio.panorama_timeline import validate_tracks
+        validate_tracks(self)
         return self
 
     def assets(self):
@@ -207,7 +255,19 @@ def split_camera(camera):
 
 def split_scene(document):
     extras = {}
+    timeline = document.pop("timeline", None)
+    if timeline and timeline != Timeline().model_dump(mode="json"):
+        extras["timeline"] = timeline
     if world := document.pop("world", []):
+        for obj in world:
+            animation = {}
+            for key, default in (("depth_frames", []), ("depth_times", []), ("depth_fps", None),
+                                 ("animation_clip", None), ("animation_speed", 1)):
+                value = obj.pop(key, default)
+                if value != default:
+                    animation[key] = value
+            if animation:
+                extras.setdefault("world_animation", {})[obj["id"]] = animation
         extras["world"] = world
     if fields := split_camera(document["camera"]):
         extras["camera"] = fields
@@ -233,8 +293,12 @@ def restore_camera(camera, fields):
 
 
 def restore_scene(document, fields):
+    if "timeline" in fields:
+        document["timeline"] = fields["timeline"]
     if "world" in fields:
         document["world"] = fields["world"]
+        for obj in document["world"]:
+            obj.update(fields.get("world_animation", {}).get(obj["id"], {}))
     restore_camera(document["camera"], fields.get("camera", {}))
     for sticker in document["stickers"]:
         restore_camera(sticker["camera"], fields.get("stickers", {}).get(sticker["id"], {}))
@@ -399,18 +463,18 @@ def brush_hit(rays: np.ndarray, stroke: Stroke) -> np.ndarray:
 
 
 def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None = None,
-           initial_mask: Image.Image | None = None, geometry=None) -> tuple[Image.Image, Image.Image]:
+           initial_mask: Image.Image | None = None, geometry=None, strip_rows=64) -> tuple[Image.Image, Image.Image]:
     """Render in bounded row strips; mask white means selected for editing."""
     if scene.world:
         from studio.panorama_world import composite
-        sky, mask = render(scene.model_copy(update={"world": []}), images, camera, initial_mask)
-        return composite(scene, images, geometry or {}, camera, sky, mask)
+        sky, mask = render(scene.model_copy(update={"world": []}), images, camera, initial_mask, strip_rows=strip_rows)
+        return composite(scene, images, geometry or {}, camera, sky, mask, strip_rows)
     if camera and camera.sampling == "legacy":
-        erp, selected = render(scene, images)
+        erp, selected = render(scene, images, strip_rows=strip_rows)
         sources = [rgba(erp), np.asarray(selected, dtype=np.float32)[..., None] / 255]
         results = [np.empty((camera.height, camera.width, data.shape[-1]), dtype=np.uint8) for data in sources]
-        for start in range(0, camera.height, 64):
-            stop = min(camera.height, start + 64)
+        for start in range(0, camera.height, strip_rows):
+            stop = min(camera.height, start + strip_rows)
             rays = frame_rays(camera, start, stop)
             for data, result in zip(sources, results):
                 result[start:stop] = np.rint(np.clip(project_erp(data, rays, scene.coverage, offset=0), 0, 1) * 255).astype(np.uint8)
@@ -419,7 +483,7 @@ def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None =
         from studio.panorama_legacy import render_erp
         erp, selected = render_erp(scene, images)
         flat = scene.model_copy(update={"legacy": None, "background": -1, "stickers": []})
-        return render(flat, {-1: erp}, camera, initial_mask=selected)
+        return render(flat, {-1: erp}, camera, initial_mask=selected, strip_rows=strip_rows)
     width, height = (camera.width, camera.height) if camera else (scene.width, scene.height)
     output = np.empty((height, width, 4), dtype=np.uint8)
     mask = np.zeros((height, width), dtype=np.uint8)
@@ -427,8 +491,8 @@ def render(scene: Scene, images: dict[int, Image.Image], camera: Camera | None =
     sources = {id: rgba(image) for id, image in images.items()}
     legacy_sources = {s.asset: np.asarray(images[s.asset].convert("RGBA"), dtype=np.float32) / 255
                       for s in scene.stickers if s.camera.sampling == "legacy"}
-    for start in range(0, height, 64):
-        stop = min(start + 64, height)
+    for start in range(0, height, strip_rows):
+        stop = min(start + strip_rows, height)
         rays = frame_rays(camera, start, stop) if camera else erp_rays(width, height, scene.coverage, start, stop)
         dst = np.ones((*rays.shape[:2], 4), dtype=np.float32)
         dst[..., :3] = color(scene.background_color)

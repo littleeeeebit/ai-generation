@@ -10,6 +10,7 @@ import psutil
 import pytest
 from conftest import DEV_ORIGIN, PATIENCE, WS, FakePipeline, deadline, wait_for
 from fastapi.testclient import TestClient
+from video_footage import FOOTAGE
 from PIL import Image
 from studio import storage
 from studio.api.app import create_app
@@ -20,11 +21,8 @@ from studio.pipelines.upscale_seedvr2 import DIT, VAE, UpscaleSeedVR2
 HERE = Path(__file__).parent
 
 
-def clip(path: Path, seconds: float = 2, size: str = "320x240", vcodec: str = "libx264", acodec: str | None = "aac") -> Path:
-    """A synthetic clip: ffmpeg's testsrc2, with a sine tone unless acodec is None."""
-    audio = ["-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}", "-c:a", acodec] if acodec else []
-    storage.ffmpeg("-y", "-f", "lavfi", "-i", f"testsrc2=size={size}:rate=16:duration={seconds}", *audio,
-                   "-c:v", vcodec, "-pix_fmt", "yuv420p", "-shortest", path)  # fmt: skip
+def clip(path: Path, vcodec: str = "libx264", acodec: str = "aac") -> Path:
+    storage.ffmpeg("-i", FOOTAGE, "-t", "2", "-vf", "fps=16,scale=320:240", "-c:v", vcodec, "-c:a", acodec, path)
     return path
 
 
@@ -78,6 +76,7 @@ def upscale(client, **request) -> dict:
 def test_video_metadata_round_trips(tmp_path):
     src = clip(tmp_path / "a.mp4")
     meta = {"pipeline": "x", "request": {"prompt": 'a=b; #c \\ "é"\n', "seed": 7}}
+    meta["request"]["geometry"] = ["a" * 64] * 512
     out, poster = storage.finish_video(src, meta)
     assert storage.read_meta(out) == meta
     assert storage.probe(out)["audio_codec"] == "aac"
@@ -104,7 +103,8 @@ def test_h264_upload_is_remuxed(app_client, settings, tmp_path):
     assert json.loads(art["request_json"])["video"] == {"fps": 16.0, "duration": 2.0, "audio": True}
     path = settings.data_dir / art["path"]
     assert video_md5(path) == video_md5(src)
-    assert storage.read_meta(path) == {"pipeline": "upload", "request": {"filename": "clip.mp4", "kind": "video"}}
+    assert storage.read_meta(path) == {"pipeline": "upload", "request": {
+        "filename": "clip.mp4", "kind": "video", "source_frames": 32, "source_fps": 16.0}}
     assert app_client.get(f"/artifacts/{art['id']}/file").headers["content-type"] == "video/mp4"
     assert app_client.get(f"/artifacts/{art['id']}/poster").headers["content-type"] == "image/jpeg"
     assert [a["id"] for a in app_client.get("/artifacts").json()["items"]] == [art["id"]]
@@ -119,10 +119,12 @@ def test_vp9_upload_is_reencoded(app_client, settings, tmp_path):
     assert (meta["codec"], meta["audio_codec"]) == ("h264", "aac")
 
 
-def test_bad_video_uploads_are_refused(app_client, tmp_path):
-    long = clip(tmp_path / "long.mp4", seconds=70, size="64x64", acodec=None)
-    r = upload_video(app_client, long)
-    assert r.status_code == 422 and "60 s" in r.json()["detail"]
+def test_bad_video_uploads_are_refused(app_client, tmp_path, monkeypatch):
+    assert storage.VIDEO_SECONDS == 60
+    with monkeypatch.context() as m:
+        m.setattr(storage, "VIDEO_SECONDS", 1)
+        r = upload_video(app_client, FOOTAGE)
+        assert r.status_code == 422 and "1 s" in r.json()["detail"]
     text = tmp_path / "notes.mp4"
     text.write_text("just some text")
     assert upload_video(app_client, text).status_code == 422

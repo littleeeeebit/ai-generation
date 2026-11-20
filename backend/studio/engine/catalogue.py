@@ -27,6 +27,56 @@ class Entry:
 
 
 ENTRIES = {
+    "ltx23-checkpoint": Entry(
+        "Lightricks/LTX-2.3-fp8", "91eda216f820e5ecb3d17dc9fe3b7cdaf56b587d",
+        ("ltx-2.3-22b-dev-fp8.safetensors",), "diffusion_models/ltx-2.3",
+        sha256="28606c5b5a06ce56f896d4dfcb20f212739e07a68fbe48e53638188449d26450",
+    ),
+    "ltx23-distilled": Entry(
+        "Lightricks/LTX-2.3", "c1521179de480464f366a98a9d9b2acc4cc097b9",
+        ("ltx-2.3-22b-distilled-lora-384.safetensors",), "diffusion_models/ltx-2.3",
+        sha256="2943ab994f3c9d88052e5a2a34cca14e4a2dfc36b1d8c407931d52d5c25dd72b",
+    ),
+    "ltx23-upscaler": Entry(
+        "Lightricks/LTX-2.3", "c1521179de480464f366a98a9d9b2acc4cc097b9",
+        ("ltx-2.3-spatial-upscaler-x2-1.1.safetensors",), "diffusion_models/ltx-2.3",
+        sha256="5f416311fa8172b65af67530758964708d29a317b830d689a51143b7f91913ed",
+    ),
+    "ltx23-gemma": Entry(
+        "Comfy-Org/ltx-2", "ccde4ba417d7900669fd56dd292a883cee11ff37",
+        ("split_files/text_encoders/gemma_3_12B_it_fp8_scaled.safetensors",), "diffusion_models/ltx-2.3",
+        sha256="60216ce97c01c3a8753c2dfd0a89fc76e16fbe446d1a32ef8f1b528ac8bae466",
+    ),
+    "h3-crossview-transformer": Entry(
+        "Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a",
+        ("diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors",), "diffusion_models/minimax-h3-crossview",
+        sha256="9255f52b6677845ad238f20dfaafa94727053694127ab7f255c048f0f9365779",
+    ),
+    "h3-crossview-flex": Entry(
+        "Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a",
+        ("loras/pika_h3_flex_ref2va_v1_bf16.safetensors",), "diffusion_models/minimax-h3-crossview",
+        sha256="de3745ceb7d8d5c20898dd8fa3a05f1c0b00089ccd55297b2a8bab95c766b0e0",
+    ),
+    "h3-crossview-encoder": Entry(
+        "Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a",
+        ("text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",), "diffusion_models/minimax-h3-crossview",
+        sha256="35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6",
+    ),
+    "h3-crossview-audio": Entry(
+        "Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a",
+        ("vae/minimax_h3_audio_vae_fp32.safetensors",), "diffusion_models/minimax-h3-crossview",
+        sha256="8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+    ),
+    "h3-crossview-vae": Entry(
+        "Comfy-Org/MiniMax-H3", "4b53a35191437de05370da548e59aeabe2a5a09a",
+        ("vae/minimax_h3_video_vae_int8_convrot.safetensors",), "diffusion_models/minimax-h3-crossview",
+        sha256="52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
+    ),
+    "h3-crossview-warp": Entry(
+        "Cseti/MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1", "94dc2a07c5a3f7e10b7c1d053cc700762d15c35d",
+        ("MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1_3500.safetensors",), "diffusion_models/minimax-h3-crossview",
+        sha256="aab492964261f6611ced672c70866ce9d64bab66fbd28fd39d26bcd09c852f91",
+    ),
     "moge3-vitg": Entry(
         "Comfy-Org/MoGe", "1484985258ba7ef45c314144fcf0e90924ffbf44",
         ("geometry_estimation/moge_3_vitg_fp16.safetensors",), "depth/moge3",
@@ -289,6 +339,10 @@ class Civitai:
 
 
 CIVITAI = {
+    "ltx23-360vr": Civitai(
+        "https://civitai.com/api/download/models/2816797", "LTX2.3_360vr.safetensors",
+        "2bb6650077b0cae497ecf87b86c2f095629f2782ea1b86bf4256142db3162a83", "diffusion_models/ltx-2.3",
+    ),
     # Phase 8. DaSiWa Wan2.2 I2V 14B Lightspeed (SnatchKiss v1.1), the pruned fp8 experts,
     # 13.5 GiB each (Civitai model 1981116; Apache-2.0 base).
     "wan22-high": Civitai(
@@ -327,7 +381,7 @@ STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
 
 ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
-H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3")
+H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3", "panorama.crossview")
 MOSS_PIPES = ("t2i.moss",)
 COMIC_MOSS = ("moss-base-int8", "moss-encoder-int8", "moss-vae", "moss-configs", "moss-charref")
 FAMILIES = ("image", "control", "video", "upscale", "llm")
@@ -368,6 +422,16 @@ def specs(s: Settings) -> list[Spec]:
                               ("qwen21-vae", "Qwen-Image 2.1 VAE"), ("qwen21-configs", "Qwen-Image 2.1 설정"))),
         fetched("qwen21-panorama-lora", "Qwen 파노라마 확장 LoRA", "image"),
         fetched("qwen21-anyangle", "Qwen AnyAngle LoRA", "image"),
+        *(fetched(name, title, "video") for name, title in (
+            ("ltx23-checkpoint", "LTX 2.3 22B FP8"), ("ltx23-upscaler", "LTX 2.3 공간 업스케일러 ×2"),
+            ("ltx23-distilled", "LTX 2.3 증류 LoRA"), ("ltx23-gemma", "LTX Gemma 3 12B FP8"),
+            ("h3-crossview-transformer", "MiniMax H3 Ref2VA INT8"), ("h3-crossview-flex", "Pika H3 Flex LoRA"),
+            ("h3-crossview-encoder", "H3 Qwen3-VL 32B NVFP4 AWQ"), ("h3-crossview-vae", "H3 영상 VAE INT8"),
+            ("h3-crossview-audio", "H3 소리 VAE FP32"))),
+        fetched("h3-crossview-warp", "H3 CrossView Warp LoRA", "video", ("panorama.crossview",)),
+        Spec("ltx23-360vr", "LTX 2.3 360VR LoRA", "video",
+             (m / CIVITAI["ltx23-360vr"].dir / CIVITAI["ltx23-360vr"].file,), (),
+             "python tools/fetch_models.py ltx23-360vr"),
         fetched("moge3-vitg", "MoGe 3 ViT-G", "image", ("panorama.reconstruct",), "moge3-vitg"),
         Spec("moge3-code", "MoGe 3 추론 코드", "image", (s.data_dir / "vendor/moge3" / STAMP,),
              ("panorama.reconstruct",), "python tools/fetch_models.py moge3-code"),

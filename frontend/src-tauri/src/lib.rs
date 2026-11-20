@@ -103,6 +103,22 @@ fn python_path(app: &tauri::AppHandle) -> String {
         .unwrap_or_else(|| DEFAULT_PYTHON.to_string())
 }
 
+#[tauri::command]
+async fn panorama_preview(window: tauri::WebviewWindow, channel: String) -> Result<(), String> {
+    if window.label() != "main" || channel.len() != 36 || !channel.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-') {
+        return Err("Invalid preview channel".into());
+    }
+    let app = window.app_handle();
+    if let Some(old) = app.get_webview_window("panorama-preview") {
+        old.destroy().map_err(|e| e.to_string())?;
+    }
+    tauri::WebviewWindowBuilder::new(app, "panorama-preview",
+        tauri::WebviewUrl::App(format!("index.html?panorama-preview={channel}").into()))
+        .parent(&window).map_err(|e| e.to_string())?
+        .title("파노라마 미리보기").inner_size(800.0, 600.0)
+        .build().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Lines as lossy UTF-8, so a stray byte never stops the drain (a full pipe would block Python).
 fn for_each_line(reader: impl Read, mut f: impl FnMut(String)) {
     let mut reader = BufReader::new(reader);
@@ -177,7 +193,7 @@ pub fn run() {
     let backend = Arc::new(Backend::default());
     tauri::Builder::default()
         .manage(backend.clone())
-        .invoke_handler(tauri::generate_handler![backend_url])
+        .invoke_handler(tauri::generate_handler![backend_url, panorama_preview])
         .setup(move |app| {
             spawn_backend(app.handle(), backend);
             Ok(())

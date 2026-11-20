@@ -3,7 +3,9 @@
 import asyncio
 import io
 import json
+import math
 import uuid
+import zipfile
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Literal
@@ -14,6 +16,8 @@ from PIL import Image, ImageOps
 from pydantic import Field, ValidationError
 
 from studio import panorama as pano, panorama_world as world, storage
+from studio.panorama_media import SceneFrames, sources, validate_geometry
+from studio.panorama_timeline import at_frame
 from studio.panorama_legacy import Import, import_scene
 from studio.jobs.store import Artifact, Job, PanoramaCapture, PanoramaScene, PanoramaWorldState, now
 from studio.pipelines.panorama_edit import EditRequest, check_workload
@@ -101,9 +105,9 @@ def router(settings: Settings):
         return Saved(id=row.id, revision=row.revision,
                      scene=resolve(request, read_scene(request, row, row.id), (row.id,)))
 
-    def artifact(request, id):
+    def artifact(request, id, *, media=False):
         row = store(request).get(Artifact, id)
-        if row is None or row.kind not in {"image", "mask"}:
+        if row is None or row.kind not in ({"image", "video", "mask"} if media else {"image", "mask"}):
             raise HTTPException(422, f"Image artifact {id} is unavailable")
         path = (settings.data_dir / row.path).resolve()
         if not path.is_relative_to(settings.data_dir.resolve() / "outputs") or not path.is_file():
@@ -112,17 +116,15 @@ def router(settings: Settings):
 
     def validate_assets(request, scene):
         try:
-            paths = [world.asset_path(settings.data_dir, name) for name in {obj.geometry for obj in scene.world if obj.geometry}]
-            if sum(path.stat().st_size for path in paths) > 4 * world.LIMIT:
-                raise ValueError("Scene geometry exceeds 512 MiB")
+            validate_geometry(settings.data_dir, scene)
         except ValueError as error:
             raise HTTPException(422, str(error)) from None
         pixels = 0
         for id in scene.assets():
-            row, _ = artifact(request, id)
+            row, _ = artifact(request, id, media=True)
             pixels += row.width * row.height
-            if row.kind != "image":
-                raise HTTPException(422, "Scene sources must be image artifacts")
+            if row.kind == "mask" or (scene.legacy and id in scene.legacy.layers.values() and row.kind != "image"):
+                raise HTTPException(422, "Scene sources require images or videos, and painting layers require images")
             if id == scene.background and scene.legacy is None and row.width * 180 != row.height * scene.coverage:
                 raise HTTPException(422, "A 360° background must be 2:1; a 180° background must be square")
         if pixels > 67_108_864:
@@ -136,41 +138,11 @@ def router(settings: Settings):
         validate_assets(request, scene)
         return row, scene
 
-    async def draw(request, scene, camera=None):
-        assets = {id: artifact(request, id) for id in scene.assets()}
-        paths = {id: (path, None) for id, (_, path) in assets.items()}
-        stickers = []
-        for sticker in scene.stickers:
-            row, path = assets[sticker.asset]
-            if sticker.capture and row.pipeline == "panorama.edit":
-                params = json.loads(row.request_json)
-                if params.get("capture_id") == sticker.capture and params.get("mask") is not None:
-                    # A full edit can also be a background or an ordinary sticker in this scene.
-                    layer = -1 - sticker.asset
-                    if layer not in paths:
-                        paths[layer] = (path, artifact(request, params["mask"])[1])
-                    sticker = sticker.model_copy(update={"asset": layer})
-            stickers.append(sticker)
-        layers = scene.model_copy(update={"stickers": stickers})
-
+    async def draw(request, scene, camera=None, *, preview=False):
         def work():
-            images = {}
-            for id in layers.assets():
-                path, selection = paths[id]
-                with Image.open(path) as image:
-                    images[id] = image.convert("RGBA")
-                if selection:
-                    with Image.open(selection) as mask:
-                        support = mask.convert("L").resize(images[id].size, Image.Resampling.BILINEAR)
-                    # The native edit has already blended the feathered pixels once.
-                    images[id].paste((0, 0, 0, 0), mask=support.point(lambda v: 255 if v == 0 else 0))
-            geometry = {}
-            for obj in layers.world:
-                if obj.visible and obj.geometry and obj.geometry not in geometry:
-                    path = world.asset_path(settings.data_dir, obj.geometry)
-                    geometry[obj.geometry] = world.load_asset(path.suffix, path.read_bytes())
-            return pano.render(layers, images, camera, geometry=geometry)
-
+            assets = sources(store(request), settings.data_dir, scene)
+            with SceneFrames(scene, settings.data_dir, assets) as renderer:
+                return renderer.render(scene.timeline.frame, camera is not None, preview)
         try:
             return await asyncio.to_thread(work)
         except ValueError as error:
@@ -217,19 +189,37 @@ def router(settings: Settings):
     async def upload_geometry(file: UploadFile):
         data = await file.read(world.LIMIT + 1)
         try:
-            name = await asyncio.to_thread(world.store_asset, settings.data_dir, Path(file.filename or "").suffix.lower(), data)
-        except ValueError as error:
+            if len(data) > world.LIMIT:
+                raise ValueError("World asset exceeds 128 MiB")
+            return await asyncio.to_thread(world.import_geometry, settings.data_dir, Path(file.filename or "").suffix.lower(), data)
+        except (ValueError, OSError, EOFError, zipfile.BadZipFile) as error:
             raise HTTPException(422, str(error)) from None
-        return {"geometry": name}
 
     @routes.post("/import", response_model=Saved)
     def import_legacy(body: Import, request: Request):
         try:
             sizes = {}
             for id in set(body.bindings.values()):
-                row, _ = artifact(request, id)
+                row, _ = artifact(request, id, media=body.state.get("version") == 2)
                 sizes[id] = (row.width, row.height)
             scene = import_scene(body, sizes)
+            if body.state.get("version") == 2:
+                videos = []
+                for asset in dict.fromkeys([scene.background, *sorted(scene.assets())]):
+                    if asset:
+                        row, _ = artifact(request, asset, media=True)
+                        if row.kind == "video":
+                            meta = json.loads(row.request_json)
+                            rate = meta.get("source_fps") or meta["video"]["fps"]
+                            count = meta.get("source_frames") or round(rate * meta["video"]["duration"])
+                            videos.append((rate, count))
+                timing = body.state.get("timeline") or {}
+                if videos and not timing.get("fps"):
+                    scene.timeline.fps = videos[0][0]
+                if not timing.get("length"):
+                    ends = [math.ceil(count * scene.timeline.fps / rate - 1e-7) for rate, count in videos]
+                    ends.extend(len(obj.depth_frames) + 1 for obj in scene.world)
+                    scene.timeline.length = max([scene.timeline.length, *ends])
         except (ValueError, TypeError, KeyError, AttributeError) as error:
             raise HTTPException(422, str(error)) from None
         return create(scene, request)
@@ -274,13 +264,7 @@ def router(settings: Settings):
         found(request, id)
         body.scene = resolve(request, body.scene, (id,))
         validate_assets(request, body.scene)
-        scene = body.scene.model_copy(deep=True)
-        scene.width = min(scene.width, 1024)
-        camera = scene.camera.model_copy(deep=True) if frame else None
-        if camera:
-            scale = min(1, 768 / max(camera.width, camera.height))
-            camera.width, camera.height = round(camera.width * scale), round(camera.height * scale)
-        images = await draw(request, scene, camera)
+        images = await draw(request, body.scene, body.scene.camera if frame else None, preview=True)
         data = await asyncio.to_thread(storage.encode_png, images[int(mask)], {})
         return Response(data, media_type="image/png")
 
@@ -289,7 +273,7 @@ def router(settings: Settings):
         _, scene = current(request, id, revision)
         image, mask = await draw(request, scene, scene.camera)
         capture_id = uuid.uuid4().hex
-        params = {"scene": id, "revision": revision, "capture": capture_id, "camera": scene.camera.model_dump(),
+        params = {"scene": id, "revision": revision, "capture": capture_id, "camera": at_frame(scene, scene.timeline.frame).camera.model_dump(),
                   "resolved_scene": scene.model_dump()}
         return await asyncio.to_thread(store_batch, request.app.state.queue, asyncio.get_running_loop(),
                                        [image, mask], params, scene.assets())
@@ -322,6 +306,14 @@ def router(settings: Settings):
         images = await draw(request, scene)
         return await save_image(request, images[int(mask)], {"scene": id, "revision": revision, "resolved_scene": scene.model_dump()},
                                 scene.assets(), "mask" if mask else "image")
+
+    @routes.post("/{id}/video", response_model=Job)
+    def video(id: str, revision: int, request: Request):
+        _, scene = current(request, id, revision)
+        try:
+            return request.app.state.queue.submit("panorama.video", {"scene_id": id, "revision": revision, "scene": scene.model_dump()})
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
 
     @routes.post("/{id}/seam", response_model=list[Artifact])
     async def seam(id: str, body: Seam, request: Request):

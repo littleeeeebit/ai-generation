@@ -91,6 +91,7 @@ def fill(
     keep_fp32: tuple[str, ...] = (),
     dtype=None,
     contiguous: bool = True,
+    read_backend: str | None = None,
 ) -> "Arena | None":
     """Fill an empty (meta) model from a safetensors file. `names`: model key -> file key.
 
@@ -103,7 +104,8 @@ def fill(
     from safetensors import safe_open
 
     dtype = dtype or torch.bfloat16
-    with safe_open(str(path), framework="pt", device="cpu", backend="mmap" if contiguous else "pread") as f:
+    backend = read_backend or ("mmap" if contiguous else "pread")
+    with safe_open(str(path), framework="pt", device="cpu", backend=backend) as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
         quantized = {k.rsplit(".", 1)[0] + "." for k in small}
         # layer_format refuses a format quant does not implement

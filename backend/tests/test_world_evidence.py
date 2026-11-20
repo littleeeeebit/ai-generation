@@ -23,13 +23,15 @@ def test_world_run_outputs_stay_in_ignored_review_results(monkeypatch, name):
     assert not tracked
 
 
-@pytest.mark.parametrize("folder", ["former", "results"])
+@pytest.mark.parametrize("folder", ["former", "results", "historical"])
 def test_packet_check_rejects_committed_run_output(monkeypatch, tmp_path, folder):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "tools"))
     import verify_world_packet as packet
 
     monkeypatch.setattr(packet, "REPO", tmp_path)
-    target = tmp_path / (packet.FORMER_PACKET if folder == "former" else packet.PACKET.parent) / "sample.json"
+    folders = {"former": packet.FORMER_PACKET, "results": packet.PACKET.parent,
+               "historical": Path(packet.WORLD_RESULTS) / "world-round2"}
+    target = tmp_path / folders[folder] / "sample.json"
     target.parent.mkdir(parents=True)
     target.write_text("{}", encoding="utf-8")
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -50,6 +52,7 @@ def test_packet_check_rejects_committed_run_output(monkeypatch, tmp_path, folder
     ("docs/verification/evidence/panorama-world/browser.json", True),
     ("artifacts/review/results/panorama-world/world-round2/world-round2.zip", True),
     ("docs/lab/panorama-world.manifest.json", True),
+    ("docs/lab/video-character-scenes.json", True),
     ("backend/tests/test_panorama_rollback.py", True),
     ("docs/plans/comic/1-manual-episode.md", False),
 ])

@@ -14,6 +14,29 @@ spec.loader.exec_module(tool)
 PIN = Civitai(url="https://civitai.invalid/1", file="expert.safetensors", sha256="0" * 64, dir="diffusion_models")
 
 
+def test_panorama_video_downloads_cover_the_pinned_workflow_loaders():
+    import json
+    from pathlib import Path
+    from studio.engine.catalogue import CIVITAI, ENTRIES
+
+    records = json.loads((REPO_ROOT / "docs/lab/inventory.json").read_bytes())
+    graphs = {g["id"]: set(g["models"]) for g in records["panorama"]["workflows"]}
+    for prefix, graph, shared in [
+        ("h3-crossview-", "pika-h3-flex-moge3-crossview.json", {"moge3-vitg"}),
+        ("ltx23-", "LTX-2.3_360vr_distilled_3stage.json", set()),
+    ]:
+        files = set()
+        for name, entry in ENTRIES.items():
+            if name.startswith(prefix) or name in shared:
+                assert len(entry.revision) == 40 and len(entry.sha256) == 64
+                files.update(Path(path).name for path in entry.files)
+        for name, entry in CIVITAI.items():
+            if name.startswith(prefix):
+                assert len(entry.sha256) == 64
+                files.add(entry.file)
+        assert files == graphs[graph]
+
+
 def test_a_present_file_still_goes_through_the_hash_checked_download(tmp_path, monkeypatch):
     """A file already there with the wrong bytes is not "present": the download checks its hash and
     replaces it."""

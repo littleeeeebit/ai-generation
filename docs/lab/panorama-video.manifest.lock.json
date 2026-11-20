@@ -1,0 +1,27 @@
+{
+ "manifest_sha256": "e6a70afbced0a780c810641b85b07f7de4581e2eae85ce234cb529312a7e3624",
+ "frozen_at": "2026-11-19T22:40:00+00:00",
+ "identity": {
+  "models": {
+   "taggers/gelbooru.csv": "sha256:8461ba677d78201388d071ff5325c31b8638208ad388528d238c9de5ca2d44d3",
+   "taggers/pixai-tagger-v1.0": "tree:2957a2a7cad03c882af6b6688dea97c285847d69271946884640a8ea8f261169"
+  },
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  }
+ },
+ "trials": {
+  "video-strips-64-0fa64421206b-r0": "0fa64421206b",
+  "video-strips-16-bb812896d492-r0": "bb812896d492"
+ }
+}

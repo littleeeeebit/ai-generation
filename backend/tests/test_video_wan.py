@@ -13,6 +13,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 from conftest import deadline, wait_for
+from video_footage import FOOTAGE, rgb_frames
 from fastapi.testclient import TestClient
 from PIL import Image
 from pydantic import BaseModel
@@ -246,7 +247,7 @@ def test_the_raw_clip_comes_out_before_the_hold_runs(tmp_path, monkeypatch):
     models = fake_wan()
     engine = type("Engine", (), {"get": lambda self, name: models})()
     req = i2v.I2VRequest.model_validate({"source": 1, "prompt": "she turns", "hold": "twos"}, context={"artifacts": lambda id: ArtifactRef("image", first, 64, 36)})
-    monkeypatch.setattr(i2v.I2VWan22, "_sample", lambda *a: np.zeros((17, 32, 48, 3), np.uint8))
+    monkeypatch.setattr(i2v.I2VWan22, "_sample", lambda *args: rgb_frames(count=17))
 
     def fail(*a):
         raise RuntimeError("retime broke")
@@ -437,41 +438,17 @@ def test_anima_refuses_a_wan_lora(tmp_path):
 # --- video.retime ---------------------------------------------------------------------------------------
 
 
-def numbered_clip(path, n=32, fps=16, audio=True):
-    """Frame k is flat grey 6·k + 20, so the decoded level names the source frame."""
-    raw = path.with_suffix(".plain.mp4")
-    import imageio_ffmpeg
-
-    w = imageio_ffmpeg.write_frames(str(raw), (64, 64), fps=fps, codec="libx264", pix_fmt_out="yuv420p",
-                                    output_params=["-crf", "0"], macro_block_size=1, ffmpeg_log_level="error")  # fmt: skip
-    w.send(None)
-    for k in range(n):
-        w.send(np.full((64, 64, 3), 6 * k + 20, np.uint8).tobytes())
-    w.close()
-    if not audio:
-        return raw
-    storage.ffmpeg("-y", "-i", raw, "-f", "lavfi", "-i", f"sine=frequency=440:duration={n / fps}",
-                   "-c:v", "copy", "-c:a", "aac", "-shortest", path)  # fmt: skip
-    return path
-
-
-def levels(path):
-    import imageio_ffmpeg
-
-    frames = imageio_ffmpeg.read_frames(str(path))
-    meta = next(frames)
-    w, h = meta["size"]
-    return [round((np.frombuffer(f, np.uint8).reshape(h, w, 3).mean() - 20) / 6) for f in frames]
-
-
 def test_twos_at_24_fps_hold_each_drawing_twice(tmp_path):
-    src = numbered_clip(tmp_path / "n.mp4")
+    src = tmp_path / "source.mp4"
+    storage.ffmpeg("-i", FOOTAGE, "-t", "2", "-vf", "fps=16,scale=128:72", "-c:a", "aac", src)
     out = tmp_path / "held.mp4"
     vr.retime(src, out, "twos", 24, None, RunContext(engine=None, progress=lambda p: None))
-    shown = levels(out)
-    assert len(shown) == 48  # 2 s at 24 fps
-    assert all(shown[2 * k] == shown[2 * k + 1] for k in range(24))
-    assert shown[::2] == [min(round(2 * k / 24 * 16), 31) for k in range(24)]
+    original = rgb_frames(src).astype(np.float32)
+    shown = rgb_frames(out)
+    assert len(original) == 32 and len(shown) == 48
+    for i, frame in enumerate(shown):
+        distances = np.abs(original - frame).mean(axis=(1, 2, 3))
+        assert distances.argmin() == min(round((i // 2 * 2) / 24 * 16), 31)
     m, s = storage.probe(out), storage.probe(src)
     assert abs(m["duration"] - s["duration"]) <= 1 / 16 + 1e-6
     assert m["audio_codec"] == "aac"
@@ -494,10 +471,13 @@ def test_short_segments_fold_into_their_longer_neighbour():
     assert all(a[0] != b[0] for a, b in itertools.pairwise(runs))
 
 
-def test_auto_threshold_defaults_to_the_70th_percentile(tmp_path):
-    src = numbered_clip(tmp_path / "n.mp4", audio=False)
-    moves = vr.motion(src)
-    assert len(moves) == 32 and moves[0] == moves[1] and all(m == pytest.approx(6, abs=1) for m in moves)
+def test_auto_threshold_defaults_to_the_70th_percentile():
+    moves = vr.motion(FOOTAGE)
+    assert len(moves) == 124 and moves[0] == moves[1]
+    assert max(moves) > min(moves) > 0
+    assert vr.schedule(124, 24, 24, "auto", moves) == vr.schedule(
+        124, 24, 24, "auto", moves, float(np.percentile(moves, 70))
+    )
 
 
 # --- recipe layer ---------------------------------------------------------------------------------------

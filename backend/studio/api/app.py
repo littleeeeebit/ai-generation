@@ -551,10 +551,11 @@ def create_app(
 
             await asyncio.to_thread(copy)
             try:
-                await asyncio.to_thread(storage.read_video_upload, src, house)
+                media = await asyncio.to_thread(storage.read_video_upload, src, house)
             except ValueError as e:
                 raise HTTPException(422, str(e))
-            params = {"filename": (file.filename or "")[:255], "kind": "video"}
+            params = {"filename": (file.filename or "")[:255], "kind": "video",
+                      "source_frames": media["frames"], "source_fps": media["fps"]}
             art, _ = await queue.upload(Output(file=house, kind="video", seed=None, params=params))  # poster tagged
         return {"artifact": art, "suggested_prompt": None}
 

@@ -1,0 +1,11 @@
+{
+  "run": "panorama-women-walking-20261120",
+  "scene": "platform",
+  "recipe": "docs/lab/video-character-scenes.json",
+  "stages": [
+    {"pipeline": "t2i.moss", "variant": "base", "job": 23, "artifact": 21, "seed": 1652277754, "steps": 50, "size": [1024, 1024], "sha256": "82266ef43878fbdfc1a10de091bfdd16c6e461539f4f641a703b741079818d20"},
+    {"pipeline": "i2i.anima", "job": 28, "artifact": 24, "parent": 21, "seed": 1456707916, "steps": 30, "strength": 0.6, "artist": "@wagashi \\(dagashiya\\)", "sha256": "4c176b7328ec78264a53d42264b61524c57e49d6363ee20513d9f73168b0ca4d"},
+    {"pipeline": "i2va.h3", "job": 43, "artifact": 27, "parent": 24, "seed": 4271614276, "size": [640, 640], "frames": 124, "fps": 24, "audio": true}
+  ],
+  "sha256": "40114dc42260f3c8fb5fcbc193d9503595803cfc2be924d48ec84baa02645d4f"
+}

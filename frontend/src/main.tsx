@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { connect, resolveBaseUrl } from './api'
 import App from './App'
+import { PanoramaPreview } from './PanoramaPreview'
 
 const root = createRoot(document.getElementById('root')!)
 const status = (text: string, detail?: string) =>
@@ -16,16 +17,21 @@ const status = (text: string, detail?: string) =>
     </div>,
   )
 
-status('Starting the backend…')
-resolveBaseUrl()
-  .then((url) => {
-    connect(url)
-    root.render(
-      <StrictMode>
-        <QueryClientProvider client={new QueryClient()}>
-          <App />
-        </QueryClientProvider>
-      </StrictMode>,
-    )
-  })
-  .catch((err) => status('The backend did not start.', String(err)))
+const preview = new URLSearchParams(location.search).get('panorama-preview')
+if (preview && /^[0-9a-f-]{36}$/.test(preview)) {
+  root.render(<PanoramaPreview channel={preview} />)
+} else {
+  status('Starting the backend…')
+  resolveBaseUrl()
+    .then((url) => {
+      connect(url)
+      root.render(
+        <StrictMode>
+          <QueryClientProvider client={new QueryClient()}>
+            <App />
+          </QueryClientProvider>
+        </StrictMode>,
+      )
+    })
+    .catch((err) => status('The backend did not start.', String(err)))
+}

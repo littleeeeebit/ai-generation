@@ -26,14 +26,16 @@ def asset_path(root, name):
     return path
 
 
-def store_asset(root, suffix, data):
+def store_asset(root, suffix, data, *, info=None):
     if suffix not in FORMATS:
         raise ValueError(
             "Use GLB, embedded glTF, OBJ, STL, Gaussian PLY/SPLAT/KSPLAT/SPZ or a depth grid NPZ"
         )
     if not 0 < len(data) <= LIMIT:
         raise ValueError("World asset must be between 1 byte and 128 MiB")
-    load_asset(suffix, data)
+    content = load_asset(suffix, data)
+    if info is not None and hasattr(content, "clips"):
+        info["animations"] = {clip.name: clip.duration for clip in content.clips.clips}
     folder = root / "panorama-world"
     folder.mkdir(parents=True, exist_ok=True)
     name = hashlib.sha256(data).hexdigest() + suffix
@@ -50,8 +52,7 @@ def store_asset(root, suffix, data):
     return name
 
 
-def depth_meshes(data):
-    """Read numeric MoGe point maps and mono or calibrated multiview DA3 grids."""
+def depth_arrays(data):
     from numpy.lib import format
 
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -78,7 +79,40 @@ def depth_meshes(data):
                         "Depth array dimensions disagree with its stored bytes"
                     )
     with np.load(io.BytesIO(data), allow_pickle=False) as archive:
-        grid = {key: archive[key] for key in archive.files}
+        return {key: archive[key] for key in archive.files}
+
+
+def import_geometry(root, suffix, data):
+    if suffix == ".npz":
+        grid = depth_arrays(data)
+        rgb = grid.get("image")
+        if rgb is not None and rgb.ndim == 4 and len(rgb) > 1 and str(grid.get("mode", "mono" if "points" in grid and "extrinsics" not in grid else "multiview")) == "mono":
+            if len(rgb) > 10_001 or "extrinsics" in grid:
+                raise ValueError("Invalid mono depth sequence")
+            names = []
+            for index in range(len(rgb)):
+                frame = {}
+                for key, values in grid.items():
+                    if key in {"mode", "projection"}:
+                        frame[key] = values
+                        continue
+                    if values.shape[:2] == (1, len(rgb)):
+                        values = values[0]
+                    if values.shape[:1] != (len(rgb),):
+                        raise ValueError(f"{key} must contain one array per depth frame")
+                    frame[key] = values[index]
+                buffer = io.BytesIO()
+                np.savez(buffer, **frame)
+                names.append(store_asset(root, suffix, buffer.getvalue()))
+            return {"geometry": names[0], "depth_frames": names[1:]}
+    info = {}
+    info["geometry"] = store_asset(root, suffix, data, info=info)
+    return info
+
+
+def depth_meshes(data):
+    """Read numeric MoGe point maps and mono or calibrated multiview DA3 grids."""
+    grid = depth_arrays(data)
     image = grid["image"]
     if image.ndim == 3:
         image = image[None]
@@ -265,6 +299,9 @@ def load_asset(suffix, data):
                 or mesh.faces.max() >= len(mesh.vertices)
             ):
                 raise ValueError("Invalid mesh face or vertex")
+        if suffix in {".glb", ".gltf"} and header.get("animations"):
+            from studio.panorama_gltf import AnimatedMeshes
+            return AnimatedMeshes(header, data[28 + len(doc):] if suffix == ".glb" else b"", meshes)
         return meshes
     except (
         KeyError,
@@ -470,7 +507,7 @@ def _over(layers, rays, dst, coverage):
     dst[hit] = blended + dst[hit] * (1 - coverage[hit, None])
 
 
-def composite(scene, images, geometry, camera, sky, painted):
+def composite(scene, images, geometry, camera, sky, painted, strip_rows=64):
     camera_pose = camera or scene.camera
     origin = np.asarray(camera_pose.position)
     width, height = sky.size
@@ -493,7 +530,7 @@ def composite(scene, images, geometry, camera, sky, painted):
         for source in sources:
             layers.append((source, eye, rotation, obj))
     # Keep per-pixel depth ordering bounded even in a scene with many overlapping objects.
-    rows = max(1, min(64, 262144 // (max(1, len(layers)) * width)))
+    rows = max(1, min(strip_rows, 262144 // (max(1, len(layers)) * width)))
     for start in range(0, height, rows):
         stop = min(start + rows, height)
         rays = (
