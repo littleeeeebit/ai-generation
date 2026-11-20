@@ -13,7 +13,7 @@ The source is Panorama Stickers at `6db991a7ef077170ce51a2f32e29737678285183`. T
 | `scene-chaining`, `legacy-nodes` | The still stage owns linked overrides and version 1 imports. The timeline stage imports version 2 animation lanes and clip placement. [Still compatibility](panorama-still.md) |
 | `world-reshoot`, `world-mesh-splat` | The World stage owns still reconstruction, translated views, mesh and splat rendering. The timeline extends it with temporal depth, MoGe video, animated glTF and World tracks. [World scenes](panorama-world.md) |
 | `video-background`, `keyframes-video`, `erp-180` | The timeline editor accepts video backgrounds, Sky stickers and World planes. Playback, saved playhead and all three video projections share the scene renderer. [Host check](../../tools/verify_panorama_timeline.mjs) |
-| `preview` | The editor provides embedded and separate look-around windows. Both hosts require a new check with genuine footage. |
+| `preview` | The browser and Windows app displayed the walking clips in the editor. Seeking in the detached window updated the editor on both hosts. |
 | `h3-crossview` | Generation remains open. The graph requires source video and audio, MoGe warp guidance, the original Ref2VA checkpoint, Flex and CrossView adapters and the two VAEs. |
 | `ltx-360vr` | Generation remains open. The saved loader widgets select the 22B checkpoint, Gemma encoder, distilled adapter, spatial upscaler and 360VR adapter across three stages. |
 
@@ -21,7 +21,7 @@ The six upstream node IDs are PanoramaStudio, PanoramaStickers, PanoramaCutout, 
 
 ## Verification with genuine footage
 
-The earlier browser and desktop runs used a clock pattern. Their playback, export, reconstruction and recovery results have been withdrawn. The six strip-size trials used camera motion over still illustrations. Their output comparisons have also been withdrawn. Each check needs a new run with moving subjects.
+The earlier browser and desktop runs used a clock pattern. Their playback, export, reconstruction and recovery results have been withdrawn. The earlier six strip-size trials used camera motion over still illustrations. Their output comparisons have also been withdrawn.
 
 The subsequent paper-boat run also used the wrong subject. Its tests and exports provide no acceptance evidence for this task. The required sources are full-body walking clips on a railway platform, seaside promenade and covered market arcade. [Scene definitions](../lab/video-character-scenes.json)
 
@@ -44,6 +44,26 @@ Every accepted video must identify its redraw as its parent and show the woman's
 All three original MP4s have 124 frames at 640 × 640 and 24 fps, with AAC audio. The timeline trim regression uses the original platform file. It checks sample correlation against the source after a three-frame trim and one-frame delay at 8 fps, along with silence before the clip and the image at each output frame.
 
 The lab rendered each walking clip as a Sky sticker across the 360° join at 1280 × 640. All six trials passed the frame count, frame rate and per-frame seam checks. For each woman, FFmpeg decoded 124 distinct frames, and all 124 frame hashes matched between the 16-row and 64-row variants. The subject was a sticker in these silent renders. Audio was checked separately on a video background. [Lab results](../lab/results/panorama-women-walking-20261120.json)
+
+### Studio app checks
+
+The browser opened the platform clip as a background and a Sky sticker. The camera had rotation keys at frames 0 and 123. Reopening the saved scene restored frame 7. Seeking to frame 3 in the detached preview updated the editor and displayed a camera image. Browser jobs 48–50 played in their own job rows. FFprobe counted 124 video frames at 24 fps and 244 AAC packets per file. Frame and 360° exports were 1280 × 640. The 180° export was 640 × 640.
+
+During concurrent depth reconstruction, browser playback from frame 7 through frame 123 took 6.43 seconds for 4.83 seconds of timeline time. The editor displayed frames 7, 8 and 123 in that run. Interactive playback skipped most of the source motion under this load.
+
+Cancelling browser job 51 left it with zero artifacts. Job 53 was rendering the same scene when its launcher's standard input closed. After restart, Studio reported the job as interrupted with zero artifacts. Clicking its retry button produced job 54 with the identical saved request. The browser played job 54's sole output.
+
+The Windows app reconstructed the promenade clip with MoGe in job 14. The saved scene contained all 124 depth surfaces with presentation times matching the source to within 10 microseconds and a playhead at frame 7. The app played World render job 15. FFprobe counted 124 frames at 640 × 640 and 24 fps.
+
+Windows jobs 18–20 played the arcade clip in Frame, 180° and 360° at the same dimensions and duration as the browser exports. The detached window sought to frame 3. During editor playback from frame 7, the playhead displayed 7, 8, 82 and 123 in 5.46 seconds. The projection checks on both hosts placed the same square video in the background and sticker slots. This duplicates the subject and only exercises placement, timing and encoding.
+
+### Comparison with the upstream CrossView example
+
+The upstream example wires MoGe geometry into the World slot and leaves the background and sticker slots empty. Its camera changes both position and rotation at frames 0, 73 and 140. The original video and audio travel separately to H3. The magenta pixels in the camera guide mark areas the new camera can see that the source failed to cover. The generation stage supplies those areas. [Pinned graph](https://github.com/nomadoor/ComfyUI-Panorama-Stickers/blob/6db991a7ef077170ce51a2f32e29737678285183/example_workflows/pika-h3-flex-moge3-crossview.json)
+
+The comparison below uses the same promenade clip, the same MoGe surfaces and the exact first two camera keys on both sides. The desktop app imported the graph's saved camera and captured frames 0 and 73. The reference column uses the pinned project's standalone mesh renderer. Both views use the graph's magenta background, 0.5 megapixels and eight-pixel rounding. The corrected importer produces 968 × 544. At those dimensions the two renderers disagreed on coverage at zero pixels in frame 0 and two pixels in frame 73. The source clip ends at frame 123. The depth surfaces used Studio's resolution level 1, while the example requests level 9. This comparison verifies two camera guides with shared geometry. The final H3 generation remains open.
+
+![The promenade source, Studio World guide and upstream World guide at two camera positions](evidence/panorama-timeline/crossview-renderer-comparison.jpg)
 
 ## Generation inputs
 

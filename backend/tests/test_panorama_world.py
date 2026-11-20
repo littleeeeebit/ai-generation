@@ -16,6 +16,17 @@ from studio.panorama import (
     rgba,
 )
 from studio.panorama_world import load_asset
+from studio.panorama_legacy import Import, import_scene
+
+
+@pytest.mark.parametrize(("camera", "megapixels", "expected"), [
+    ({"aspect": 16 / 9}, 0.5, (968, 544)),
+    ({"projection": "erp", "erp_range": 360}, 1, (1456, 728)),
+    ({"projection": "erp", "erp_range": 180}, 1, (1024, 1024)),
+])
+def test_studio_import_uses_upstream_camera_dimensions(camera, megapixels, expected):
+    scene = import_scene(Import(state={"version": 2, "camera": camera}, megapixels=megapixels))
+    assert (scene.camera.width, scene.camera.height) == expected
 
 
 def test_translation_resolves_depth_before_compositing_over_directional_sky():

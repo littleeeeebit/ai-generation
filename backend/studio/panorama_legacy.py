@@ -320,11 +320,14 @@ def import_studio_scene(body):
     projection = cam.get("projection", "perspective" if cam else "erp")
     erp_range = cam.get("erp_range", 360)
     aspect = erp_range / 180 if projection == "erp" else number(cam.get("aspect"), 1, 1/2048, 2048)
-    h = math.sqrt(body.megapixels * 1_000_000 / aspect)
+    # Panorama Studio counts a megapixel as 1024² and rounds the ERP height first.
+    h = math.sqrt(body.megapixels * 1024**2 / aspect)
+    height = max(8, round(h / 8) * 8)
+    width = height * int(aspect) if projection == "erp" else max(8, round(h * aspect / 8) * 8)
     yaw, pitch, roll = rotation(cam)
     camera = pano.Camera(position=lane(cam, "position", [0,0,0]), yaw=yaw, pitch=pitch, roll=roll,
                          projection=projection, erp_range=erp_range, hfov=lane(cam, "fov", 90), curve=lane(cam, "curve", 1),
-                         width=max(16, min(4096, round(h*aspect/8)*8)), height=max(16, min(4096, round(h/8)*8)))
+                         width=width, height=height)
     sky, world = [], []
     if state.get("upstream"):
         raise ValueError("Bind the upstream scene through a linked Studio scene")
