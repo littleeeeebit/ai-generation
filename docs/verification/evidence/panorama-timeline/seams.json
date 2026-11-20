@@ -1,0 +1,50 @@
+{
+  "arcade": [
+    {
+      "job": 597,
+      "artifact": 501,
+      "frames": 124,
+      "distinct_frames": 124,
+      "frames_sha256": "e5f7fa66401fb7f2f5d65fcf8f721eb4390f66add7bdc949044a0c59d7b11492"
+    },
+    {
+      "job": 591,
+      "artifact": 495,
+      "frames": 124,
+      "distinct_frames": 124,
+      "frames_sha256": "e5f7fa66401fb7f2f5d65fcf8f721eb4390f66add7bdc949044a0c59d7b11492"
+    }
+  ],
+  "platform": [
+    {
+      "job": 593,
+      "artifact": 497,
+      "frames": 124,
+      "distinct_frames": 124,
+      "frames_sha256": "f5bf4e46088a08de375f51a161cf5dc5d24fac8aebf19792e1deb076b3bc03d3"
+    },
+    {
+      "job": 587,
+      "artifact": 491,
+      "frames": 124,
+      "distinct_frames": 124,
+      "frames_sha256": "f5bf4e46088a08de375f51a161cf5dc5d24fac8aebf19792e1deb076b3bc03d3"
+    }
+  ],
+  "promenade": [
+    {
+      "job": 595,
+      "artifact": 499,
+      "frames": 124,
+      "distinct_frames": 124,
+      "frames_sha256": "adc0d7a0d494e9b3541533d228d70b5193a2cbe9af4ea30cfaa516d725b48120"
+    },
+    {
+      "job": 589,
+      "artifact": 493,
+      "frames": 124,
+      "distinct_frames": 124,
+      "frames_sha256": "adc0d7a0d494e9b3541533d228d70b5193a2cbe9af4ea30cfaa516d725b48120"
+    }
+  ]
+}

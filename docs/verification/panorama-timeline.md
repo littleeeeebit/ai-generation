@@ -21,6 +21,8 @@ The six upstream node IDs are PanoramaStudio, PanoramaStickers, PanoramaCutout, 
 
 ## Verification with genuine footage
 
+The following records identify the original generation and editor runs. The round gate checks the later browser, Windows and lab executions in the [current review packet](#current-review-packet).
+
 The earlier browser and desktop runs used a clock pattern. Their playback, export, reconstruction and recovery results have been withdrawn. The earlier six strip-size trials used camera motion over still illustrations. Their output comparisons have also been withdrawn.
 
 The subsequent paper-boat run also used the wrong subject. Its tests and exports provide no acceptance evidence for this task. The required sources are full-body walking clips on a railway platform, seaside promenade and covered market arcade. [Scene definitions](../lab/video-character-scenes.json)
@@ -86,3 +88,17 @@ The H3 graph uses the pruned INT8 ConvRot Ref2VA transformer, Pika H3 Flex at st
 The walking clips and native CrossView run use the H3 installation in `models/diffusion_models/minimax-h3`. It contains the DaSiWa Hybrid V2 INT8 checkpoint, FL2VA turbo adapter, Qwen3-VL INT8 ConvRot encoder and both VAEs. The dedicated CrossView-Warp adapter is installed in the sibling `minimax-h3-crossview` directory.
 
 Cseti's adapter at revision `94dc2a07c5a3f7e10b7c1d053cc700762d15c35d` occupies 596,452,584 bytes. Its SHA-256 is `aab492964261f6611ced672c70866ce9d64bab66fbd28fd39d26bcd09c852f91`. All 200 LoRA down/up pairs match the installed base layers by name and dimensions. [Cseti's model card](https://huggingface.co/Cseti/MiniMax-H3_Ref2VA-LoRA-CrossView-Warp_v1)
+
+## Current review packet
+
+The browser and Windows editor flows load a production build from the requested commit, read its revision from the served page and hash the JavaScript the page loaded. Each flow checks the backend process, its listening port and its scratch data directory. The receipts retain the API methods, routes and statuses, the saved scene and job IDs, the frame counts decoded from the resulting files and the actions that played them. The native identity also includes the executable digest. [Registered flows](../../verification.json)
+
+On Windows 11 build 26200 with Python 3.12.14, Chromium reopened the platform timeline at frame 7. It displayed frames 7, 8, 77 and 123 in 4.92 seconds. Its detached preview sought to frame 3. Browser jobs 3–5 produced the three projections with 124 frames each at 24 fps and stereo AAC. Cancelled job 6 and interrupted job 7 had zero artifacts. A different backend process reopened the same scratch store, and the browser retried job 7's exact request as job 8 and played the result. [Browser and API observations](evidence/panorama-timeline/panorama-timeline-r1-20261120-browser/browser/receipt.json)
+
+WebView2 reopened the arcade scene and played all three exports. Playback displayed frames 7, 8, 53, 86 and 123 in 5.04 seconds. The desktop app also reconstructed all 124 timestamped promenade depth surfaces, rendered the pinned moving camera in job 9, and submitted that guide with the original walking footage and soundtrack in job 11. The result played for 5.167 seconds at 960 × 544 with 124 frames at 24 fps and stereo AAC. In the close view at frame 36 the camera cuts off the top of the woman's head in both the guide and the output. The buildings outside the visible guide are generated. [Desktop and API observations](evidence/panorama-timeline/panorama-timeline-r1-20261120-browser/desktop/receipt.json) · [Source, guide and result at four frames](evidence/panorama-timeline/review-round1-crossview.jpg)
+
+Both executions measured `614de4aa44668090d506aefb8865b83a3ef882c7` and loaded JavaScript with SHA-256 `3e8c88a2013baba9fa7b9220d70447ac28d178d17f5a826c94c6090f2a0a2e14`. The native executable had SHA-256 `42c8a44b5f5d968f275384fe1703af793dbab00bfaa824a603b2e869a34167b2`. The browser recorded 82 API responses and the native flow recorded 71. Both closed their owned processes after checking the results.
+
+The lab replayed the original six strip-size trials on this build with the exact same three walking videos. All six passed. Each output contained 124 distinct decoded frames, and the 16-row and 64-row renders matched frame for frame for every subject. The lab report includes both editor receipts. The earlier report at `e1762fb` describes the original run. [Measured trials](evidence/panorama-timeline/lab.json) · [Per-output frame comparisons](evidence/panorama-timeline/seams.json)
+
+For changes that affect the timeline, the round command runs the timeline and evidence regression tests and checks this packet against the candidate. The packet checker reads the committed records, requires the execution commit to be an ancestor, and compares the application, host tools, dependencies, input assets, lab definitions and flow catalog between the two commits. [Round selection](../../tools/verify_round.py) · [Packet checks](../../tools/verify_timeline_packet.py)
