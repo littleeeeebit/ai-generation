@@ -14,6 +14,28 @@ spec.loader.exec_module(tool)
 PIN = Civitai(url="https://civitai.invalid/1", file="expert.safetensors", sha256="0" * 64, dir="diffusion_models")
 
 
+def test_freefield_install_uses_catalogue_names_without_console_roundtrip(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    entry = replace(tool.ENTRIES['freefield-birefnet'], sha256=hashlib.sha256(b'weights').hexdigest())
+    name = 'freefield-镜'
+    monkeypatch.setattr(tool, 'ENTRIES', {name: entry, 'other': replace(entry, dir='elsewhere')})
+    monkeypatch.setattr(tool.settings_mod, 'load', lambda: SimpleNamespace(models_dir=tmp_path))
+    monkeypatch.setattr(sys, 'argv', ['fetch_models.py', 'freefield'])
+    def download(repo, file, *, revision, local_dir, force_download):
+        assert repo == entry.repo and revision == entry.revision and local_dir == tmp_path / entry.dir
+        target = local_dir / file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b'weights')
+        return target
+    monkeypatch.setattr(tool, 'hf_hub_download', download)
+    tool.main()
+    assert (tmp_path / entry.dir / entry.files[0]).read_bytes() == b'weights'
+    assert not (tmp_path / 'elsewhere').exists()
+
+
 def test_panorama_video_downloads_cover_the_pinned_workflow_loaders():
     import json
     from pathlib import Path

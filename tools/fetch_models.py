@@ -8,6 +8,7 @@ python tools/fetch_models.py h3-configs h3-vae h3-audio-vae h3-encoder-int8
 python tools/fetch_models.py moss-base-int8 moss-sft-int8 moss-encoder-int8 moss-vae moss-configs
 python tools/fetch_models.py snapref-v1a
 python tools/fetch_models.py snapref-v2a-pre2
+python tools/fetch_models.py freefield       # all pinned weights stored under models/freefield
 python tools/fetch_models.py --list
 
 Files already present are skipped (a partial Hugging Face download resumes). The entries are in
@@ -22,6 +23,7 @@ import argparse
 import io
 import os
 import shutil
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -69,6 +71,9 @@ def main() -> None:
     ap.add_argument("names", nargs="*")
     ap.add_argument("--list", action="store_true")
     args = ap.parse_args()
+    if "freefield" in args.names:
+        names = [n for n in args.names if n != "freefield"]
+        args.names = list(dict.fromkeys(names + [n for n, e in ENTRIES.items() if e.dir.startswith("freefield/")]))
     unknown = [n for n in args.names if n not in ENTRIES and n not in CIVITAI and n not in CODE]
     if unknown:
         ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CIVITAI, *CODE])}")
@@ -142,4 +147,5 @@ def check_sums(dest: Path, e) -> list[str]:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     main()
