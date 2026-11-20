@@ -73,7 +73,8 @@ def main() -> None:
     args = ap.parse_args()
     if "freefield" in args.names:
         names = [n for n in args.names if n != "freefield"]
-        args.names = list(dict.fromkeys(names + [n for n, e in ENTRIES.items() if e.dir.startswith("freefield/")]))
+        args.names = list(dict.fromkeys(names + [n for n, e in ENTRIES.items()
+                                                if e.dir.startswith(("freefield/", "tokenizers/flux3"))]))
     unknown = [n for n in args.names if n not in ENTRIES and n not in CIVITAI and n not in CODE]
     if unknown:
         ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CIVITAI, *CODE])}")

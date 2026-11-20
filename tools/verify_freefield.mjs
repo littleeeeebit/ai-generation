@@ -7,7 +7,9 @@ import { chromium } from '../frontend/node_modules/playwright/index.mjs'
 
 const [entry, map = 'depth_colored', detail = '6'] = process.argv.slice(2).filter(a => a !== '--desktop')
 const desktop = process.argv.includes('--desktop')
-assert.ok(['depth-map', 'smoke', 'smoke-invert'].includes(entry))
+const inventory = JSON.parse(await fs.readFile('docs/lab/inventory.json', 'utf8'))
+const workflow = [...inventory.freefield.apps, ...inventory.smoke.freefield].find(a => a.id === entry)
+assert.ok(workflow && (workflow.reference_edit || ['depth-map', 'remove-bg', 'smoke', 'smoke-invert'].includes(entry)))
 const api = process.env.STUDIO_BENCHMARK_API
 const data = path.resolve(process.env.STUDIO_BENCHMARK_DATA)
 const out = path.resolve(process.env.STUDIO_BENCHMARK_OUTPUT)
@@ -15,7 +17,7 @@ assert.equal(new URL(api).hostname, '127.0.0.1')
 assert.ok(data.startsWith(path.resolve('artifacts') + path.sep))
 const identity = await fetch(api + '/comic-dependencies').then(r => r.json())
 assert.equal(path.resolve(identity.models_directory), path.join(data, 'models'))
-const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223') : await chromium.launch()
+const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223') : await chromium.launch({ headless: false })
 const page = desktop ? browser.contexts()[0].pages()[0] : await browser.newPage({ viewport: { width: 1440, height: 960 } })
 const errors = []
 page.on('pageerror', e => errors.push(e.message))
@@ -31,35 +33,61 @@ try {
   assert.equal(await page.evaluate(() => '__TAURI_INTERNALS__' in window), desktop)
   const button = name => page.getByRole('button', { name, exact: true })
   await button('Freefield').click()
-  await page.getByRole('combobox', { name: '분야', exact: true }).selectOption(entry === 'depth-map' ? 'image' : 'smoke')
+  await page.getByRole('combobox', { name: '분야', exact: true }).selectOption(entry.startsWith('smoke') ? 'smoke' : 'image')
   const workflows = page.getByRole('combobox', { name: '워크플로', exact: true })
   await workflows.selectOption(entry)
-  if (entry !== 'smoke') {
-    await page.getByLabel('이미지 업로드', { exact: true }).setInputFiles(process.env.STUDIO_BENCHMARK_IMAGE)
-    await page.waitForFunction(() => Number(document.getElementById('ff-image')?.value) > 0)
+  const inputs = workflow.inputs.filter(c => c.type === 'image')
+  const parents = []
+  for (const [i, input] of inputs.entries()) {
+    let file = process.env.STUDIO_BENCHMARK_IMAGE
+    if (i) {
+      const scenes = JSON.parse(await fs.readFile(path.join(path.dirname(file), 'scenes.json'), 'utf8'))
+      const current = scenes.findIndex(s => s.name === process.env.STUDIO_BENCHMARK_SCENE)
+      assert.ok(current >= 0)
+      file = path.join(path.dirname(file), scenes[(current + i) % scenes.length].name + '-anima.png')
+    }
+    const field = page.locator('#ff-' + input.id)
+    await field.locator('..').locator('input[type=file]').setInputFiles(file)
+    await page.waitForFunction(id => Number(document.getElementById('ff-' + id)?.value) > 0, input.id, { timeout: 600000 })
+    parents.push(Number(await field.inputValue()))
+  }
+  if (workflow.reference_edit) {
+    await page.locator('#ff-seed').fill('1')
+    for (const c of workflow.inputs.filter(c => c.type !== 'image' && c.id !== 'seed')) {
+      const value = workflow.acceptance.inputs[c.id]
+      if (value === undefined) continue
+      const field = page.locator('#ff-' + c.id)
+      if (c.multiple) {
+        for (const option of c.options) {
+          const choice = field.getByRole('button', { name: option.label, exact: false })
+          if ((await choice.getAttribute('aria-pressed') === 'true') !== value.includes(option.value)) await choice.click()
+        }
+      } else if (c.type === 'select') await field.selectOption(String(value))
+      else await field.fill(String(value))
+    }
   }
   if (entry === 'depth-map') {
     await page.getByLabel('지도 종류', { exact: true }).selectOption(map)
     await page.getByLabel('세밀함', { exact: true }).fill(detail)
   }
   else if (entry === 'smoke') await page.getByLabel('너비').fill('128')
-  const submitted = page.waitForResponse(r => r.url() === api + '/jobs' && r.request().method() === 'POST')
+  const submitted = page.waitForResponse(r => r.url() === api + '/jobs' && r.request().method() === 'POST', { timeout: 1800000 })
   await button('실행').click()
   const response = await submitted
   const job = await response.json()
   assert.ok(response.ok(), JSON.stringify(job))
   const output = page.getByRole('button', { name: /결과 열기/ }).first()
-  await output.or(page.getByRole('alert')).first().waitFor({ timeout: 600000 })
+  await output.or(page.getByRole('alert')).first().waitFor({ timeout: 1800000 })
   if (!await output.isVisible()) throw Error(await page.getByRole('alert').first().innerText())
   const artifact = await fetch(api + '/jobs/' + job.id + '/artifacts').then(r => r.json()).then(a => a[0])
   const request = JSON.parse(artifact.request_json)
   assert.equal(artifact.pipeline, 'freefield.' + entry)
   if (entry === 'depth-map') assert.deepEqual([request.map, request.detail], [map, Number(detail)])
-  if (entry !== 'smoke') assert.deepEqual(JSON.parse(artifact.parent_ids), [request.image])
+  if (parents.length) assert.deepEqual(JSON.parse(artifact.parent_ids), parents)
   await output.click()
   await button('이 설정 불러오기').click()
   assert.equal(await workflows.inputValue(), entry)
-  if (entry !== 'smoke') assert.equal(await page.locator('#ff-image').inputValue(), String(request.image))
+  for (const input of inputs) assert.equal(await page.locator('#ff-' + input.id).inputValue(), String(request[input.id]))
   if (entry === 'depth-map') assert.equal(await page.locator('#ff-map').inputValue(), map)
   const bytes = Buffer.from(await fetch(api + '/artifacts/' + artifact.id + '/file').then(r => r.arrayBuffer()))
   await fs.mkdir(out, { recursive: true })

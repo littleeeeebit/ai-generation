@@ -352,6 +352,16 @@ for stem, asset in json.loads(Path(__file__).with_name("freefield_models.json").
                               f"freefield/{asset['repo']}", sha256=asset["sha256"])
     FREEFIELD_USES[name] = tuple(f"freefield.{app}" for app in asset["required_by"])
 
+# The quantized FLUX text encoder ships separately from its vocabulary and configuration.
+for file, digest in (
+    ("tokenizer.json", "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"),
+    ("config.json", "edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d"),
+):
+    name = f"flux3-{Path(file).stem}"
+    ENTRIES[name] = Entry("Qwen/Qwen3-VL-4B-Instruct", "ebb281ec70b05090aa6165b016eac8ec08e71b17",
+                          (file,), "tokenizers/flux3", sha256=digest)
+    FREEFIELD_USES[name] = FREEFIELD_USES["freefield-qwen3vl_4b_int8_convrot"]
+
 
 @dataclass(frozen=True)
 class Civitai:

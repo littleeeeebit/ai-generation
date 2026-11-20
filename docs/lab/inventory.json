@@ -1602,6 +1602,54 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [],
+     "prompt_field": "details",
+     "prompt": "A vertical photo for social media of a made-up character: {kind}. {gender}{age}{origin}. {skin} {build} {stature} {proportions} {hair} {haircolor} {head} {neck} {eyes} {eyecolor} {feature} {facialhair} {trait} {style} {accessory} {scene} Natural skin texture with visible pores, a believable photo. The clothes and shoes are plain, with no letters, prints, labels or logos anywhere. {details}",
+     "sampler": "er_sde",
+     "sizes": {
+      "1:1": [
+       1024,
+       1024
+      ],
+      "4:3": [
+       1152,
+       864
+      ],
+      "3:4": [
+       864,
+       1152
+      ],
+      "3:2": [
+       1248,
+       832
+      ],
+      "2:3": [
+       832,
+       1248
+      ],
+      "5:4": [
+       1120,
+       896
+      ],
+      "4:5": [
+       896,
+       1120
+      ],
+      "16:9": [
+       1344,
+       768
+      ],
+      "9:16": [
+       768,
+       1344
+      ],
+      "21:9": [
+       1536,
+       640
+      ]
+     }
+    },
     "modes": [
      "ai-influencer",
      "ai-influencer-photo"
@@ -2227,6 +2275,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "A vertical photo for social media of the same person as in <ref_image_0>, as an influencer. {hair} {haircolor} {build} {facialhair} {feature} {trait} {style} {accessory} {scene} Everything the lines above do not change stays as in the photo: the same face (its shape, eyes, nose, mouth and marks), skin tone and age, and the same hairstyle and hair length unless a new hairstyle is given. Natural skin texture with visible pores, a believable photo. The clothes and shoes are plain, with no letters, prints, labels or logos anywhere. {details}",
+     "prompt_field": "details"
+    },
     "modes": [
      "ai-influencer",
      "ai-influencer-photo"
@@ -3025,6 +3080,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The photo from <ref_image_0> displayed on a giant billboard {where}, the billboard lit up, pedestrians and traffic below, realistic. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -3105,6 +3167,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The subject of <ref_image_0> taken apart into its components, laid out neatly on a grid with small labels, knolling photography, top-down, white background. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -3185,6 +3254,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The subject of <ref_image_0> rebuilt as a toy made of interlocking plastic bricks, blocky shapes, studs visible, on a white table. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -3497,7 +3573,58 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "bullet-time-splash-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Your photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "denoise",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "encode",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "decode",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Add a frozen splash of clear water bursting around this exact person, droplets and ribbons of water suspended in the air, same place and light. Keep the face, hair and outfit identical.",
+       "fixed_seed": 563228241303057
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -3667,7 +3794,58 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "bullet-time-white-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Your photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "denoise",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "encode",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "decode",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Put this exact person on a seamless pure white studio background, mid-jump with arms spread, soft even studio light. Keep the face, hair and outfit identical.",
+       "fixed_seed": 563228241303057
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -3751,6 +3929,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The scene from <ref_image_0> under a blazing sunset: the sky on fire with orange and crimson clouds, long shadows, warm light on everything, composition unchanged. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -3831,6 +4016,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> sitting in a 1960s cafe: period clothes and hairstyle, chrome counter, pastel colors, Kodachrome film grain, warm light. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -4372,7 +4564,72 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "chameleon-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Product photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       },
+       {
+        "id": "colors",
+        "type": "text",
+        "label": "Product colors",
+        "default": "bright white with bold red patches",
+        "required": true,
+        "help": "The product's main colors; the chameleon takes them on, so it blends into the product."
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1,
+        "help": "-1 picks a random seed"
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Add a chameleon perched on top of this exact product. The chameleon is {colors} on its head, back and tail, the same colors as the product, so it blends into it. The product itself unchanged, same background, macro product photo."
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -4457,6 +4714,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "reference"
+     ],
+     "prompt": "The same person as in <ref_image_0>, {scene}. Keep the face, hairstyle and build identical.",
+     "prompt_field": "scene"
+    },
     "acceptance": {
      "inputs": {
       "reference": "test/portrait.png",
@@ -4627,6 +4891,57 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "photo1",
+      "photo2",
+      "photo3"
+     ],
+     "prompt": "The same person as in <ref_image_0>, <ref_image_1> and <ref_image_2> (three photos of one person), {scene}. Keep the face, hairstyle and build identical.",
+     "prompt_field": "scene",
+     "sizes": {
+      "1:1": [
+       1024,
+       1024
+      ],
+      "4:3": [
+       1152,
+       864
+      ],
+      "3:4": [
+       864,
+       1152
+      ],
+      "3:2": [
+       1248,
+       832
+      ],
+      "2:3": [
+       832,
+       1248
+      ],
+      "5:4": [
+       1120,
+       896
+      ],
+      "4:5": [
+       896,
+       1120
+      ],
+      "16:9": [
+       1344,
+       768
+      ],
+      "9:16": [
+       768,
+       1344
+      ],
+      "21:9": [
+       1536,
+       640
+      ]
+     }
+    },
     "acceptance": {
      "inputs": {
       "photo1": "test/portrait.png",
@@ -4719,6 +5034,14 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image",
+      "image2"
+     ],
+     "prompt": "The scene from <ref_image_0> with its main person replaced by the person from <ref_image_1>: same pose, framing, lighting and clothing as the scene; the new person's face, hair and build. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -5167,6 +5490,39 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [],
+     "prompt_field": "prompt",
+     "prompt": "A cinematic film still{genre}{era}: {prompt}. The look: {camera}; {lens}; {focal}; {aperture}. Lighting: {lighting}. Color: {palette}. High dynamic range, ultra-detailed",
+     "sampler": "er_sde",
+     "steps": 15,
+     "sizes": {
+      "16:9": [
+       1344,
+       768
+      ],
+      "21:9": [
+       1536,
+       640
+      ],
+      "4:3": [
+       1152,
+       864
+      ],
+      "1:1": [
+       1024,
+       1024
+      ],
+      "4:5": [
+       896,
+       1120
+      ],
+      "9:16": [
+       768,
+       1344
+      ]
+     }
+    },
     "modes": [
      "cinema-studio",
      "cinema-video"
@@ -5837,7 +6193,453 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "still:18:8"
+     "output_node": "still:18:8",
+     "workflow": {
+      "id": "cinema-video-still",
+      "inputs": [
+       {
+        "id": "prompt",
+        "type": "textarea",
+        "label": "Scene",
+        "required": true,
+        "default": "A detective in a trench coat lights a cigarette under a streetlamp on a rainy night, then looks up as headlights sweep across his face",
+        "help": "What happens in the shot. The first frame is drawn from it with the look below, then the shot moves."
+       },
+       {
+        "id": "genre",
+        "type": "select",
+        "label": "Genre",
+        "default": "",
+        "help": "The kind of film the still comes from.",
+        "options": [
+         {
+          "label": "General",
+          "value": ""
+         },
+         {
+          "label": "Drama",
+          "value": " from a drama"
+         },
+         {
+          "label": "Noir",
+          "value": " from a film noir"
+         },
+         {
+          "label": "Comedy",
+          "value": " from a comedy"
+         },
+         {
+          "label": "Horror",
+          "value": " from a horror film"
+         },
+         {
+          "label": "Action",
+          "value": " from an action film"
+         },
+         {
+          "label": "Epic",
+          "value": " from an epic"
+         },
+         {
+          "label": "Sci-fi",
+          "value": " from a science-fiction film"
+         },
+         {
+          "label": "Western",
+          "value": " from a western"
+         }
+        ]
+       },
+       {
+        "id": "era",
+        "type": "select",
+        "label": "Era",
+        "default": "",
+        "options": [
+         {
+          "label": "Any",
+          "value": ""
+         },
+         {
+          "label": "1920s",
+          "value": " set in the 1920s"
+         },
+         {
+          "label": "1950s",
+          "value": " set in the 1950s"
+         },
+         {
+          "label": "1960s",
+          "value": " set in the 1960s"
+         },
+         {
+          "label": "1970s",
+          "value": " set in the 1970s"
+         },
+         {
+          "label": "1980s",
+          "value": " set in the 1980s"
+         },
+         {
+          "label": "1990s",
+          "value": " set in the 1990s"
+         },
+         {
+          "label": "2000s",
+          "value": " set in the 2000s"
+         },
+         {
+          "label": "Present day",
+          "value": " set in the present day"
+         },
+         {
+          "label": "Future",
+          "value": " set in the near future"
+         }
+        ]
+       },
+       {
+        "id": "camera",
+        "type": "select",
+        "label": "Camera",
+        "default": "the full-frame digital cinema look, natural and smooth",
+        "options": [
+         {
+          "label": "Modular 8K Digital",
+          "value": "the crisp, clean detail of 8K digital cinema"
+         },
+         {
+          "label": "Full-Frame Cine Digital",
+          "value": "the full-frame digital cinema look, natural and smooth"
+         },
+         {
+          "label": "Grand Format 70mm Film",
+          "value": "the rich detail and fine grain of large-format 70mm film"
+         },
+         {
+          "label": "Studio Digital S35",
+          "value": "the polished Super 35 digital studio look"
+         },
+         {
+          "label": "Classic 16mm Film",
+          "value": "the soft, grainy texture of 16mm film"
+         },
+         {
+          "label": "Premium Large Format Digital",
+          "value": "the smooth, wide-latitude large-format digital look"
+         }
+        ]
+       },
+       {
+        "id": "lens",
+        "type": "select",
+        "label": "Lens",
+        "default": "a classic anamorphic widescreen look with oval bokeh and blue streak flares",
+        "options": [
+         {
+          "label": "Creative Tilt Lens",
+          "value": "tilt-shift selective focus"
+         },
+         {
+          "label": "Compact Anamorphic",
+          "value": "subtle anamorphic oval bokeh and horizontal flares"
+         },
+         {
+          "label": "Extreme Macro",
+          "value": "extreme macro detail"
+         },
+         {
+          "label": "70s Cinema Prime",
+          "value": "the warm, slightly soft rendering of 1970s cinema glass"
+         },
+         {
+          "label": "Classic Anamorphic",
+          "value": "a classic anamorphic widescreen look with oval bokeh and blue streak flares"
+         },
+         {
+          "label": "Premium Modern Prime",
+          "value": "clean, sharp modern rendering"
+         },
+         {
+          "label": "Warm Cinema Prime",
+          "value": "warm-toned cinematic rendering"
+         },
+         {
+          "label": "Swirl Bokeh Portrait",
+          "value": "swirling vintage bokeh"
+         },
+         {
+          "label": "Vintage Prime",
+          "value": "soft vintage rendering with gentle flare"
+         },
+         {
+          "label": "Halation Diffusion",
+          "value": "a halation glow around the highlights"
+         },
+         {
+          "label": "Clinical Sharp Prime",
+          "value": "ultra-sharp clinical detail"
+         }
+        ]
+       },
+       {
+        "id": "focal",
+        "type": "select",
+        "label": "Focal length",
+        "default": "a natural 35mm perspective",
+        "options": [
+         {
+          "label": "8 mm",
+          "value": "an ultra-wide 8mm perspective"
+         },
+         {
+          "label": "14 mm",
+          "value": "a wide-angle 14mm perspective"
+         },
+         {
+          "label": "24 mm",
+          "value": "a dynamic wide 24mm perspective"
+         },
+         {
+          "label": "35 mm",
+          "value": "a natural 35mm perspective"
+         },
+         {
+          "label": "50 mm",
+          "value": "a standard 50mm perspective"
+         },
+         {
+          "label": "85 mm",
+          "value": "a classic 85mm portrait perspective"
+         }
+        ]
+       },
+       {
+        "id": "aperture",
+        "type": "select",
+        "label": "Aperture",
+        "default": "aperture f/1.4, shallow depth of field, creamy bokeh",
+        "options": [
+         {
+          "label": "f/1.4",
+          "value": "aperture f/1.4, shallow depth of field, creamy bokeh"
+         },
+         {
+          "label": "f/4",
+          "value": "aperture f/4, balanced depth of field"
+         },
+         {
+          "label": "f/11",
+          "value": "aperture f/11, deep focus clarity, sharp foreground to background"
+         }
+        ]
+       },
+       {
+        "id": "lighting",
+        "type": "select",
+        "label": "Lighting",
+        "default": "cinematic lighting",
+        "options": [
+         {
+          "label": "Auto",
+          "value": "cinematic lighting"
+         },
+         {
+          "label": "Silhouette",
+          "value": "the subject in silhouette against a bright background"
+         },
+         {
+          "label": "Practicals",
+          "value": "lit only by practical lamps visible in the scene"
+         },
+         {
+          "label": "Window",
+          "value": "soft daylight from a single window at the side"
+         },
+         {
+          "label": "Overhead",
+          "value": "a hard light falling from straight above, deep shadows under the brow"
+         },
+         {
+          "label": "Backlight",
+          "value": "a strong light behind the subject, a glowing rim and flare"
+         },
+         {
+          "label": "Soft cross",
+          "value": "two soft lights crossing from opposite sides"
+         },
+         {
+          "label": "Low key",
+          "value": "low-key lighting, mostly shadow, one small key light"
+         },
+         {
+          "label": "Neon",
+          "value": "colored light from neon signs, magenta and cyan"
+         }
+        ]
+       },
+       {
+        "id": "palette",
+        "type": "select",
+        "label": "Color palette",
+        "default": "natural color science",
+        "options": [
+         {
+          "label": "Auto",
+          "value": "natural color science"
+         },
+         {
+          "label": "Teal and orange",
+          "value": "teal shadows and warm orange skin tones"
+         },
+         {
+          "label": "Bleach bypass",
+          "value": "desaturated, high-contrast bleach-bypass color"
+         },
+         {
+          "label": "Warm amber",
+          "value": "warm amber and brown tones"
+         },
+         {
+          "label": "Cold blue",
+          "value": "cold blue and steel-gray tones"
+         },
+         {
+          "label": "Emerald and gold",
+          "value": "deep emerald greens with gold highlights"
+         },
+         {
+          "label": "Pastel",
+          "value": "soft pastel colors, low contrast"
+         },
+         {
+          "label": "Neon night",
+          "value": "saturated magenta, cyan and violet"
+         },
+         {
+          "label": "Faded film",
+          "value": "faded film colors with lifted blacks"
+         },
+         {
+          "label": "Monochrome",
+          "value": "black and white"
+         },
+         {
+          "label": "Sepia",
+          "value": "sepia-toned"
+         },
+         {
+          "label": "Crimson",
+          "value": "deep crimson reds against black"
+         },
+         {
+          "label": "Earth tones",
+          "value": "earthy ochre, olive and rust tones"
+         }
+        ]
+       },
+       {
+        "id": "aspect",
+        "type": "select",
+        "label": "Aspect ratio",
+        "default": "16:9 (Widescreen)",
+        "options": [
+         {
+          "label": "16:9",
+          "value": "16:9 (Widescreen)"
+         },
+         {
+          "label": "21:9",
+          "value": "21:9 (Ultrawide)"
+         },
+         {
+          "label": "4:3",
+          "value": "4:3 (Standard)"
+         },
+         {
+          "label": "1:1",
+          "value": "1:1 (Square)"
+         },
+         {
+          "label": "3:4",
+          "value": "3:4 (Portrait Standard)"
+         },
+         {
+          "label": "9:16",
+          "value": "9:16 (Portrait Widescreen)"
+         }
+        ]
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "denoise",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "encode",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "decode",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [],
+       "prompt_field": "prompt",
+       "prompt": "A cinematic film still{genre}{era}: {prompt}. The look: {camera}; {lens}; {focal}; {aperture}. Lighting: {lighting}. Color: {palette}. High dynamic range, ultra-detailed",
+       "sampler": "er_sde",
+       "steps": 15,
+       "sizes": {
+        "16:9 (Widescreen)": [
+         1344,
+         768
+        ],
+        "21:9 (Ultrawide)": [
+         1536,
+         640
+        ],
+        "4:3 (Standard)": [
+         1152,
+         864
+        ],
+        "1:1 (Square)": [
+         1024,
+         1024
+        ],
+        "3:4 (Portrait Standard)": [
+         864,
+         1152
+        ],
+        "9:16 (Portrait Widescreen)": [
+         768,
+         1344
+        ]
+       }
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -5993,7 +6795,64 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "cloud-surf-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Your photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1,
+        "help": "-1 picks a random seed"
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Put this exact person standing on a surfboard riding across fluffy pink clouds at sunset, knees bent, arms out for balance, cloud mist spraying around the board, seen from a low dynamic angle, the face large and clear. Keep the face identical."
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -6109,6 +6968,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Color grade this photo with {look}; keep every detail and the composition. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -6190,6 +7056,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The photo from <ref_image_0> as a comic book panel: bold ink outlines, halftone dots, flat colors, an action caption box, dynamic framing. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -6294,6 +7167,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Turn this photo into {use} Keep the face identical. No text, letters or logos anywhere in the image. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -6823,6 +7703,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": null,
+     "prompt_field": "instruction"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -6918,6 +7805,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Replace the text \"{old}\" with \"{new}\" in <ref_image_0>, keeping the same font, color, size and perspective; nothing else changes. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -7726,6 +8620,14 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image",
+      "image2"
+     ],
+     "prompt": "A fashion catalog photo: the person from <ref_image_0> wearing the garment from <ref_image_1>, full-length, {scene}. Keep the face identical and the garment's cut, color and pattern exactly as in its photo. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -7807,6 +8709,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The subject of <ref_image_0> as a collectible 3D figure in a clear blister pack with a printed cardboard backing, on a shelf, product photography lighting. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -7887,6 +8796,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The product from <ref_image_0> standing inside an illuminated glass-door display fridge in a shop, cold light, condensation on the glass, rows of shelves. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -8023,6 +8939,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The same person as in <ref_image_0> as a character in {style}, keep the face recognizable. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -8241,6 +9164,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> in a 1970s Italian giallo film still: saturated red and blue gel lighting, deep shadows, a gloved hand at the edge of the frame, film grain. No blood, no wounds. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -8341,6 +9271,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The product from <ref_image_0> as a giant monument standing over a city skyline {time}, people and cars tiny at its base, wide-angle shot, realistic scale and lighting. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -8421,6 +9358,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> as a glossy glitter sticker: simplified cute illustration, sparkling holographic texture, thick white die-cut border, on a plain white background. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -8501,6 +9445,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The product from <ref_image_0> painted as a large spray-paint graffiti mural on a brick wall in the street, paint drips and stencil edges, daylight. Keep its shape, label and colors recognizable. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -8841,6 +9792,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "A professional studio headshot of the same person as in <ref_image_0>, {backdrop}, wearing {outfit}, soft three-point lighting, sharp focus on the eyes, shoulders-up framing. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -9108,6 +10066,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Apply {effect} to this photo; the scene stays recognizable. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -9282,6 +10247,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> on the cover of a Japanese fashion magazine: bold vertical Japanese headlines, a masthead at the top, colorful text blocks, glossy print look. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -9362,6 +10334,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "A Japanese-style poster featuring the person from <ref_image_0>: bold red and black graphic design, vertical typography, rising-sun rays, print texture. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -9442,6 +10421,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> on a retro Japanese TV variety show: a 4-panel screen layout, bright studio set, colorful caption text overlays, 1990s broadcast look. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -9662,6 +10648,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Extreme macro photograph of a detail of the product from <ref_image_0>: its texture, edges and label fill the frame, 100mm macro lens, soft diffused light. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -9766,6 +10759,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Extreme macro close-up of the product from <ref_image_0> {setting}, shallow depth of field, tiny water droplets, crisp texture. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -10009,6 +11009,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> in a full football club mascot costume: an oversized foam head of a {animal} held under one arm, team colors, standing on a stadium pitch, the crowd behind. The kit is a plain unbranded club kit with only a simple club crest: no sportswear brand logos, stripes or marks. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -10310,6 +11317,54 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [],
+     "prompt_field": "details",
+     "prompt": "A meme image: {scene}. Bold white capital letters in a thick Impact-style font with a black outline read \"{top}\" at the top and \"{bottom}\" at the bottom of the image. {details}",
+     "sampler": "er_sde",
+     "sizes": {
+      "1:1": [
+       1024,
+       1024
+      ],
+      "4:3": [
+       1152,
+       864
+      ],
+      "3:4": [
+       864,
+       1152
+      ],
+      "3:2": [
+       1248,
+       832
+      ],
+      "2:3": [
+       832,
+       1248
+      ],
+      "5:4": [
+       1120,
+       896
+      ],
+      "4:5": [
+       896,
+       1120
+      ],
+      "16:9": [
+       1344,
+       768
+      ],
+      "9:16": [
+       768,
+       1344
+      ],
+      "21:9": [
+       1536,
+       640
+      ]
+     }
+    },
     "acceptance": {
      "inputs": {
       "scene": "a golden retriever sitting at a desk in front of three monitors, looking proud",
@@ -10416,6 +11471,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> surrounded by tiny cute animals: {animals} climbing on their shoulders and hands, sharp detail, soft daylight. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -10645,7 +11707,167 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "mixed-media-still",
+      "inputs": [
+       {
+        "id": "clip",
+        "type": "video",
+        "label": "Your clip",
+        "required": true,
+        "limits": {
+         "max_mb": 200,
+         "seconds": [
+          2,
+          8
+         ]
+        }
+       },
+       {
+        "id": "style",
+        "type": "select",
+        "label": "Look",
+        "default": "anime",
+        "gallery": true,
+        "options": [
+         {
+          "label": "Anime",
+          "value": "anime"
+         },
+         {
+          "label": "Claymation",
+          "value": "claymation"
+         },
+         {
+          "label": "Watercolor",
+          "value": "watercolor"
+         },
+         {
+          "label": "Comic book",
+          "value": "comic-book"
+         },
+         {
+          "label": "Felt toy",
+          "value": "felt-toy"
+         },
+         {
+          "label": "Oil painting",
+          "value": "oil-painting"
+         },
+         {
+          "label": "Brick toy",
+          "value": "brick-toy"
+         },
+         {
+          "label": "Cyberpunk",
+          "value": "cyberpunk"
+         },
+         {
+          "label": "Paper cutout",
+          "value": "paper-cutout"
+         },
+         {
+          "label": "Pencil sketch",
+          "value": "pencil-sketch"
+         },
+         {
+          "label": "Film noir",
+          "value": "film-noir"
+         },
+         {
+          "label": "Ukiyo-e",
+          "value": "ukiyo-e"
+         },
+         {
+          "label": "Stained glass",
+          "value": "stained-glass"
+         },
+         {
+          "label": "Low-poly 3D",
+          "value": "low-poly-3d"
+         },
+         {
+          "label": "Charcoal",
+          "value": "charcoal"
+         },
+         {
+          "label": "Pop art",
+          "value": "pop-art"
+         }
+        ]
+       },
+       {
+        "id": "details",
+        "type": "textarea",
+        "label": "What is in the shot",
+        "default": "",
+        "help": "Optional. Naming the subject and the setting helps the look land"
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1,
+        "help": "-1 picks a random seed"
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "clip"
+       ],
+       "steps": 16,
+       "first_frame": true,
+       "selector": "style",
+       "prompt_options": {
+        "anime": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Japanese TV anime style, cel shading, clean line art, vibrant flat colors; people drawn as anime characters with large expressive eyes and small noses, each keeping their own skin tone and hair. {details}",
+        "claymation": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Stop-motion claymation, hand-sculpted plasticine figures, soft studio lighting. {details}",
+        "watercolor": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: A loose watercolor painting on textured paper, the whole scene and the people painted in soft bleeding washes with wet edges, no photographic detail anywhere. {details}",
+        "comic-book": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: American comic book style, bold ink outlines, halftone shading, saturated colors. {details}",
+        "felt-toy": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Everything made of soft felt and wool fabric like a handmade plush-toy diorama, visible stitched seams, the people included. {details}",
+        "oil-painting": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Thick impasto oil painting, visible brush strokes, classical palette. {details}",
+        "brick-toy": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Everything built from plastic toy bricks, glossy studs, miniature set. {details}",
+        "cyberpunk": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Cyberpunk night city, neon magenta and cyan lights, rain, chrome surfaces. {details}",
+        "paper-cutout": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Layered paper cutout animation, flat shapes, visible paper edges. {details}",
+        "pencil-sketch": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Graphite pencil sketch, cross-hatching, white paper, monochrome. {details}",
+        "film-noir": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: 1940s film noir, black and white, hard shadows, light through venetian blinds. {details}",
+        "ukiyo-e": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Japanese ukiyo-e woodblock print, flat color areas, bold outlines. {details}",
+        "stained-glass": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: The whole scene rendered as a stained glass window, the people included: every shape a piece of glowing colored glass separated by thick black lead lines. {details}",
+        "low-poly-3d": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Low-poly 3D render, flat shaded polygons, pastel colors. {details}",
+        "charcoal": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Charcoal drawing, smudged shading, rough paper. {details}",
+        "pop-art": "Redraw this exact photo in this look, keeping the composition, the people, their expressions and the place: Pop art, Ben-Day dots, bold primary colors, thick black outlines. {details}"
+       }
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -10817,6 +12039,57 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "style1",
+      "style2",
+      "style3"
+     ],
+     "prompt": "A new photo with exactly the look of <ref_image_0>, <ref_image_1> and <ref_image_2>: their color palette, color cast, grain, softness, contrast and light. It shows {prompt}. Use only their look: do not copy their subjects, objects or composition.",
+     "prompt_field": "prompt",
+     "sizes": {
+      "1:1": [
+       1024,
+       1024
+      ],
+      "4:3": [
+       1152,
+       864
+      ],
+      "3:4": [
+       864,
+       1152
+      ],
+      "3:2": [
+       1248,
+       832
+      ],
+      "2:3": [
+       832,
+       1248
+      ],
+      "5:4": [
+       1120,
+       896
+      ],
+      "4:5": [
+       896,
+       1120
+      ],
+      "16:9": [
+       1344,
+       768
+      ],
+      "9:16": [
+       768,
+       1344
+      ],
+      "21:9": [
+       1536,
+       640
+      ]
+     }
+    },
     "acceptance": {
      "inputs": {
       "style1": "test/portrait.png",
@@ -11038,7 +12311,151 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "morph-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Your photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       },
+       {
+        "id": "effect",
+        "type": "select",
+        "label": "Transformation",
+        "default": "renaissance",
+        "gallery": true,
+        "options": [
+         {
+          "label": "Renaissance portrait",
+          "value": "renaissance"
+         },
+         {
+          "label": "Red carpet",
+          "value": "red-carpet"
+         },
+         {
+          "label": "Selfie with younger self",
+          "value": "younger-self"
+         },
+         {
+          "label": "Clones",
+          "value": "clones"
+         },
+         {
+          "label": "Cartoon self",
+          "value": "cartoon"
+         },
+         {
+          "label": "Marble statue",
+          "value": "statue"
+         },
+         {
+          "label": "Eighty years old",
+          "value": "old-age"
+         },
+         {
+          "label": "Astronaut",
+          "value": "astronaut"
+         },
+         {
+          "label": "Assassin",
+          "value": "assassin"
+         },
+         {
+          "label": "Baby",
+          "value": "baby"
+         },
+         {
+          "label": "Bride",
+          "value": "bride"
+         },
+         {
+          "label": "Classy",
+          "value": "classy"
+         },
+         {
+          "label": "Princess",
+          "value": "princess"
+         },
+         {
+          "label": "Robot face reveal",
+          "value": "robot-face"
+         },
+         {
+          "label": "Knight in armour",
+          "value": "knight"
+         }
+        ]
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1,
+        "help": "-1 picks a random seed"
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Change the jacket to deep red leather, keep everything else the same.",
+       "selector": "effect",
+       "prompt_options": {
+        "renaissance": "Repaint this exact person as a Renaissance oil portrait in the pose and setting of the Mona Lisa: seated, hands folded, a misty landscape behind, dark period dress, keeping their own face and features.",
+        "red-carpet": "Dress this exact person in elegant black evening wear with gold jewellery, standing on a red carpet at a gala with photographers behind a barricade, keeping their own face.",
+        "younger-self": "This exact person holding up a phone to take a selfie next to a ten-year-old child version of themselves with the same facial features and hair, both smiling, keeping their own face.",
+        "clones": "Three identical copies of this exact person standing side by side in a row in martial-arts fighting poses, same clothes, same face.",
+        "cartoon": "Redraw this exact person as a classic 2D animated cartoon character with bold outlines and big expressive eyes, keeping their recognisable features and clothes.",
+        "statue": "Turn this exact person into a white marble statue on a stone pedestal in a museum hall: the statue has their exact face, hairstyle, beard if any, pose and clothes, all carved in white marble.",
+        "old-age": "Show this exact person at eighty years old: the same face, gender, hairstyle, expression and clothes, now with grey hair and deep wrinkles.",
+        "astronaut": "Put this exact person in a white spacesuit with the helmet visor open, floating inside a space station with Earth visible through a window, keeping their face.",
+        "assassin": "Dress this exact person as a stealthy assassin in a dark hooded outfit with leather straps, standing in a misty alley at night, keeping their own face.",
+        "baby": "Show this exact person as a one-year-old baby version of themselves with the same facial features and hair colour, sitting in front of a crib surrounded by soft toys.",
+        "bride": "Dress this exact person in a white lace wedding dress with a veil, holding a bouquet of white flowers, in a flower-filled garden, keeping their own face.",
+        "classy": "Dress this exact person in elegant light-blue formal wear, holding a small white envelope and a single flower, against a warm gold-brown studio backdrop, keeping their own face.",
+        "princess": "Dress this exact person as a fairytale princess with a tiara, a long silver beaded gown and long silver gloves, seated at a table with gifts and candles in a room with white curtains, keeping their own face.",
+        "robot-face": "This exact person with the left half of their face opened like a panel to reveal a chrome robot face underneath with a glowing blue eye; the right half is still their own face.",
+        "knight": "Dress this exact person in shining medieval plate armour with the helmet under one arm, standing in a castle courtyard, keeping their face."
+       }
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -11477,6 +12894,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> hand-painted on a large street mural on the side of a building, visible brush strokes, weathered paint, pedestrians passing below. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -11664,6 +13088,14 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image",
+      "image2"
+     ],
+     "prompt": "A studio fashion photo of the person from <ref_image_0> modeling the garment from <ref_image_1>, {pose}, clean studio backdrop, soft light. Keep the face identical and the garment exactly as in its photo. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -11754,6 +13186,14 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image",
+      "image2"
+     ],
+     "prompt": "The person from <ref_image_0> now dressed in the complete outfit worn by the person in <ref_image_1>, same pose, framing and background as <ref_image_0>. Keep the face identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -11835,6 +13275,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The clothes and accessories worn in <ref_image_0> displayed as separate items inside an illuminated glass vending machine at night, each in its own slot with a price tag, neon glow. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -11939,6 +13386,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The closing packshot of a commercial: the product from <ref_image_0> centered on a smooth {backdrop} gradient background, a soft shadow under it, generous empty space above it. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -12019,6 +13473,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The photo from <ref_image_0> redrawn as a crude drawing made in a 1990s computer paint program: aliased lines, flat fill colors, a spray-can texture, white canvas with the program's toolbar at the edge. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -12132,6 +13593,53 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "photo"
+     ],
+     "aesthetics": {
+      "City nights": [
+       "The same person as in <ref_image_0>, on a neon-lit street at night, rain on the pavement, full body, walking toward the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, at a rooftop bar at dusk with the city lights behind, half body, sitting and laughing, looking away from the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, on a subway platform at night, a train arriving with motion blur, seen from the side, looking at something out of frame, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, in a diner restroom mirror late at night, direct flash, taking a mirror selfie, the phone partly covering the chin, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}"
+      ],
+      "Beach trip": [
+       "The same person as in <ref_image_0>, on the shoreline at golden hour, holding sandals, full body, walking toward the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, at a beach bar table with a fresh coconut drink, half body, sitting and laughing, looking away from the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, on a small boat with the sea behind, wind in the hair, seen from the side, looking at something out of frame, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, in a beach house mirror, sun-bleached light, taking a mirror selfie, the phone partly covering the chin, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}"
+      ],
+      "Cozy home": [
+       "The same person as in <ref_image_0>, in a small kitchen, carrying a pot of pasta, full body, walking toward the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, on a couch under a knitted blanket with a book, half body, sitting and laughing, looking away from the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, by a rainy window in the morning, holding a coffee mug, seen from the side, looking at something out of frame, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, in a bathroom mirror in the morning light, taking a mirror selfie, the phone partly covering the chin, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}"
+      ],
+      "Weekend outdoors": [
+       "The same person as in <ref_image_0>, on a forest hiking trail with a backpack, full body, walking toward the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, at a picnic on the grass in a park, friends out of focus, half body, sitting and laughing, looking away from the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, on a lakeside path next to a bicycle, seen from the side, looking at something out of frame, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, in a cabin mirror, a flannel shirt on, taking a mirror selfie, the phone partly covering the chin, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}"
+      ],
+      "Mexico City": [
+       "The same person as in <ref_image_0>, on a colorful street in Coyoacán with papel picado overhead, full body, walking toward the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, on a trajinera boat in Xochimilco, flowers on its arch, half body, sitting and laughing, looking away from the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, at a market stall full of fruit, holding a mango on a stick, seen from the side, looking at something out of frame, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, in an elevator mirror of an old Roma Norte building, taking a mirror selfie, the phone partly covering the chin, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}"
+      ],
+      "Flash editorial": [
+       "The same person as in <ref_image_0>, against a white wall, direct flash, full body, walking toward the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, on a stool, direct flash and a hard shadow behind, half body, sitting and laughing, looking away from the camera, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, against a red wall, direct flash, seen from the side, looking at something out of frame, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}",
+       "The same person as in <ref_image_0>, in a studio mirror, direct flash, taking a mirror selfie, the phone partly covering the chin, in clothes that suit the scene: a candid vertical phone snapshot. Keep the face, hairstyle and build identical. No text, no logos. {details}"
+      ]
+     },
+     "output_size": [
+      832,
+      1248
+     ]
+    },
     "acceptance": {
      "inputs": {
       "photo": "test/portrait.png"
@@ -12212,6 +13720,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The scene from <ref_image_0> redrawn as 16-bit pixel art from a retro video game, limited palette, visible pixels, a side-view game HUD at the top. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -12292,6 +13807,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The subject of <ref_image_0> remade as a soft plush toy: fleece fabric, stitched seams, embroidered eyes, sitting on a child's bed, soft daylight. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -12379,6 +13901,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "A printed advertising poster for the product from <ref_image_0>: the product large in the center, a bold headline reading \"{headline}\" at the top, a clean typographic layout, studio lighting, vivid colors. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -12497,6 +14026,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "product"
+     ],
+     "prompt": "Product photography: the product from <ref_image_0> {scene}. Keep the product identical: shape, label, text and colors. {details}",
+     "prompt_field": "scene"
+    },
     "acceptance": {
      "inputs": {
       "product": "test/portrait.png"
@@ -13351,6 +14887,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The person from <ref_image_0> as a Renaissance oil painting: chiaroscuro light, period clothing, cracked varnish, in an ornate gilded frame on a museum wall. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -13431,6 +14974,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Turn this photo into a stylized 3D character render like a still from a modern animated film: the same person as a 3D cartoon character with smooth skin, large expressive eyes, exaggerated proportions, matte clay-like materials, soft studio lighting with subsurface scattering, clean gradient background; same hairstyle and clothes. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -13715,7 +15265,64 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "roller-coaster-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Your photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1,
+        "help": "-1 picks a random seed"
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Put this exact person in the front seat of a roller coaster car at the top of the first drop: a padded safety bar across the chest, hands in the air, hair blown back, a wide excited grin, the camera mounted on the car facing them, blue sky and the steel track behind. Keep the face identical."
+      }
+     }
     },
     "acceptance": {
      "inputs": {
@@ -14154,6 +15761,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Turn the sketch from <ref_image_0> into a photorealistic photograph of the same scene: same composition and subjects, real materials, natural light. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -14234,6 +15848,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Retouch the photo from <ref_image_0> like a beauty editor: even skin tone, natural pores and fine texture kept, blemishes reduced, no plastic smoothing. Everything else stays exactly the same. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -14883,6 +16504,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "The same person as in <ref_image_0> wearing a complete {style} outfit, full-length shot in a matching setting, natural pose. Every piece of clothing and both shoes are unbranded, plain designs with no logos or brand marks. Keep the face, hairstyle and build identical. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -15596,6 +17224,14 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image",
+      "image2"
+     ],
+     "prompt": "The person from <ref_image_0> wearing the clothing item from <ref_image_1>, same pose, framing and background as <ref_image_0>, natural fit and folds. Keep the face and everything else identical; keep the garment's color and pattern. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png",
@@ -15697,6 +17333,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Add a hand holding this product from below and replace the background with {where}, as a casual phone snapshot with slightly tilted framing and natural light. The product itself does not change: same angle, same size, and the label text stays sharp and perfectly legible, exactly as written in the photo. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -16313,6 +17956,13 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "references": [
+      "image"
+     ],
+     "prompt": "Make one large ornate playing card, the queen of hearts, lying on green casino felt next to a stack of poker chips. The card's portrait is this person's face, large and clearly recognizable, drawn in the classic playing-card illustration style with gold foil borders and the Q and heart symbols in the corners. {details}",
+     "prompt_field": "details"
+    },
     "acceptance": {
      "inputs": {
       "image": "test/portrait.png"
@@ -16809,7 +18459,64 @@
     "prerequisite_image": {
      "owner": "image",
      "task": "impl-flux3-klein",
-     "output_node": "edit:8"
+     "output_node": "edit:8",
+     "workflow": {
+      "id": "volcano-ad-still",
+      "inputs": [
+       {
+        "id": "image",
+        "type": "image",
+        "label": "Product photo",
+        "required": true,
+        "limits": {
+         "max_mb": 20
+        }
+       },
+       {
+        "id": "seed",
+        "type": "seed",
+        "label": "Seed",
+        "default": -1,
+        "help": "-1 picks a random seed"
+       }
+      ],
+      "models": [
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+        "dir": "diffusion_models",
+        "gb": 5.83,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+        "dir": "text_encoders",
+        "gb": 4.86,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       },
+       {
+        "repo": "black-forest-labs/flux-3-image-klein-comfy",
+        "file": "vae/flux2-vae.safetensors",
+        "dir": "vae",
+        "gb": 0.34,
+        "phase": "aux",
+        "gated": true,
+        "license": "FLUX Kommunity License"
+       }
+      ],
+      "reference_edit": {
+       "references": [
+        "image"
+       ],
+       "steps": 16,
+       "prompt": "Place this exact product on dark volcanic rock in front of an erupting volcano at dusk: lava fountains and glowing ash behind it, a red glow on the product, the product large and centered, its shape, colors and label unchanged."
+      }
+     }
     },
     "acceptance": {
      "inputs": {

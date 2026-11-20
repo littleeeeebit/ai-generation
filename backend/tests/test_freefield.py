@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -44,14 +45,72 @@ def test_smoke_color_and_invert_keep_size_rgb_and_source_id(tmp_path):
         freefield.Invert().run(req, ctx)
 
 
-def test_depth_requires_the_pinned_weights_even_with_a_valid_source(tmp_path):
+@pytest.mark.parametrize(("request_type", "model"), [
+    (freefield.DepthRequest, "moge2-vitl"),
+    (freefield.MatteRequest, "freefield-birefnet"),
+])
+def test_image_workflows_require_the_pinned_weights_even_with_a_valid_source(tmp_path, request_type, model):
     ref = ArtifactRef("image", tmp_path / "source.png", 128, 128)
     Image.new("RGB", (128, 128)).save(ref.path)
     context = {"artifacts": {1: ref}.get, "models_dir": tmp_path}
-    with pytest.raises(ValidationError, match="moge2-vitl"):
-        freefield.DepthRequest.model_validate({"image": 1}, context=context)
+    with pytest.raises(ValidationError, match=model):
+        request_type.model_validate({"image": 1}, context=context)
     with pytest.raises(ValidationError, match="identity"):
-        freefield.DepthRequest.model_validate({"image": 1, "model_sha256": "old"}, context=context)
+        request_type.model_validate({"image": 1, "model_sha256": "old"}, context=context)
+
+
+def test_matte_decoder_packs_source_patches_column_first():
+    from studio.engine.birefnet import Decoder
+
+    decoder = torch.nn.Module()
+    decoder.ipt_blk3 = torch.nn.Identity()
+    rgb = torch.arange(72).reshape(1, 3, 4, 6)
+    features = torch.ones(1, 1, 2, 3)
+    patches = [rgb[:, :, y:y + 2, x:x + 3] for x in (0, 3) for y in (0, 2)]
+    assert torch.equal(Decoder.inject(decoder, 3, rgb, features), torch.cat([features, *patches], dim=1))
+
+
+def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(tmp_path):
+    path = tmp_path / "source.png"
+    Image.new("RGB", (32, 16)).save(path)
+    context = {"artifacts": {i: ArtifactRef("image", path, 32, 16) for i in (1, 2, 3)}.get,
+               "models_dir": tmp_path}
+    for key in freefield.flux3.FILES:
+        entry = ENTRIES[key]
+        target = tmp_path / entry.dir / entry.files[0]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch()
+    prompts = {}
+    for pipeline in freefield.reference_edits():
+        app = pipeline.Request.workflow
+        if "acceptance" not in app:
+            continue  # Mixed-media stages have their parent video's acceptance case.
+        values = dict(app["acceptance"]["inputs"], seed=1)
+        for i, field in enumerate(app["reference_edit"]["references"], 1):
+            values[field] = i
+        req = pipeline.Request.model_validate(values, context=context)
+        prompts[app["id"]] = req.prompts()
+        assert pipeline.Request.model_validate(req.model_dump(), context=context).prompts() == req.prompts()
+        if app["id"] == "photodump":
+            assert len(set(req.prompts())) == 4 and req.output_size() == [832, 1248]
+        if app["id"] == "moodboard":
+            assert [req.style1, req.style2, req.style3] == [1, 2, 3] and req.output_size() == (1248, 832)
+    # Generated independently with the pinned Freefield lab's resolve_values and apply.
+    digest = hashlib.sha256(json.dumps(prompts, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    assert digest == "5671efc7c9a0263964f40ee2796cd94b1f4da018f8afc30197c5470ac1d2002d"
+
+
+def test_native_still_stages_keep_the_video_graphs_fixed_seeds_and_selected_prompts():
+    stages = {p.name: p.Request for p in freefield.reference_edits() if p.name.endswith("-still")}
+    assert len(stages) == 9
+    white = stages["freefield.bullet-time-white-still"]
+    assert white.model_construct(image=1).seed == 563228241303057
+    assert white.model_construct(image=1).steps == 16
+    assert "seamless pure white studio background" in white.model_construct(image=1).prompts()[0]
+    mixed = stages["freefield.mixed-media-still"]
+    req = mixed.model_construct(clip=3, details="a woman on a platform")
+    assert req.prompts()[0].endswith(". a woman on a platform")
+    assert "Redraw this exact photo" in req.prompts()[0]
 
 
 def test_depth_maps_preserve_near_far_order_and_normal_conventions():

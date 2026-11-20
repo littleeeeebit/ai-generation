@@ -152,7 +152,10 @@ class KSampler:
 
     def set_timesteps(self, num_inference_steps=None, device=None, sigmas=None, **_):
         steps = len(sigmas) if sigmas is not None else num_inference_steps
-        s = schedule(self.scheduler, steps, self.shift, self.denoise)
+        self.set_schedule(schedule(self.scheduler, steps, self.shift, self.denoise), device)
+
+    def set_schedule(self, s: torch.Tensor, device=None):
+        """Use a model-specific sigma grid, including its final zero."""
         if self.sampler == "er_sde" and s[0] >= 1:
             s[0] = shifted(
                 self.shift, 1 - 1e-4
@@ -185,7 +188,7 @@ class KSampler:
 
     def _noise(self, like: torch.Tensor) -> torch.Tensor:
         return torch.randn(
-            like.shape, generator=self.generator, dtype=torch.float32
+            like.shape, generator=self.generator, dtype=torch.float32, device=self.generator.device
         ).to(like.device)
 
     def _euler(self, i, x, den, sigma, sigma_next):

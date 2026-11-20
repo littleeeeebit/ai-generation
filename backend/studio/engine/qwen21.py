@@ -54,9 +54,9 @@ def check_cache_prefix(encoder_hidden_states, img_shapes):
         raise ValueError("Condition cache exceeds the 4 GiB prefix bound on 10 GB; disable the cache")
 
 
-def simple_sigmas(steps: int) -> np.ndarray:
+def simple_sigmas(steps: int, shift: float = .69) -> np.ndarray:
     t = (10000 - np.floor(np.arange(steps) * (10000 / steps))) / 10000
-    return (math.exp(.69) / (math.exp(.69) + 1 / t - 1)).astype(np.float32)
+    return (math.exp(shift) / (math.exp(shift) + 1 / t - 1)).astype(np.float32)
 
 
 class FusedMLP(nn.Module):

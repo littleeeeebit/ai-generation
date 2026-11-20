@@ -289,6 +289,81 @@ def freefield_groups(name: str) -> dict[str, list[str]]:
             re.findall(r'\{ id: "([^"]+)", apps: (\[[^\]]*\]) \}', block)}
 
 
+def flux_reference_edit(app: dict) -> dict | None:
+    if app["section"] != "image" or app["pack"] != "image-flux3":
+        return None
+    graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+    kinds = {node["class_type"] for node in graph.values()}
+    if kinds == {"CLIPLoader", "CLIPTextEncode", "EmptyFlux2LatentImage", "KSampler", "LatentUpscaleBy",
+                 "PreviewAny", "PrimitiveStringMultiline", "SaveImage", "UNETLoader", "VAEDecode", "VAELoader"}:
+        return flux_text_workflow(app, graph)
+    edit_nodes = {
+        "CLIPLoader", "CLIPTextEncode", "ConditioningZeroOut", "KSampler", "LoadImage", "ReferenceMultiLatent",
+        "SaveImage", "UNETLoader", "VAEDecode", "VAELoader",
+    }
+    if kinds not in (edit_nodes, edit_nodes | {"EmptyFlux2LatentImage", "LatentUpscaleBy"},
+                     edit_nodes | {"EmptyFlux2LatentImage", "ImageBatch"}):
+        return None
+    sampler = graph["7"]["inputs"]
+    reference = graph["17"]["inputs"]
+    if (sampler["cfg"], sampler["denoise"], sampler["sampler_name"], sampler["scheduler"],
+        reference["resolution"], reference["resolution.megapixels"]) != (
+        1, 1, "euler", "simple", "resize", 1
+    ):
+        raise ValueError(f"Changed reference sampling graph in {app['id']}")
+    bindings = {(b["node"], b["field"]): (control["id"], b)
+                for control in app["inputs"] for b in control.get("bind", [])}
+    ids = [bindings[(reference[key][0], "image")][0] for key in sorted(reference) if key.startswith("images.image")]
+    edit = {"references": ids}
+    if "ImageBatch" in kinds:
+        control = next(c for c in app["inputs"] if c["id"] == "aesthetic")
+        edit["aesthetics"] = {}
+        # Walk backward from SaveImage to retain the output order of the nested batches.
+        nodes = [graph["9"]["inputs"]["images"][0]]
+        while graph[nodes[0]]["class_type"] == "ImageBatch":
+            pair = graph[nodes.pop(0)]["inputs"]
+            nodes[:0] = [pair["image1"][0], pair["image2"][0]]
+        encoders = []
+        for decode in nodes:
+            sample = graph[graph[decode]["inputs"]["samples"][0]]["inputs"]
+            ref = graph[sample["positive"][0]]["inputs"]
+            encoders.append(ref["positive"][0])
+        for option in control["options"]:
+            prompts = {s["node"]: s["value"] for s in option["sets"] if s["field"] == "text"}
+            edit["aesthetics"][option["value"]] = [prompts[n] for n in encoders]
+    else:
+        field, binding = bindings[("4", "text")]
+        edit.update(prompt=binding.get("template"), prompt_field=field)
+    if sampler["latent_image"] == ["ff_size", 0]:
+        size = graph["ff_size"]["inputs"]
+        edit["output_size"] = [size["width"], size["height"]]
+    elif sampler["latent_image"] == ["ff_res", 0]:
+        aspect = next(c for c in app["inputs"] if c["id"] == "aspect")
+        edit["sizes"] = {}
+        for option in aspect["options"]:
+            size = {s["field"]: s["value"] for s in option["sets"] if s["node"] == "ff_size"}
+            edit["sizes"][option["value"]] = [size["width"], size["height"]]
+    elif sampler["latent_image"] != ["17", 2]:
+        raise ValueError(f"Unknown FLUX output dimensions in {app['id']}")
+    return edit
+
+
+def flux_text_workflow(app, graph, prefix=""):
+    sampler = graph[prefix + "18:7"]["inputs"]
+    assert (sampler["sampler_name"], sampler["cfg"], sampler["scheduler"], sampler["denoise"]) == ("er_sde", 1, "simple", 1)
+    bindings = {(b["node"], b["field"]): (c["id"], b) for c in app["inputs"] for b in c.get("bind", [])}
+    field, binding = bindings[(prefix + "18:17", "value")]
+    info = {"references": [], "prompt_field": field, "prompt": binding["template"], "sampler": sampler["sampler_name"]}
+    if (prefix + "18:7", "steps") not in bindings:
+        info["steps"] = sampler["steps"]
+    aspect = next(c for c in app["inputs"] if c["id"] == "aspect")
+    info["sizes"] = {}
+    for option in aspect["options"]:
+        size = {s["field"]: s["value"] for s in option["sets"] if s["node"] == prefix + "18:6"}
+        info["sizes"][option["value"]] = [size["width"], size["height"]]
+    return info
+
+
 def freefield_owner(a: dict) -> dict:
     owner = a["section"]
     if owner == "utility":
@@ -300,6 +375,8 @@ def freefield_owner(a: dict) -> dict:
             control["options"] = [{"label": o["label"], "value": o["value"]} for o in input_["options"]]
         controls.append(control)
     result = {"owner": owner, "pack": a["pack"], "summary": a["summary"], "inputs": controls}
+    if edit := flux_reference_edit(a):
+        result["reference_edit"] = edit
     if a.get("modes"):
         result["modes"] = a["modes"]
     if a.get("presets"):
@@ -310,7 +387,72 @@ def freefield_owner(a: dict) -> dict:
         [decode] = [k for k, n in graph.items() if n["class_type"] == "VAEDecode"
                     and k.startswith(("edit:", "still:"))]
         result["prerequisite_image"] = {"owner": "image", "task": "impl-flux3-klein", "output_node": decode}
+        if decode == "edit:8":
+            result["prerequisite_image"]["workflow"] = prerequisite_edit(a, graph, controls)
+        else:
+            assert decode == "still:18:8"
+            edit = flux_text_workflow(a, graph, "still:")
+            used = set(re.findall(r"\{(\w+)\}", edit["prompt"])) | {"seed", "aspect"}
+            result["prerequisite_image"]["workflow"] = {
+                "id": a["id"] + "-still", "inputs": [c for c in controls if c["id"] in used],
+                "models": stage_models(a, graph, "still:18:"), "reference_edit": edit,
+            }
     return result
+
+
+def prerequisite_edit(app, graph, controls):
+    sampler = graph[graph["edit:8"]["inputs"]["samples"][0]]["inputs"]
+    reference = graph[sampler["positive"][0]]["inputs"]
+    assert sampler["sampler_name"] == "euler" and sampler["cfg"] == 1 and sampler["latent_image"] == ["edit:17", 2]
+    source = reference["images.image0"][0]
+    first_frame = graph[source]["class_type"] == "ImageFromBatch"
+    if first_frame:
+        assert graph[source]["inputs"]["batch_index"] == 0
+        components = graph[source]["inputs"]["image"][0]
+        source = graph[components]["inputs"]["video"][0]
+    bindings = {(b["node"], b["field"]): (c["id"], b) for c in app["inputs"] for b in c.get("bind", [])}
+    media = bindings[(source, "file" if first_frame else "image")][0]
+    prompt = graph[reference["positive"][0]]["inputs"]["text"]
+    edit = {"references": [media], "steps": sampler["steps"]}
+    used = {media}
+    if first_frame:
+        edit["first_frame"] = True
+        concat = graph[prompt[0]]["inputs"]
+        prefix = graph[concat["string_a"][0]]["inputs"]
+        detail = bindings[(concat["string_b"][0], "value")][0]
+        style = next(c for c in app["inputs"] if any(
+            s["node"] == prefix["string_b"][0] for o in c.get("options", []) for s in o.get("sets", [])))
+        edit["selector"] = style["id"]
+        edit["prompt_options"] = {
+            o["value"]: prefix["string_a"] + prefix["delimiter"] + next(
+                s["value"] for s in o["sets"] if s["node"] == prefix["string_b"][0]
+            ) + concat["delimiter"] + "{" + detail + "}" for o in style["options"]
+        }
+        used.update((detail, style["id"]))
+    else:
+        key = (reference["positive"][0], "text")
+        edit["prompt"] = bindings.get(key, (None, {}))[1].get("template", prompt)
+        used.update(re.findall(r"\{(\w+)\}", edit["prompt"]))
+        for c in app["inputs"]:
+            options = {o["value"]: s["value"] for o in c.get("options", []) for s in o.get("sets", [])
+                       if (s["node"], s["field"]) == key}
+            if options:
+                edit.update(selector=c["id"], prompt_options=options)
+                used.add(c["id"])
+    if ("edit:7", "seed") in bindings:
+        used.add(bindings["edit:7", "seed"][0])
+    else:
+        edit["fixed_seed"] = sampler["seed"]
+    return {"id": app["id"] + "-still", "inputs": [c for c in controls if c["id"] in used],
+            "models": stage_models(app, graph, "edit:"), "reference_edit": edit}
+
+
+def stage_models(app, graph, prefix):
+    files = {graph[prefix + n]["inputs"][key] for n, key in (("1", "unet_name"), ("2", "clip_name"), ("3", "vae_name"))}
+    models = [m for m in app["models"] if Path(m["file"]).name in files]
+    if len(models) != len(files):
+        raise ValueError(f"Unresolved FLUX stage models in {app['id']}")
+    return models
 
 
 def freefield_assets() -> dict:
@@ -320,9 +462,7 @@ def freefield_assets() -> dict:
         raise ValueError("Freefield model lock and catalogue revisions disagree")
     locked = {(m["repo"], m["file"]): m for m in lock["models"]}
     assets = {}
-    for app in freefield_apps():
-        if app["section"] != "image":
-            continue
+    for app in freefield_image_workflows():
         for model in app["models"]:
             repo, file = model["repo"], model["file"]
             m = locked[repo, file]
@@ -338,16 +478,28 @@ def freefield_assets() -> dict:
     return dict(sorted(assets.items()))
 
 
+def freefield_image_workflows():
+    for app in freefield_apps():
+        if app["section"] == "image":
+            yield app
+        elif app["section"] == "video" and "impl-flux3-klein" in app_tasks(app):
+            stage = freefield_owner(app)["prerequisite_image"].get("workflow")
+            if stage:
+                fields = {c["id"] for c in stage["inputs"]}
+                yield {**stage, "section": "image", "pack": app["pack"],
+                       "test": {k: v for k, v in app["test"].items() if k in fields}}
+
+
 def freefield_manifest() -> dict:
     """Build one native lab baseline per still workflow with available input roles."""
     sys.path.insert(0, str(ROOT / "backend"))
     from studio.engine.catalogue import ENTRIES, FREEFIELD_SHARED
 
     workloads, cases = {}, []
-    for app in freefield_apps():
+    for app in freefield_image_workflows():
         name = app["id"]
         # These require three views of one identity or a brush mask matched to each scene.
-        if app["section"] != "image" or name in ("character-3", "inpaint"):
+        if name in ("character-3", "inpaint", "mixed-media-still"):
             continue
         controls = {i["id"]: i for i in app["inputs"]}
         images = [field for field, i in controls.items() if i["type"] == "image"]
@@ -363,10 +515,15 @@ def freefield_manifest() -> dict:
             stem = Path(model["file"]).stem.lower()
             entry = ENTRIES[FREEFIELD_SHARED.get(stem, f"freefield-{stem}")]
             files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
+        edit = app.get("reference_edit") or flux_reference_edit(app)
+        if edit:
+            for dependency in ("flux3-config", "flux3-tokenizer"):
+                entry = ENTRIES[dependency]
+                files.append(f"{entry.dir}/{entry.files[0]}")
         requires = {"files": files}
         if any(m.get("gated") for m in app["models"]):
             requires["gated"] = True
-        if name != "depth-map":
+        if name not in ("depth-map", "remove-bg") and not edit:
             requires["implementation"] = f"freefield.{name}"
         contract = {"kind": "image", "count": 1}
         if name == "photodump":
@@ -391,6 +548,9 @@ def freefield_manifest() -> dict:
         elif name == "photodump":
             cases.append({"id": "photodump-beach", "workload": key, "role": "candidate",
                           "candidate": "beach-aesthetic", "request": {"aesthetic": "Beach trip"}})
+        elif edit and "steps" in controls and (steps := controls["steps"]["min"]) != request.get("steps", controls["steps"]["default"]):
+            cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",
+                          "candidate": "minimum-upstream-steps", "request": {"steps": steps}})
     return {"about": "Freefield native still workflows with per-entry requests and model requirements.",
             "baseline_env": {"STUDIO_COMPILE": "0"}, "workloads": workloads, "cases": cases}
 

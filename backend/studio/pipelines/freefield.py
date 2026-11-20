@@ -1,17 +1,23 @@
 """Still-image jobs from neuregex/freefield at the lab's pinned revision."""
 
+import json
+import re
+import secrets
+from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
-from typing import Literal
+from typing import ClassVar, Literal
 
 import numpy as np
 import torch
 from PIL import Image, ImageOps
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationInfo, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationInfo, create_model, model_validator
 
-from studio.engine import moge3
+from studio.engine import birefnet, flux3, moge3
 from studio.engine.catalogue import CODE, ENTRIES
 from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
+from studio.settings import REPO_ROOT
 
 
 class Request(BaseModel):
@@ -74,6 +80,163 @@ class DepthRequest(ImageRequest):
             raise ValueError("Saved MoGe model identity differs from the installed workflow")
         moge3.check(Path(info.context["models_dir"]), "moge2-vitl")
         return self
+
+
+class MatteRequest(ImageRequest):
+    model_sha256: str = ENTRIES[birefnet.NAME].sha256
+
+    @model_validator(mode="after")
+    def dependencies(self, info: ValidationInfo):
+        if self.model_sha256 != ENTRIES[birefnet.NAME].sha256:
+            raise ValueError("Saved BiRefNet identity differs from the pinned workflow")
+        birefnet.checkpoint(Path(info.context["models_dir"]))
+        return self
+
+
+class RemoveBackground:
+    name = "freefield.remove-bg"
+    Request = MatteRequest
+
+    @torch.inference_mode()
+    def run(self, req, ctx):
+        ctx.check_cancel()
+        source = req.rgb()
+        model = ctx.engine.get(birefnet.NAME)
+        rgb = torch.from_numpy(np.array(source)).permute(2, 0, 1).unsqueeze(0).to("cuda", torch.float32)
+        pixels = torch.nn.functional.interpolate(rgb, size=(1024, 1024), mode="bicubic", antialias=True)
+        ctx.progress(0.15)
+        ctx.check_cancel()
+        logits = model(pixels.round().clamp_(0, 255).div_(255))
+        ctx.check_cancel()
+        alpha = torch.nn.functional.interpolate(logits, size=(source.height, source.width), mode="bicubic")
+        source.putalpha(Image.fromarray((alpha[0, 0].sigmoid() * 255).byte().cpu().numpy()))
+        return [Output(image=source, seed=None, parents=[req.image], params=req.model_dump())]
+
+
+class ReferenceEditRequest(Request):
+    workflow: ClassVar[dict]
+    seed: int = Field(-1, ge=-1, le=2**53 - 1)
+    model_sha256: dict[str, str] = Field(default_factory=lambda: {
+        name: ENTRIES[name].sha256 for name in flux3.FILES
+    })
+    _sources: list[ArtifactRef] = PrivateAttr()
+
+    @model_validator(mode="after")
+    def validate_inputs(self, info: ValidationInfo):
+        self._sources = []
+        controls = {c["id"]: c for c in self.workflow["inputs"]}
+        for field in self.workflow["reference_edit"]["references"]:
+            control = controls[field]
+            ref = artifact(info, getattr(self, field), control["type"], field)
+            if not ref.path.is_file():
+                raise ValueError(f"{field}: source file is missing")
+            limit = control.get("limits", {}).get("max_mb")
+            if limit and ref.path.stat().st_size > limit * 1024**2:
+                raise ValueError(f"{field}: source exceeds {limit} MB")
+            if seconds := control.get("limits", {}).get("seconds"):
+                from studio.storage import probe
+                if not seconds[0] <= probe(ref.path)["duration"] <= seconds[1]:
+                    raise ValueError(f"{field}: expected a clip of {seconds[0]} to {seconds[1]} seconds")
+            self._sources.append(ref)
+        for control in self.workflow["inputs"]:
+            value = getattr(self, control["id"])
+            if control.get("required") and isinstance(value, str) and not value.strip():
+                raise ValueError(f"{control['label']} is required")
+            if control.get("multiple") and len(value) != len(set(value)):
+                raise ValueError(f"{control['label']} contains duplicate selections")
+        if self.model_sha256 != {key: ENTRIES[key].sha256 for key in flux3.FILES}:
+            raise ValueError("Saved FLUX model identity differs from the pinned workflow")
+        flux3.paths(Path(info.context["models_dir"]), verify=False)
+        if self.seed == -1:
+            self.seed = secrets.randbelow(2**32)
+        return self
+
+    def prompts(self):
+        edit = self.workflow["reference_edit"]
+        if "aesthetics" in edit:
+            templates = edit["aesthetics"][self.aesthetic]
+        elif "selector" in edit:
+            templates = [edit["prompt_options"][getattr(self, edit["selector"])]]
+        elif edit["prompt"] is not None:
+            templates = [edit["prompt"]]
+        else:
+            return [getattr(self, edit["prompt_field"])]
+        values = self.model_dump()
+        for control in self.workflow["inputs"]:
+            if multiple := control.get("multiple"):
+                picked = values[control["id"]]
+                values[control["id"]] = (multiple.get("prefix", "") + multiple.get("join", ", ").join(picked)
+                                         + multiple.get("suffix", "")) if picked else ""
+        prompts = []
+        for template in templates:
+            text = re.sub(r"\{([a-z][a-z0-9_]*)\}", lambda m: str(values[m[1]]), template)
+            text = re.sub(r",\s*,+", ",", re.sub(r"\s+,", ",", text))
+            prompts.append(re.sub(r"\s{2,}", " ", text).strip().rstrip(","))
+        return prompts
+
+    def output_size(self):
+        edit = self.workflow["reference_edit"]
+        if "sizes" in edit:
+            return tuple(round(side // 16 * getattr(self, "resolution", 1)) * 16 for side in edit["sizes"][self.aspect])
+        return edit.get("output_size")
+
+
+class ReferenceEdit:
+    def __init__(self, workflow):
+        self.name = "freefield." + workflow["id"]
+        edit = workflow["reference_edit"]
+        fields = {"seed": (Literal[edit["fixed_seed"]], edit["fixed_seed"])} if "fixed_seed" in edit else {}
+        if "steps" in edit:
+            fields["steps"] = Literal[edit["steps"]], edit["steps"]
+        for c in workflow["inputs"]:
+            if c["id"] == "seed":
+                continue
+            default = c.get("default", ... if c.get("required") else "")
+            if c["type"] in ("image", "video"):
+                field = int, Field(gt=0)
+            elif c["type"] == "slider":
+                field = int, Field(default, ge=c["min"], le=c["max"], multiple_of=c["step"])
+            elif c["type"] == "select":
+                allowed = Literal[tuple(option["value"] for option in c["options"])]
+                field = (list[allowed], Field(default, max_length=c["multiple"].get("max"))) if c.get("multiple") else (allowed, default)
+            else:
+                field = str, default
+            fields[c["id"]] = field
+        self.Request = create_model("Freefield" + workflow["id"].title().replace("-", ""), __base__=ReferenceEditRequest, **fields)
+        self.Request.workflow = workflow
+
+    def run(self, req, ctx):
+        ctx.check_cancel()
+        pictures = []
+        for source in req._sources:
+            if source.kind == "video":
+                from studio.panorama_media import VideoReader
+                with ExitStack() as stack:
+                    pictures.append(VideoReader(source.path, stack).following[1])
+            else:
+                with Image.open(source.path) as im:
+                    pictures.append(ImageOps.exif_transpose(im).convert("RGB"))
+        models = ctx.engine.get(flux3.NAME)
+        parents = [getattr(req, key) for key in req.workflow["reference_edit"]["references"]]
+        prompts = req.prompts()
+        outputs = []
+        for i, prompt in enumerate(prompts):
+            step = replace(ctx, progress=lambda value, index=i: ctx.progress((index + value) / len(prompts)))
+            image = models.edit(prompt, pictures, req.steps, req.seed, step, req.output_size(),
+                                req.workflow["reference_edit"].get("sampler", "euler"))
+            outputs.append(Output(image=image, seed=req.seed, parents=parents, params=req.model_dump()))
+        return outputs
+
+
+def reference_edits():
+    inventory = json.loads((REPO_ROOT / "docs/lab/inventory.json").read_bytes())
+    workflows = []
+    for app in inventory["freefield"]["apps"]:
+        if "reference_edit" in app:
+            workflows.append(ReferenceEdit(app))
+        if stage := app.get("prerequisite_image", {}).get("workflow"):
+            workflows.append(ReferenceEdit(stage))
+    return workflows
 
 
 def render_map(geometry, mode):

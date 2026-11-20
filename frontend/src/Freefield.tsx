@@ -33,6 +33,7 @@ interface Entry {
   presets?: { id: string; label: string }[]
   modes?: string[]
   models: { file: string }[]
+  prerequisite_image?: { workflow?: { id: string; inputs: Control[]; models: { file: string }[] } }
 }
 export interface FreefieldDraft {
   id: string
@@ -61,7 +62,11 @@ interface Props {
 }
 
 export function Freefield(props: Props) {
-  const entry = entries.find(e => e.id === props.draft.id) ?? entries[0]
+  const entry = entries.find(e => e.id === props.draft.id || e.prerequisite_image?.workflow?.id === props.draft.id) ?? entries[0]
+  const stage = entry.prerequisite_image?.workflow
+  const isStage = !!stage && props.draft.id === stage.id
+  const workflow = isStage ? { ...entry, ...stage, name: entry.name + ' · 준비 이미지', presets: [],
+    summary: '영상에 사용할 준비 이미지를 생성합니다.' } : entry
   const groupIds = entry.owner === 'video' ? inventory.freefield.video_tabs
     : entry.owner === 'smoke' ? { smoke: inventory.smoke.freefield.map(e => e.id) } : inventory.freefield.categories
   const choose = (id: string) => props.setDraft({ id, values: {} })
@@ -86,8 +91,13 @@ export function Freefield(props: Props) {
         </label>
         {entry.modes?.map(id => <Button key={id} variant="outline" disabled={id === entry.id}
           onClick={() => choose(id)}>{entries.find(e => e.id === id)?.name}</Button>)}
+        {stage && <Button variant="outline" onClick={() => {
+          const target = isStage ? entry : stage
+          props.setDraft({ id: target.id, values: Object.fromEntries(target.inputs
+            .filter(c => c.id in props.draft.values).map(c => [c.id, props.draft.values[c.id]])) })
+        }}>{isStage ? '영상 워크플로' : '준비 이미지 만들기'}</Button>}
       </nav>
-      <Workflow key={entry.id} entry={entry} {...props} />
+      <Workflow key={workflow.id} entry={workflow} {...props} />
     </div>
   </div>
 }
