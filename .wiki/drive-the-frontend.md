@@ -28,6 +28,8 @@ the prompts in it are ones the agent wrote.
 
 ## Video footage
 
+When porting a workflow, follow its structure and the purpose of each input. Keep the model or adapter that supplies the requested capability. A compatible installed base can be reused after checking its inputs and testing the result. File hashes identify what ran. For CrossView, the dedicated component is Cseti's CrossView-Warp LoRA. The source video and audio supply the reference, and the depth-warped camera shot supplies the guide.
+
 Never create or use mock videos, including in tests, benchmarks, previews and app verification. Obtain a real clip from a Studio video generation job using an agent-authored prompt, or use footage the user explicitly supplies for the task. Keep its provenance and file hash with the run. For generated footage, keep the pipeline, job ID, seed and parent artifact IDs.
 
 The Panorama timeline check previously used a generated clock pattern and a tone. A camera pan over a single illustration also leaves the subject stationary. Neither exercises motion in the source video. Withdraw results that depend on such stand-ins and rerun them with genuine footage. When the source is missing, record the check as pending.
