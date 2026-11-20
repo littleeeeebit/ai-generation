@@ -13,7 +13,7 @@ from pathlib import Path
 
 import psutil
 
-from image_benchmark import prepare, run_folder
+from image_benchmark import SCENES, prepare, run_folder
 from lab import scratch_models
 from verify_panorama_local import native_backend
 
@@ -28,7 +28,8 @@ def run(shared, surface, paths):
     head, environment, scope, browser, output = (os.environ["WIKI_VERIFICATION_" + k] for k in shared.VERIFICATION_ENV)
     assert browser == "playwright-chromium" and environment and scope
     run_id = os.environ.get("STUDIO_WORLD_COHORT", "world-" + head[:12])
-    folder, sources = prepare(run_id)
+    recipes = Path(os.environ.get("STUDIO_WORLD_SCENES", SCENES)).resolve()
+    folder, sources = prepare(run_id, recipes)
     assert folder == run_folder(run_id)
     case = surface + "-upstream"
     results = repo / "artifacts/panorama-world/results"
@@ -84,7 +85,7 @@ def run(shared, surface, paths):
         assert Path(api_process.exe()).resolve() == Path(sys.executable).resolve()
         assert Path(api_process.environ()["STUDIO_DATA_DIR"]).resolve() == data
         api = f"http://127.0.0.1:{port}"
-        runtime.command([sys.executable, "tools/image_benchmark.py", "--run", run_id, "--case", case,
+        runtime.command([sys.executable, "tools/image_benchmark.py", "--run", run_id, "--scenes", str(recipes), "--case", case,
                          "--side", "512", "--api", api, "--data", str(data), "--",
                          node, "tools/verify_panorama_world.mjs", *(["--desktop"] if desktop else [])], timeout=10800)
         runtime.command([sys.executable, "tools/panorama_world_results.py", run_id, case])
