@@ -32,7 +32,7 @@ from pathlib import Path
 from fetch_mica import download  # the same streamed, hash-checked download
 from huggingface_hub import hf_hub_download
 from studio import settings as settings_mod
-from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, STAMP, Civitai, Code
+from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, FREEFIELD_USES, STAMP, Civitai, Code
 from studio.engine.comic_dependencies import valid
 
 
@@ -73,8 +73,7 @@ def main() -> None:
     args = ap.parse_args()
     if "freefield" in args.names:
         names = [n for n in args.names if n != "freefield"]
-        args.names = list(dict.fromkeys(names + [n for n, e in ENTRIES.items()
-                                                if e.dir.startswith(("freefield/", "tokenizers/flux3", "tokenizers/qwen2509"))]))
+        args.names = list(dict.fromkeys([*names, *FREEFIELD_USES, "moge3-code"]))
     unknown = [n for n in args.names if n not in ENTRIES and n not in CIVITAI and n not in CODE]
     if unknown:
         ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CIVITAI, *CODE])}")

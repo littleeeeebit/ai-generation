@@ -290,6 +290,18 @@ def freefield_groups(name: str) -> dict[str, list[str]]:
 
 
 def flux_reference_edit(app: dict) -> dict | None:
+    if app["id"] in ("create-image", "moss-image"):
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        gen = graph["18:11"]["inputs"]
+        writer = {k.removeprefix("sampling_mode."): v for k, v in gen.items() if k.startswith("sampling_mode.")}
+        writer.update(system=graph["18:14"]["inputs"]["value"], max_length=gen["max_length"])
+        if app["id"] == "create-image":
+            edit = flux_text_workflow(app, graph)
+        else:
+            assert graph["18:24"]["inputs"]["switch"] is False
+            edit = {"engine": "moss", "references": [], "prompt_field": "prompt", "prompt": None}
+        edit["writer"] = writer
+        return edit
     if app["id"] in ("angles", "shots", "whats-next", "relight", "zooms"):
         graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
         sampler = graph["10:3"]["inputs"]
@@ -307,12 +319,15 @@ def flux_reference_edit(app: dict) -> dict | None:
         return None
     graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
     kinds = {node["class_type"] for node in graph.values()}
-    if app["id"] in ("inpaint", "expand-image"):
+    if app["id"] in ("inpaint", "expand-image", "face-swap"):
         controls = {control["id"]: control for control in app["inputs"]}
         field = "instruction" if app["id"] == "inpaint" else "details"
         edit = {"references": [c["id"] for c in app["inputs"] if c["type"] == "image"],
                 "prompt": controls[field]["bind"][0]["template"], "prompt_field": field}
-        if field == "instruction":
+        if app["id"] == "face-swap":
+            assert graph["fm_find"]["inputs"]["detector_variant"] == "both" and graph["fm_mask"]["inputs"]["regions"] == "all"
+            edit["face_model"] = "freefield-" + Path(graph["fm_model"]["inputs"]["model_name"]).stem
+        elif field == "instruction":
             edit["grow"] = graph["ip_grow"]["inputs"]["expand"]
         else:
             edit["padding"] = {}
@@ -546,7 +561,10 @@ def freefield_manifest() -> dict:
             files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
         edit = app.get("reference_edit") or flux_reference_edit(app)
         if edit:
-            dependencies = ("qwen2509-configs",) if edit.get("engine") == "qwen2509" else ("flux3-config", "flux3-tokenizer")
+            dependencies = (("moss-configs",) if edit.get("engine") == "moss" else
+                            ("qwen2509-configs",) if edit.get("engine") == "qwen2509" else ("flux3-config", "flux3-tokenizer"))
+            if name == "create-image":
+                dependencies += ("moss-configs",)
             for dependency in dependencies:
                 entry = ENTRIES[dependency]
                 files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
@@ -578,6 +596,10 @@ def freefield_manifest() -> dict:
         elif name == "photodump":
             cases.append({"id": "photodump-beach", "workload": key, "role": "candidate",
                           "candidate": "beach-aesthetic", "request": {"aesthetic": "Beach trip"}})
+        elif edit and "writer" in edit:
+            field = "rewrite" if name == "moss-image" else "expand"
+            cases.append({"id": f"{name}-caption", "workload": key, "role": "candidate",
+                          "candidate": "upstream-prompt-rewriting", "request": {field: True}})
         elif edit and edit.get("engine") == "qwen2509":
             control = next(c for c in app["inputs"] if c["type"] == "select")
             field = control["id"]

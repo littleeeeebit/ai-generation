@@ -73,6 +73,7 @@ try {
           if ((await choice.getAttribute('aria-pressed') === 'true') !== value.includes(option.value)) await choice.click()
         }
       } else if (c.type === 'select') await field.selectOption(String(value))
+      else if (c.type === 'toggle') await field.setChecked(value)
       else await field.fill(String(value))
     }
   }

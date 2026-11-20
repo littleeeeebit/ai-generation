@@ -39,7 +39,7 @@ def paths(folder, names, verify=False):
 
 def load_fp8(model, path, encoder=False):
     """Preserve original FP8 linear weights and scalar scales. Ampere computes in BF16."""
-    with safe_open(str(path), framework="pt", device="cpu") as source:
+    with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
         names = {}
         for key in source.keys():
             if key in {"scaled_fp8", "lm_head.weight"} or key.endswith((".scale_input", ".scale_weight")):

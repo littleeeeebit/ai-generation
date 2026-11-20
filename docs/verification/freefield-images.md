@@ -48,6 +48,10 @@ AI Influencer Photo jobs 37, 39 and 41 used the same three redraws. All three ou
 
 Billboard jobs 43 and 45 finished. The browser lost its connection during job 47, and the backend exited before recording an output. The repeat used block prefetch with the CPU weights retained and a 0.58 allocator fraction. Jobs 49, 51 and 53 each show the original character and scene on an illuminated skyscraper display above a nighttime plaza. The three results opened in the browser and restored their saved requests. The GPU reserved 3.08–3.10 GiB. Job 49 took 336.5 seconds including loading the models. The two warm jobs took 50.7 and 64.9 seconds. The individual receipts and comparison are in `billboard-browser-stream`.
 
+## Expand Image
+
+Browser jobs 55, 57 and 59 expanded the three 1024 × 1024 redraws to 1408 × 1408. Each result opened and restored its saved request. The extension continues the original scene on all four sides. The observatory and ferry have a visible square join between the original and generated regions. Both fail the workflow's seamless-extension goal. The full PNGs and comparison are in `expand-image-browser-stream`.
+
 ## Brick Toy through the FLUX reference-edit workflow
 
 Browser jobs 31, 33 and 35 each restored their saved request after opening the result. All three used the pinned FLUX.3 Klein INT8 transformer, Qwen3-VL 4B INT8 text encoder and full FLUX.2 VAE. The run used seed 1, 16 Euler steps, a 1 MP reference, and the upstream Brick Toy prompt with empty extra direction.

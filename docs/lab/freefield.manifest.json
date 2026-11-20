@@ -431,10 +431,18 @@
      "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors",
-     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors"
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+     "tokenizers/flux3/config.json",
+     "tokenizers/flux3/tokenizer.json",
+     "diffusion_models/moss-image/transformer/config.json",
+     "diffusion_models/moss-image/text_encoder/config.json",
+     "diffusion_models/moss-image/vae/config.json",
+     "diffusion_models/moss-image/scheduler/scheduler_config.json",
+     "diffusion_models/moss-image/tokenizer/chat_template.jinja",
+     "diffusion_models/moss-image/tokenizer/tokenizer.json",
+     "diffusion_models/moss-image/tokenizer/tokenizer_config.json"
     ],
-    "gated": true,
-    "implementation": "freefield.create-image"
+    "gated": true
    }
   },
   "freefield-depth-map": {
@@ -540,10 +548,11 @@
      "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors",
-     "freefield/Comfy-Org/mediapipe/detection/mediapipe_face_fp32.safetensors"
+     "freefield/Comfy-Org/mediapipe/detection/mediapipe_face_fp32.safetensors",
+     "tokenizers/flux3/config.json",
+     "tokenizers/flux3/tokenizer.json"
     ],
-    "gated": true,
-    "implementation": "freefield.face-swap"
+    "gated": true
    },
    "image_input": "image",
    "additional_image_inputs": [
@@ -997,9 +1006,15 @@
     "files": [
      "diffusion_models/moss-image/diffusion_models/moss_image_sft_int8_convrot.safetensors",
      "freefield/Comfy-Org/MOSS-Image/text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
-     "diffusion_models/moss-image/vae/flux2-vae_small.safetensors"
-    ],
-    "implementation": "freefield.moss-image"
+     "diffusion_models/moss-image/vae/flux2-vae_small.safetensors",
+     "diffusion_models/moss-image/transformer/config.json",
+     "diffusion_models/moss-image/text_encoder/config.json",
+     "diffusion_models/moss-image/vae/config.json",
+     "diffusion_models/moss-image/scheduler/scheduler_config.json",
+     "diffusion_models/moss-image/tokenizer/chat_template.jinja",
+     "diffusion_models/moss-image/tokenizer/tokenizer.json",
+     "diffusion_models/moss-image/tokenizer/tokenizer_config.json"
+    ]
    }
   },
   "freefield-mural": {
@@ -1877,6 +1892,15 @@
    "role": "baseline"
   },
   {
+   "id": "create-image-caption",
+   "workload": "freefield-create-image",
+   "role": "candidate",
+   "candidate": "upstream-prompt-rewriting",
+   "request": {
+    "expand": true
+   }
+  },
+  {
    "id": "depth-map-default",
    "workload": "freefield-depth-map",
    "role": "baseline"
@@ -1936,6 +1960,15 @@
    "id": "face-swap-default",
    "workload": "freefield-face-swap",
    "role": "baseline"
+  },
+  {
+   "id": "face-swap-8-steps",
+   "workload": "freefield-face-swap",
+   "role": "candidate",
+   "candidate": "minimum-upstream-steps",
+   "request": {
+    "steps": 8
+   }
   },
   {
    "id": "fashion-factory-default",
@@ -2212,6 +2245,15 @@
    "id": "moss-image-default",
    "workload": "freefield-moss-image",
    "role": "baseline"
+  },
+  {
+   "id": "moss-image-caption",
+   "workload": "freefield-moss-image",
+   "role": "candidate",
+   "candidate": "upstream-prompt-rewriting",
+   "request": {
+    "rewrite": true
+   }
   },
   {
    "id": "mural-default",

@@ -78,7 +78,8 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
     pipelines = freefield.reference_edits()
     adapters = {p.Request.workflow["reference_edit"]["adapter"] for p in pipelines
                 if "adapter" in p.Request.workflow["reference_edit"]}
-    for key in (*freefield.flux3.FILES, *freefield.qwen2509.BASE, *adapters):
+    for key in (*freefield.flux3.FILES, *freefield.qwen2509.BASE, *adapters, "moss-sft-int8",
+                "moss-vae", "moss-configs", freefield.freefield_text.MOSS_WRITER, freefield.freefield_face.NAME):
         entry = ENTRIES[key]
         for file in entry.files:
             target = tmp_path / entry.dir / entry.saved(file)
@@ -100,6 +101,12 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
         if app["id"] == "moodboard":
             assert [req.style1, req.style2, req.style3] == [1, 2, 3] and req.output_size() == (1248, 832)
     assert prompts.pop("inpaint") == ["a red scarf. Keep the rest of the image exactly the same."]
+    assert prompts.pop("face-swap") == [
+        "Give this person exactly the face of the person in image 1: the same eyes, nose, mouth, brows "
+        "and face shape as image 1. Keep this photo's own hairline and hair; match its head angle, "
+        "expression, lighting and skin tone."
+    ]
+    assert prompts.pop("create-image") == prompts.pop("moss-image") == ["a red bicycle against a white wall"]
     close = "将镜头转为特写镜头 Turn the camera to a close-up."
     assert prompts.pop("shots") == prompts.pop("zooms") == [close]
     assert prompts.pop("angles") == ["将镜头向左旋转45度 Rotate the camera 45 degrees to the left."]

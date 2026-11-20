@@ -141,15 +141,19 @@ def reference_pixels(image):
     return torch.from_numpy(np.array(image)).permute(2, 0, 1)[None].float().div_(255)
 
 
-def masked_canvas(pictures, edit, direction=None):
-    from scipy.ndimage import correlate1d, generate_binary_structure, grey_dilation
-
-    image = pictures[0]
+def megapixel_canvas(image):
     scale = math.sqrt(1024**2 / (image.width * image.height))
     size = tuple(round(side * scale / 16) * 16 for side in image.size)
     if min(size) < 16:
         raise ValueError("Source aspect ratio leaves less than one latent patch")
-    image = image.resize(size, Image.Resampling.LANCZOS)
+    return image.resize(size, Image.Resampling.LANCZOS)
+
+
+def masked_canvas(pictures, edit, direction=None):
+    from scipy.ndimage import correlate1d, generate_binary_structure, grey_dilation
+
+    image = megapixel_canvas(pictures[0])
+    size = image.size
     if "grow" in edit:
         red = np.array(pictures[1].getchannel("R").resize(size, Image.Resampling.BILINEAR), dtype=np.float32) / 255
         for _ in range(edit["grow"]):

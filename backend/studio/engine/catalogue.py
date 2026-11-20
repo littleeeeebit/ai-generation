@@ -369,6 +369,7 @@ ENTRIES["qwen2509-configs"] = Entry(
     "tokenizers/qwen2509",
 )
 FREEFIELD_USES["qwen2509-configs"] = FREEFIELD_USES["freefield-qwen_image_edit_2509_fp8_e4m3fn"]
+FREEFIELD_USES["moss-configs"] = ("freefield.create-image", "freefield.moss-image")
 
 
 @dataclass(frozen=True)
@@ -459,7 +460,7 @@ def specs(s: Settings) -> list[Spec]:
     wan_parts = ("wan22-high", "wan22-low", "wan22-umt5", "wan21-vae")
     return [
         *(fetched(name, Path(ENTRIES[name].files[0]).name, "image")
-          for name in FREEFIELD_USES if name not in FREEFIELD_SHARED.values()),
+          for name in FREEFIELD_USES if name not in FREEFIELD_SHARED.values() and name != "moss-configs"),
         *(fetched(name, title, "image", ("panorama.edit",), "qwen-image-2.1" if name == "qwen21-transformer" else None)
           for name, title in (("qwen21-transformer", "Qwen-Image 2.1 (INT8 ConvRot)"),
                               ("qwen21-encoder", "Qwen3-VL 8B (INT8 ConvRot)"),

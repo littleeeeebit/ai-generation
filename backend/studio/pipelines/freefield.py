@@ -13,7 +13,7 @@ import torch
 from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationInfo, create_model, model_validator
 
-from studio.engine import birefnet, flux3, moge3, qwen2509
+from studio.engine import birefnet, flux3, freefield_face, freefield_text, moge3, qwen2509
 from studio.engine.catalogue import CODE, ENTRIES
 from studio.pipelines.anima_base import artifact
 from studio.pipelines.base import ArtifactRef, Output
@@ -120,6 +120,7 @@ class ReferenceEditRequest(Request):
         name: ENTRIES[name].sha256 for name in flux3.FILES
     })
     _sources: list[ArtifactRef] = PrivateAttr()
+    _models_dir: Path = PrivateAttr()
 
     @model_validator(mode="after")
     def validate_inputs(self, info: ValidationInfo):
@@ -146,12 +147,19 @@ class ReferenceEditRequest(Request):
                 raise ValueError(f"{control['label']} contains duplicate selections")
         edit = self.workflow["reference_edit"]
         folder = Path(info.context["models_dir"])
+        self._models_dir = folder
         if self.model_sha256 != self.__class__.model_fields["model_sha256"].get_default(call_default_factory=True):
             raise ValueError("Saved model identity differs from the pinned workflow")
         if edit.get("engine") == "qwen2509":
             qwen2509.paths(folder, (*qwen2509.BASE, edit["adapter"]))
+        elif edit.get("engine") == "moss":
+            qwen2509.paths(folder, ("moss-sft-int8", "moss-vae", "moss-configs", freefield_text.MOSS_WRITER))
         else:
             flux3.paths(folder, verify=False)
+            if "face_model" in edit:
+                qwen2509.paths(folder, [edit["face_model"]])
+            if "writer" in edit and self.expand:
+                qwen2509.paths(folder, (freefield_text.FLUX_WRITER, "moss-configs"))
         if self.seed == -1:
             self.seed = secrets.randbelow(2**32)
         return self
@@ -199,12 +207,22 @@ class ReferenceEdit:
             }
             revision = ENTRIES[qwen2509.CONFIG].revision
             fields["config_revision"] = Literal[revision], revision
+        elif "writer" in edit:
+            keys = (("moss-sft-int8", "moss-vae", freefield_text.MOSS_WRITER) if edit.get("engine") == "moss"
+                    else (*flux3.FILES, freefield_text.FLUX_WRITER))
+            fields["model_sha256"] = dict[str, str], {key: ENTRIES[key].sha256 for key in keys}
+            revision = ENTRIES["moss-configs"].revision
+            fields["config_revision"] = Literal[revision], revision
+        elif "face_model" in edit:
+            fields["model_sha256"] = dict[str, str], {key: ENTRIES[key].sha256 for key in (*flux3.FILES, edit["face_model"])}
         for c in workflow["inputs"]:
             if c["id"] == "seed":
                 continue
             default = c.get("default", ... if c.get("required") else "")
             if c["type"] in ("image", "video"):
                 field = int, Field(gt=0)
+            elif c["type"] == "toggle":
+                field = bool, default
             elif c["type"] == "slider":
                 field = int, Field(default, ge=c["min"], le=c["max"], multiple_of=c["step"])
             elif c["type"] == "select":
@@ -233,12 +251,27 @@ class ReferenceEdit:
             model = ctx.engine.get(qwen2509.NAME)
             image = model.edit(pictures[0], req.prompts()[0], edit["adapter"], edit["strength"], req.steps, req.seed, ctx)
             return [Output(image=image, seed=req.seed, parents=parents, params=req.model_dump())]
-        models = ctx.engine.get(flux3.NAME)
+        prompts = req.prompts()
+        if edit.get("engine") == "moss":
+            writer = ctx.engine.get(freefield_text.MOSS_WRITER)
+            text = writer.caption(prompts[0], edit["writer"], ctx.check_cancel) if req.rewrite else prompts[0]
+            positive, negative = writer.encode(text), writer.encode("")
+            del writer
+            image = ctx.engine.get(freefield_text.MOSS).draw(positive, negative, req, ctx)
+            return [Output(image=image, seed=req.seed, params=req.model_dump())]
+        if "writer" in edit and req.expand:
+            writer = ctx.engine.get(freefield_text.FLUX_WRITER)
+            prompts = [writer.caption(prompts[0], edit["writer"], ctx.check_cancel)]
+            del writer
         canvas = mask = None
-        if "grow" in edit or "padding" in edit:
+        if "face_model" in edit:
+            canvas = flux3.megapixel_canvas(pictures[0])
+            mask = freefield_face.mask(canvas, req._models_dir)
+            pictures = [pictures[1]]
+        elif "grow" in edit or "padding" in edit:
             canvas, mask = flux3.masked_canvas(pictures, edit, getattr(req, "direction", None))
             pictures = [canvas]
-        prompts = req.prompts()
+        models = ctx.engine.get(flux3.NAME)
         outputs = []
         for i, prompt in enumerate(prompts):
             step = replace(ctx, progress=lambda value, index=i: ctx.progress((index + value) / len(prompts)))
