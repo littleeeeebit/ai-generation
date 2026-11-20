@@ -5,19 +5,29 @@ import hashlib
 import json
 import re
 import subprocess
+import tempfile
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from verify_world_packet import review_files
+
 REPO = Path(__file__).resolve().parents[1]
-PACKET = "docs/verification/evidence/panorama-timeline"
+RUN = "panorama-timeline-r1-20261120"
+ARCHIVE = Path("results/panorama-timeline") / RUN / (RUN + ".zip")
+REPORT = "docs/verification/panorama-timeline.md"
+OUTPUT_PATHS = ("docs/verification/evidence/panorama-timeline/*", "artifacts/review/results/panorama-timeline/*",
+                "docs/lab/results/panorama-women-walking-*", "docs/lab/results/panorama-timeline-*")
 TESTS = ["backend/tests/test_panorama_timeline.py", "backend/tests/test_timeline_evidence.py"]
 INPUTS = ["backend", "frontend", "tools", "assets", "docs/lab", "requirements.txt", "verification.json", ".gitattributes"]
+# These files consume results after the editor and lab jobs finish. The candidate rechecks their observations.
+INPUTS += [":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
+           ":(exclude)backend/tests/test_timeline_evidence.py", ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"]
 DIGEST = re.compile("[0-9a-f]{64}")
 
 
 def selected(paths, catalog):
     patterns = {p for flow in catalog if flow["id"].startswith("panorama-timeline-") for p in flow["paths"]}
-    patterns.update([*TESTS, PACKET + "/*", "docs/verification/panorama-timeline.md", "verification.json"])
+    patterns.update([*TESTS, *OUTPUT_PATHS, REPORT, "tools/verify_timeline_packet.py", "tools/verify_world_packet.py", "verification.json"])
     return any(fnmatchcase(path, pattern) for path in paths for pattern in patterns)
 
 
@@ -100,20 +110,37 @@ def equivalent(head, candidate):
     subprocess.run(["git", "--no-replace-objects", "diff", "--quiet", head, candidate, "--", *INPUTS], cwd=REPO, check=True)
 
 
-def check(candidate):
-    def read(path):
-        return json.loads(subprocess.check_output(["git", "--no-replace-objects", "show", f"{candidate}:{path}"], cwd=REPO))
+def load_archive(candidate, packet=None):
+    return review_files(REPO, candidate, "Timeline", REPORT, ARCHIVE, OUTPUT_PATHS, packet)
 
-    catalog = {f["id"]:f for f in read("verification.json")["flows"]}
-    lab = read(f"{PACKET}/lab.json")
+
+def measure_frames(path):
+    from imageio_ffmpeg import get_ffmpeg_exe
+
+    hashes = subprocess.check_output([get_ffmpeg_exe(), "-v", "error", "-i", str(path), "-map", "0:v:0",
+                                      "-f", "framehash", "-hash", "sha256", "-"]).decode()
+    frames = [line.split(",")[-1].strip() for line in hashes.splitlines() if not line.startswith("#")]
+    assert len(frames) == len(set(frames)) == 124 and all(DIGEST.fullmatch(h) for h in frames)
+    return dict(frames=len(frames), distinct_frames=len(set(frames)),
+                frames_sha256=hashlib.sha256("".join(frames).encode("ascii")).hexdigest())
+
+
+def check(candidate, packet=None):
+    files = load_archive(candidate, packet)
+    registration = subprocess.check_output(["git", "--no-replace-objects", "show", f"{candidate}:verification.json"], cwd=REPO)
+    catalog = {f["id"]: f for f in json.loads(registration)["flows"]}
+    lab = json.loads(files["lab.json"])
     entries = [f"{lab['run']}-browser/{surface}/receipt.json" for surface in ("browser", "desktop")]
     assert sorted(lab["browser_evidence"]) == entries and re.fullmatch(r"[\w-]+", lab["run"])
     receipts = []
     for surface, entry in zip(("browser", "desktop"), entries, strict=True):
-        receipt = read(f"{PACKET}/{entry}")
+        receipt = json.loads(files[entry])
         equivalent(receipt["head"], candidate)
         verify_host(receipt, catalog["panorama-timeline-" + surface])
         receipts.append(receipt)
+        if surface == "desktop":
+            measured = receipt["measurements"]["crossview"]["output"]["sha256"]
+            assert hashlib.sha256(files["review-round1-crossview.mp4"]).hexdigest() == measured
         print(f"{receipt['flow']} {receipt['head']}: {len(receipt['requests'])} API responses; {', '.join(receipt['measurements'])}")
     assert receipts[0]["sources"] == receipts[1]["sources"] and receipts[0]["identity"]["scratch"] != receipts[1]["identity"]["scratch"]
     for identity in (lab["source"], lab["reported_by"]):
@@ -123,11 +150,11 @@ def check(candidate):
             actual = subprocess.check_output(["git", "--no-replace-objects", "rev-parse", identity["head"] + ":" + path], cwd=REPO)
             assert actual.decode().strip() == oid
     from lab import digest
-    programme = read(f"{PACKET}/seam-programme.json")
+    programme = json.loads(files["seam-programme.json"])
     assert digest(programme) == lab["manifest_sha256"] == lab["lock"]["manifest_sha256"]
     assert lab["denominator"] == lab["counts"]["passed"] == 6
     trials = {t["case"]: t for t in lab["trials"] if t["status"] == "passed" and t["metrics"]["job"] > 0}
-    comparisons = read(f"{PACKET}/seams.json")
+    comparisons = json.loads(files["seams.json"])
     assert set(trials) == {f"video-strips-{strip}-{s['name']}" for s in receipts[0]["sources"] for strip in (16,64)}
     for source in receipts[0]["sources"]:
         row = comparisons[source["name"]]
@@ -135,20 +162,23 @@ def check(candidate):
         assert workload["panorama"]["assets"]["subject"]["sha256"] == source["video"]["sha256"]
         assert len(row) == 2 and row[0]["frames_sha256"] == row[1]["frames_sha256"]
         for strip, sample in zip((16, 64), row, strict=True):
-            metrics = trials[f"video-strips-{strip}-{source['name']}"]["metrics"]
-            assert sample["job"] == metrics["job"] and [sample["artifact"]] == metrics["artifacts"]
-            assert sample["frames"] == sample["distinct_frames"] == 124 and DIGEST.fullmatch(sample["frames_sha256"])
+            case = f"video-strips-{strip}-{source['name']}"
+            metrics = trials[case]["metrics"]
+            artifact, = metrics["artifacts"]
+            with tempfile.TemporaryDirectory() as directory:
+                clip = Path(directory) / "render.mp4"
+                clip.write_bytes(files[f"seam-renders/{case}.mp4"])
+                assert sample == dict(job=metrics["job"], artifact=artifact, **measure_frames(clip))
     print(f"{candidate}: both editor builds, isolated API requests and six measured walking-video seam trials passed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", nargs="?", default="HEAD")
+    parser.add_argument("--packet", type=Path, help="Timeline review archive supplied by the execution owner")
     parser.add_argument("--measure-seams", type=Path, help="Inspect the six encoded outputs of a completed lab run")
     args = parser.parse_args()
     if args.measure_seams:
-        from imageio_ffmpeg import get_ffmpeg_exe
-
         run = args.measure_seams.resolve()
         report = json.loads((run / "results" / (run.name + ".json")).read_bytes())
         comparisons = {}
@@ -157,16 +187,11 @@ if __name__ == "__main__":
             filename, = metrics["files"]
             path = (run / filename).resolve()
             assert path.is_relative_to(run / "outputs") and trial["status"] == "passed"
-            hashes = subprocess.check_output([get_ffmpeg_exe(), "-v", "error", "-i", str(path), "-map", "0:v:0",
-                                              "-f", "framehash", "-hash", "sha256", "-"]).decode()
-            frames = [line.split(",")[-1].strip() for line in hashes.splitlines() if not line.startswith("#")]
-            assert len(frames) == len(set(frames)) == 124 and all(DIGEST.fullmatch(h) for h in frames)
             comparisons.setdefault(trial["case"].rsplit("-", 1)[1], []).append(dict(
-                job=metrics["job"], artifact=metrics["artifacts"][0], frames=len(frames), distinct_frames=len(set(frames)),
-                frames_sha256=hashlib.sha256("".join(frames).encode("ascii")).hexdigest()))
+                job=metrics["job"], artifact=metrics["artifacts"][0], **measure_frames(path)))
         assert len(comparisons) == 3 and all(len(pair) == 2 and pair[0]["frames_sha256"] == pair[1]["frames_sha256"]
                                              for pair in comparisons.values())
         (run / "results/seams.json").write_text(json.dumps(comparisons, indent=2) + "\n", encoding="utf-8")
         print("All six outputs contained 124 distinct frames. Every pair matched frame for frame.")
     else:
-        check(args.candidate)
+        check(args.candidate, args.packet)

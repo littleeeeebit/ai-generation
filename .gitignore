@@ -15,6 +15,9 @@
 !.wiki/*.md
 
 artifacts/
+/docs/verification/evidence/panorama-timeline/
+/docs/lab/results/panorama-women-walking-*
+/docs/lab/results/panorama-timeline-*
 
 # Secrets (API keys)
 .env

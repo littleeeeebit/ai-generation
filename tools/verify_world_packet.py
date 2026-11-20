@@ -71,9 +71,34 @@ def verify_host(receipt, surface):
 def read_packet(path, expected):
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() != expected:
-        raise ValueError(f"World review archive checksum differs at {path}")
+        raise ValueError(f"Review archive checksum differs at {path}")
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         return {name: archive.read(name) for name in archive.namelist()}
+
+
+def review_files(repo, candidate, label, report_path, archive_path, output_paths, packet=None):
+    def git(*args):
+        return subprocess.check_output(["git", "--no-replace-objects", *args], cwd=repo)
+
+    candidate = git("rev-parse", "--verify", candidate + "^{commit}").decode().strip()
+    names = git("ls-tree", "-rz", "--name-only", candidate).decode("utf-8", "surrogateescape").split("\0")
+    tracked = [p for p in names if any(fnmatchcase(p, pattern) for pattern in output_paths)]
+    if tracked:
+        raise ValueError(f"{label} run output is tracked in {candidate}: {', '.join(tracked)}")
+    if packet is None and os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
+        packet = Path(os.environ["WIKI_VERIFICATION_ARTIFACTS"]) / archive_path
+    if packet is None:
+        # A linked verification checkout shares the main worktree's ignored results.
+        main = git("worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0].removeprefix(b"worktree ")
+        relative = Path("artifacts/review") / archive_path
+        packet = repo / relative
+        if not packet.is_file():
+            packet = Path(main.decode()) / relative
+    report = git("show", f"{candidate}:{report_path}").decode()
+    expected, = re.findall(r"^Review archive SHA-256 `([0-9a-f]{64})`\.$", report, re.MULTILINE)
+    files = read_packet(packet, expected)
+    print(f"{label} review archive: {len(files)} files, SHA-256 {expected}")
+    return files
 
 
 def check(candidate, packet=None):
@@ -88,21 +113,8 @@ def check(candidate, packet=None):
             raise ValueError(f"Measured inputs changed since {head}: {changed}")
 
     candidate = git("rev-parse", "--verify", candidate + "^{commit}").decode().strip()
-    tracked = git("ls-tree", "-r", "--name-only", candidate, "--", FORMER_PACKET, WORLD_RESULTS)
-    if tracked:
-        raise ValueError(f"World run output is tracked in {candidate}: {tracked.decode().strip()}")
-    if packet is None and os.environ.get("WIKI_VERIFICATION_ARTIFACTS"):
-        packet = Path(os.environ["WIKI_VERIFICATION_ARTIFACTS"]) / REVIEW_ARCHIVE
-    if packet is None:
-        # A linked verification checkout shares the main worktree's ignored results.
-        main = git("worktree", "list", "--porcelain", "-z").split(b"\0", 1)[0].removeprefix(b"worktree ")
-        packet = REPO / PACKET
-        if not packet.is_file():
-            packet = Path(main.decode()) / PACKET
-    report = git("show", f"{candidate}:{REPORT}").decode()
-    expected, = re.findall(r"^Review archive SHA-256 `([0-9a-f]{64})`\.$", report, re.MULTILINE)
-    files = read_packet(packet, expected)
-    print(f"World review archive: {len(files)} files, SHA-256 {expected}")
+    files = review_files(REPO, candidate, "World", REPORT, REVIEW_ARCHIVE,
+                         (FORMER_PACKET + "/*", WORLD_RESULTS + "/*"), packet)
     catalog = {f["id"]: f for f in json.loads(git("show", f"{candidate}:verification.json"))["flows"]}
     sources = None
     for surface in ("browser", "desktop"):
@@ -112,7 +124,8 @@ def check(candidate, packet=None):
         equivalent(r["head"], ["backend", "tools", "frontend", "assets",
                                 "requirements.txt", ".gitattributes", "verification.json", "docs/lab",
                                 ":(exclude,glob)backend/tests/test_*.py",
-                                ":(exclude)tools/verify_world_packet.py"])
+                                ":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
+                                ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"])
         if sources is not None:
             assert sources == r["sources"]
         sources = r["sources"]
@@ -130,7 +143,8 @@ def check(candidate, packet=None):
         for path, oid in identity["code"].items():
             assert git("rev-parse", identity["head"] + ":" + path).decode().strip() == oid
     equivalent(lab["source"]["head"], ["backend/studio", "frontend", "requirements.txt", "assets/panorama",
-                "tools/lab.py", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "docs/lab"])
+                "tools/lab.py", "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "docs/lab",
+                ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"])
     assert lab["host"]["gpu"]["memory_gib"] == 10 and lab["denominator"] == lab["counts"]["passed"] == 9
     names = [s["name"] for s in sources]
     assert {t["case"] for t in lab["trials"]} == {f"world-{work}-{n}" for work in ("render", "reconstruct", "anyangle") for n in names}
