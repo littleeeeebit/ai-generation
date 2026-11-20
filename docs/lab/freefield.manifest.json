@@ -1,0 +1,19 @@
+{
+ "about": "Native Freefield image jobs on the three character redraws generated for this run.",
+ "baseline_env": {"STUDIO_COMPILE": "0"},
+ "workloads": {
+  "freefield-depth-map": {
+   "pipeline": "freefield.depth-map",
+   "image_input": "image",
+   "request": {"map": "depth_colored", "detail": 6},
+   "contract": {"kind": "image", "count": 1, "size": [1024, 1024]},
+   "requires": {"files": ["depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors"]},
+   "max_s": 300
+  }
+ },
+ "cases": [
+  {"id": "depth-map-default", "workload": "freefield-depth-map", "role": "baseline", "repeats": 1},
+  {"id": "depth-map-detail-9", "workload": "freefield-depth-map", "role": "candidate",
+   "candidate": "moge2-detail-9", "request": {"detail": 9}, "repeats": 1}
+ ]
+}

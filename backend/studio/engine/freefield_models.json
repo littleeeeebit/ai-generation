@@ -1,0 +1,535 @@
+{
+ "ae": {
+  "repo": "Comfy-Org/z_image_turbo",
+  "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+  "file": "split_files/vae/ae.safetensors",
+  "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
+  "required_by": [
+   "z-image"
+  ],
+  "optional_for": []
+ },
+ "birefnet": {
+  "repo": "Comfy-Org/BiRefNet",
+  "revision": "884af709e9b795d89dafbf97f29c8d6a2386f5c6",
+  "file": "background_removal/birefnet.safetensors",
+  "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154",
+  "required_by": [
+   "remove-bg"
+  ],
+  "optional_for": []
+ },
+ "flux2-vae": {
+  "repo": "black-forest-labs/flux-3-image-klein-comfy",
+  "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+  "file": "vae/flux2-vae.safetensors",
+  "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+  "required_by": [
+   "ai-influencer",
+   "ai-influencer-photo",
+   "billboard",
+   "breakdown",
+   "brick-toy",
+   "burning-sunset",
+   "cafe-60s",
+   "character",
+   "character-3",
+   "character-swap",
+   "cinema-studio",
+   "color-grade",
+   "comic-book",
+   "commercial-faces",
+   "create-image",
+   "edit",
+   "edit-text",
+   "expand-image",
+   "face-swap",
+   "fashion-factory",
+   "figure-3d",
+   "fridge-ad",
+   "game-styles",
+   "giallo",
+   "giant-product",
+   "glitter-sticker",
+   "graffiti-ad",
+   "headshot",
+   "image-effects",
+   "inpaint",
+   "j-magazine",
+   "j-poster",
+   "japanese-show",
+   "macro-product",
+   "macro-scene",
+   "mascot",
+   "meme",
+   "micro-beasts",
+   "moodboard",
+   "mural",
+   "outfit-shot",
+   "outfit-swap",
+   "outfit-vending",
+   "packshot",
+   "paint-app",
+   "photodump",
+   "pixel-game",
+   "plushie",
+   "poster",
+   "product-shot",
+   "renaissance",
+   "render-3d",
+   "sketch-to-real",
+   "skin-enhancer",
+   "style-snap",
+   "try-on",
+   "ugc-shot",
+   "victory-card"
+  ],
+  "optional_for": []
+ },
+ "flux2-vae_small": {
+  "repo": "Comfy-Org/MOSS-Image",
+  "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+  "file": "vae/flux2-vae_small.safetensors",
+  "sha256": "d8d52ba036475f5fb07c8b435e176d3d97ebfa82f0d1a1c317f9cc1e25bd013b",
+  "required_by": [
+   "moss-image"
+  ],
+  "optional_for": []
+ },
+ "flux3-image-klein-int8-convrot": {
+  "repo": "black-forest-labs/flux-3-image-klein-comfy",
+  "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+  "file": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+  "sha256": "847d8933548afd93df4af2cac2498e70891bf28d9dae06d695f536992e168fe2",
+  "required_by": [
+   "ai-influencer",
+   "ai-influencer-photo",
+   "billboard",
+   "breakdown",
+   "brick-toy",
+   "burning-sunset",
+   "cafe-60s",
+   "character",
+   "character-3",
+   "character-swap",
+   "cinema-studio",
+   "color-grade",
+   "comic-book",
+   "commercial-faces",
+   "create-image",
+   "edit",
+   "edit-text",
+   "expand-image",
+   "face-swap",
+   "fashion-factory",
+   "figure-3d",
+   "fridge-ad",
+   "game-styles",
+   "giallo",
+   "giant-product",
+   "glitter-sticker",
+   "graffiti-ad",
+   "headshot",
+   "image-effects",
+   "inpaint",
+   "j-magazine",
+   "j-poster",
+   "japanese-show",
+   "macro-product",
+   "macro-scene",
+   "mascot",
+   "meme",
+   "micro-beasts",
+   "moodboard",
+   "mural",
+   "outfit-shot",
+   "outfit-swap",
+   "outfit-vending",
+   "packshot",
+   "paint-app",
+   "photodump",
+   "pixel-game",
+   "plushie",
+   "poster",
+   "product-shot",
+   "renaissance",
+   "render-3d",
+   "sketch-to-real",
+   "skin-enhancer",
+   "style-snap",
+   "try-on",
+   "ugc-shot",
+   "victory-card"
+  ],
+  "optional_for": []
+ },
+ "krea2_darkbrush": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_darkbrush.safetensors",
+  "sha256": "f47c4316dd93af66e0518c93b582f459571d4925b519133770c73a52cd5db7c6",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_dotmatrix": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_dotmatrix.safetensors",
+  "sha256": "805aa30d863347222485b9d3ce81642dbc70a73cebc95ab57219d98b878fceec",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_kidsdrawing": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_kidsdrawing.safetensors",
+  "sha256": "8c1d45d204aeb4e34a7d9e16a7d473917592ba0048b03f4e03e037e3578ca500",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_neondrip": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_neondrip.safetensors",
+  "sha256": "a779c14435949eabae9ce0bface4320cad6672ef3547e8489107e3498d65e871",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_rainywindow": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_rainywindow.safetensors",
+  "sha256": "7063a6f15ec6112ad3c06d79097b2a30a3ea7d9072821cb36021010d55989fe5",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_retroanime": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_retroanime.safetensors",
+  "sha256": "ca42107783d9e517c5d62cb9a9db9ab2ba4887d90e9dad97a9d1a7fe6ff14c56",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_softwatercolor": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_softwatercolor.safetensors",
+  "sha256": "3805e8655f19fbcac116542685e3f78f3a642e8fbfb857b5352bb32a4b3d445a",
+  "required_by": [
+   "styles"
+  ],
+  "optional_for": []
+ },
+ "krea2_style_reference": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_style_reference.safetensors",
+  "sha256": "f50df5a9e62e4be8aa926a63dd5bb1a64770c4004f763c1208007ae13daa82b8",
+  "required_by": [
+   "style-reference"
+  ],
+  "optional_for": []
+ },
+ "krea2_sunsetblur": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_sunsetblur.safetensors",
+  "sha256": "194abdd531ca190d32799f26ab5bab634aa5ba3f07b7a60ffb282657db8bf3a0",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "krea2_turbo_int8_convrot": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "diffusion_models/krea2_turbo_int8_convrot.safetensors",
+  "sha256": "8e4eeda70dd5037ab1ba2bef6b417f9f901e26093117cf397f741fc1fdaaf3f1",
+  "required_by": [
+   "style-reference",
+   "styles"
+  ],
+  "optional_for": []
+ },
+ "krea2_vintagetarot": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "loras/krea2_vintagetarot.safetensors",
+  "sha256": "8cca96c56658fb3ac5269f9ef2245bd07cbf1b7a189f517c8763470bb1385f9f",
+  "required_by": [],
+  "optional_for": [
+   "styles"
+  ]
+ },
+ "mediapipe_face_fp32": {
+  "repo": "Comfy-Org/mediapipe",
+  "revision": "f787efc1ad99492ec7d5b6564c0dd6c48d84ee49",
+  "file": "detection/mediapipe_face_fp32.safetensors",
+  "sha256": "a98c4806081d40eba35102a0f6dc0000c2e1388b72cf24e691703d0605bd888a",
+  "required_by": [
+   "face-swap"
+  ],
+  "optional_for": []
+ },
+ "moge_2_vitl_normal_fp16": {
+  "repo": "Comfy-Org/MoGe",
+  "revision": "1484985258ba7ef45c314144fcf0e90924ffbf44",
+  "file": "geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+  "sha256": "cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
+  "required_by": [
+   "depth-map"
+  ],
+  "optional_for": []
+ },
+ "moss_image_sft_int8_convrot": {
+  "repo": "Comfy-Org/MOSS-Image",
+  "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+  "file": "diffusion_models/moss_image_sft_int8_convrot.safetensors",
+  "sha256": "b4d1475bc7eeffd7b809e82ea13a1fba1fb85c4e18365af3813722faa5c0fe4f",
+  "required_by": [
+   "moss-image"
+  ],
+  "optional_for": []
+ },
+ "next-scene_lora-v2-3000": {
+  "repo": "lovis93/next-scene-qwen-image-lora-2509",
+  "revision": "9b9da698b8a5370efd875f18b1727cc1119f3863",
+  "file": "next-scene_lora-v2-3000.safetensors",
+  "sha256": "8abf2306649a62282f89968515097650acaf7b040687c9b6c56e37558e6df9e1",
+  "required_by": [
+   "whats-next"
+  ],
+  "optional_for": []
+ },
+ "qwen-image-edit-2509-lightning-4steps-v1.0-bf16": {
+  "repo": "lightx2v/Qwen-Image-Lightning",
+  "revision": "d468c534b360e0754c6bf9e38ed49e1e09cd2e2a",
+  "file": "Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors",
+  "sha256": "2a32ce938ec71db2b49a817b4844ae86995569518dea56ee0ddc209cbe8e1377",
+  "required_by": [
+   "angles",
+   "relight",
+   "shots",
+   "whats-next",
+   "zooms"
+  ],
+  "optional_for": []
+ },
+ "qwen-image-edit-2509-relight": {
+  "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
+  "revision": "f68ace85e60b4a02a323e394253731947657b7d2",
+  "file": "split_files/loras/Qwen-Image-Edit-2509-Relight.safetensors",
+  "sha256": "2a11c2b74ce0965abf35a8c8db52305072e970a689ca904b5a5b5a94d0aab86c",
+  "required_by": [
+   "relight"
+  ],
+  "optional_for": []
+ },
+ "qwen3.5_9b_flux3_prompt_upsampler_w4a8": {
+  "repo": "black-forest-labs/flux-3-image-klein-comfy",
+  "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+  "file": "text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+  "sha256": "e5d85a7421d197bf5a12474511936ecabce19a833252f16e9310a983194a4458",
+  "required_by": [
+   "create-image"
+  ],
+  "optional_for": []
+ },
+ "qwen3.5_9b_w4a8_gptq": {
+  "repo": "Comfy-Org/MOSS-Image",
+  "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+  "file": "text_encoders/qwen3.5_9b_w4a8_gptq.safetensors",
+  "sha256": "4cc6a1543ad2061806da46f35f90cadb4801dcba246c44782cf42ec0feb6407c",
+  "required_by": [
+   "moss-image"
+  ],
+  "optional_for": []
+ },
+ "qwen3vl_4b_fp8_scaled": {
+  "repo": "Comfy-Org/Krea-2",
+  "revision": "588feaf955b08b9ac4723eeb751752ab045dba71",
+  "file": "text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
+  "sha256": "54bd5144df0bbc25dd6ccadfcb826b521445a1b06ae5a42570bdd2974ca87094",
+  "required_by": [
+   "style-reference",
+   "styles"
+  ],
+  "optional_for": []
+ },
+ "qwen3vl_4b_int8_convrot": {
+  "repo": "black-forest-labs/flux-3-image-klein-comfy",
+  "revision": "9d36114cf7a2e03a45c28f5cc4987d20ebfdb6c1",
+  "file": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+  "sha256": "32de113cbf8282b02cbff0794b637b9d6676da09314a1db5a30bcea9bf4ee01c",
+  "required_by": [
+   "ai-influencer",
+   "ai-influencer-photo",
+   "billboard",
+   "breakdown",
+   "brick-toy",
+   "burning-sunset",
+   "cafe-60s",
+   "character",
+   "character-3",
+   "character-swap",
+   "cinema-studio",
+   "color-grade",
+   "comic-book",
+   "commercial-faces",
+   "create-image",
+   "edit",
+   "edit-text",
+   "expand-image",
+   "face-swap",
+   "fashion-factory",
+   "figure-3d",
+   "fridge-ad",
+   "game-styles",
+   "giallo",
+   "giant-product",
+   "glitter-sticker",
+   "graffiti-ad",
+   "headshot",
+   "image-effects",
+   "inpaint",
+   "j-magazine",
+   "j-poster",
+   "japanese-show",
+   "macro-product",
+   "macro-scene",
+   "mascot",
+   "meme",
+   "micro-beasts",
+   "moodboard",
+   "mural",
+   "outfit-shot",
+   "outfit-swap",
+   "outfit-vending",
+   "packshot",
+   "paint-app",
+   "photodump",
+   "pixel-game",
+   "plushie",
+   "poster",
+   "product-shot",
+   "renaissance",
+   "render-3d",
+   "sketch-to-real",
+   "skin-enhancer",
+   "style-snap",
+   "try-on",
+   "ugc-shot",
+   "victory-card"
+  ],
+  "optional_for": []
+ },
+ "qwen_2.5_vl_7b_fp8_scaled": {
+  "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+  "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+  "file": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+  "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
+  "required_by": [
+   "angles",
+   "relight",
+   "shots",
+   "whats-next",
+   "zooms"
+  ],
+  "optional_for": []
+ },
+ "qwen_3_4b_fp8_mixed": {
+  "repo": "Comfy-Org/z_image_turbo",
+  "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+  "file": "split_files/text_encoders/qwen_3_4b_fp8_mixed.safetensors",
+  "sha256": "72450b19758172c5a7273cf7de729d1c17e7f434a104a00167624cba94f68f15",
+  "required_by": [
+   "z-image"
+  ],
+  "optional_for": []
+ },
+ "qwen_image_edit_2509_fp8_e4m3fn": {
+  "repo": "Comfy-Org/Qwen-Image-Edit_ComfyUI",
+  "revision": "f68ace85e60b4a02a323e394253731947657b7d2",
+  "file": "split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors",
+  "sha256": "318568f61951ab9da21100c7b896e3c1da67f0d2efad6421545e022cfaa2b2b4",
+  "required_by": [
+   "angles",
+   "relight",
+   "shots",
+   "whats-next",
+   "zooms"
+  ],
+  "optional_for": []
+ },
+ "qwen_image_vae": {
+  "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+  "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+  "file": "split_files/vae/qwen_image_vae.safetensors",
+  "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f",
+  "required_by": [
+   "angles",
+   "relight",
+   "shots",
+   "style-reference",
+   "styles",
+   "whats-next",
+   "zooms"
+  ],
+  "optional_for": []
+ },
+ "seedvr2_3b_int8_convrot": {
+  "repo": "Comfy-Org/SeedVR2",
+  "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+  "file": "diffusion_models/seedvr2_3b_int8_convrot.safetensors",
+  "sha256": "c3dec8bcc5916843a8a858572970597462e1f2dc598d6dfd818f6cd40f53a157",
+  "required_by": [
+   "upscale"
+  ],
+  "optional_for": []
+ },
+ "seedvr2_ema_vae_fp16": {
+  "repo": "Comfy-Org/SeedVR2",
+  "revision": "df48879708206a403d2a61acd55578c2e80fd233",
+  "file": "vae/seedvr2_ema_vae_fp16.safetensors",
+  "sha256": "20678548f420d98d26f11442d3528f8b8c94e57ee046ef93dbb7633da8612ca1",
+  "required_by": [
+   "upscale"
+  ],
+  "optional_for": []
+ },
+ "z_image_turbo_int8_convrot": {
+  "repo": "Comfy-Org/z_image_turbo",
+  "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+  "file": "split_files/diffusion_models/z_image_turbo_int8_convrot.safetensors",
+  "sha256": "be517ebd47c912a5626a588e1aeea43e6be4a43c0cdcd2b48a2a780d9f358635",
+  "required_by": [
+   "z-image"
+  ],
+  "optional_for": []
+ },
+ "镜头转换": {
+  "repo": "dx8152/Qwen-Edit-2509-Multiple-angles",
+  "revision": "c342b0e746c3a3275af1a4a0c6ae78e0e4802531",
+  "file": "镜头转换.safetensors",
+  "sha256": "e0cea9508025a39e41f50da0e7d10fbd9db182d057c745136a42ef8829914c8f",
+  "required_by": [
+   "angles",
+   "shots",
+   "zooms"
+  ],
+  "optional_for": []
+ }
+}

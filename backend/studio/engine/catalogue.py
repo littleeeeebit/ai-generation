@@ -6,7 +6,8 @@ their files from it, so the screen's fetch command and the tool agree. Models si
 kind under <data_dir>/models (settings.py).
 """
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from studio.settings import LOCAL_MODELS, Settings
@@ -27,6 +28,11 @@ class Entry:
 
 
 ENTRIES = {
+    "moge2-vitl": Entry(
+        "Comfy-Org/MoGe", "1484985258ba7ef45c314144fcf0e90924ffbf44",
+        ("geometry_estimation/moge_2_vitl_normal_fp16.safetensors",), "depth/moge2",
+        sha256="cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
+    ),
     "ltx23-checkpoint": Entry(
         "Lightricks/LTX-2.3-fp8", "91eda216f820e5ecb3d17dc9fe3b7cdaf56b587d",
         ("ltx-2.3-22b-dev-fp8.safetensors",), "diffusion_models/ltx-2.3",
@@ -330,6 +336,23 @@ ENTRIES = {
 }
 
 
+FREEFIELD_USES: dict[str, tuple[str, ...]] = {}
+FREEFIELD_SHARED = {
+    "moge_2_vitl_normal_fp16": "moge2-vitl",
+    "moss_image_sft_int8_convrot": "moss-sft-int8",
+    "flux2-vae_small": "moss-vae",
+}
+for stem, asset in json.loads(Path(__file__).with_name("freefield_models.json").read_bytes()).items():
+    name = FREEFIELD_SHARED.get(stem, f"freefield-{stem}")
+    if name in ENTRIES:
+        # The MOSS checkpoint and VAE at Studio's earlier revision have the same SHA-256.
+        ENTRIES[name] = replace(ENTRIES[name], sha256=asset["sha256"])
+    else:
+        ENTRIES[name] = Entry(asset["repo"], asset["revision"], (asset["file"],),
+                              f"freefield/{asset['repo']}", sha256=asset["sha256"])
+    FREEFIELD_USES[name] = tuple(f"freefield.{app}" for app in asset["required_by"])
+
+
 @dataclass(frozen=True)
 class Civitai:
     url: str  # a pinned model version's file
@@ -410,12 +433,15 @@ def specs(s: Settings) -> list[Spec]:
     def fetched(name: str, title: str, family: str, pipelines=(), resident=None) -> Spec:
         e = ENTRIES[name]
         files = tuple(m / e.dir / e.saved(f) for f in e.files)
-        return Spec(name, title, family, files, pipelines, f"python tools/fetch_models.py {name}", resident)
+        return Spec(name, title, family, files, (*pipelines, *FREEFIELD_USES.get(name, ())),
+                    f"python tools/fetch_models.py {name}", resident)
 
     anima = m / ANIMA_FOLDER
     convert = "python tools/convert_anima29b.py"
     wan_parts = ("wan22-high", "wan22-low", "wan22-umt5", "wan21-vae")
     return [
+        *(fetched(name, Path(ENTRIES[name].files[0]).name, "image")
+          for name in FREEFIELD_USES if name not in FREEFIELD_SHARED.values()),
         *(fetched(name, title, "image", ("panorama.edit",), "qwen-image-2.1" if name == "qwen21-transformer" else None)
           for name, title in (("qwen21-transformer", "Qwen-Image 2.1 (INT8 ConvRot)"),
                               ("qwen21-encoder", "Qwen3-VL 8B (INT8 ConvRot)"),
@@ -432,9 +458,10 @@ def specs(s: Settings) -> list[Spec]:
         Spec("ltx23-360vr", "LTX 2.3 360VR LoRA", "video",
              (m / CIVITAI["ltx23-360vr"].dir / CIVITAI["ltx23-360vr"].file,), (),
              "python tools/fetch_models.py ltx23-360vr"),
+        fetched("moge2-vitl", "MoGe 2 ViT-L", "image", resident="moge2-vitl"),
         fetched("moge3-vitg", "MoGe 3 ViT-G", "image", ("panorama.reconstruct",), "moge3-vitg"),
         Spec("moge3-code", "MoGe 3 추론 코드", "image", (s.data_dir / "vendor/moge3" / STAMP,),
-             ("panorama.reconstruct",), "python tools/fetch_models.py moge3-code"),
+             ("panorama.reconstruct", "freefield.depth-map"), "python tools/fetch_models.py moge3-code"),
         Spec("anima-2.9b", "Anima 2.9B (변환본)", "image",
              (anima / "modular_model_index.json", anima / BLOCK_MAP,
               *(anima / d for d in ("transformer", "text_conditioner", "text_encoder", "vae", "tokenizer",

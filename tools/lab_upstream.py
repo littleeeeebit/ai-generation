@@ -293,7 +293,13 @@ def freefield_owner(a: dict) -> dict:
     owner = a["section"]
     if owner == "utility":
         owner = "video" if any(o["type"] == "video" for o in a["outputs"]) else "smoke"
-    result = {"owner": owner, "pack": a["pack"]}
+    controls = []
+    for input_ in a["inputs"]:
+        control = {k: v for k, v in input_.items() if k not in ("bind", "options")}
+        if "options" in input_:
+            control["options"] = [{"label": o["label"], "value": o["value"]} for o in input_["options"]]
+        controls.append(control)
+    result = {"owner": owner, "pack": a["pack"], "summary": a["summary"], "inputs": controls}
     if a.get("modes"):
         result["modes"] = a["modes"]
     if a.get("presets"):
@@ -305,6 +311,31 @@ def freefield_owner(a: dict) -> dict:
                     and k.startswith(("edit:", "still:"))]
         result["prerequisite_image"] = {"owner": "image", "task": "impl-flux3-klein", "output_node": decode}
     return result
+
+
+def freefield_assets() -> dict:
+    lock = read_json(DOCS / "lock.json")
+    pin = next(u for u in lock["upstreams"] if u["name"] == "freefield")
+    if pin["commit"] != UPSTREAMS["freefield"][1]:
+        raise ValueError("Freefield model lock and catalogue revisions disagree")
+    locked = {(m["repo"], m["file"]): m for m in lock["models"]}
+    assets = {}
+    for app in freefield_apps():
+        if app["section"] != "image":
+            continue
+        for model in app["models"]:
+            repo, file = model["repo"], model["file"]
+            m = locked[repo, file]
+            name = Path(file).stem.lower()
+            asset = assets.setdefault(name, {
+                "repo": repo, "revision": m["revision"], "file": file, "sha256": m["lfs_sha256"],
+                "required_by": [], "optional_for": [],
+            })
+            # Krea and Qwen publish the same VAE bytes in different repositories.
+            if not asset["sha256"] or asset["sha256"] != m["lfs_sha256"]:
+                raise ValueError(f"Different model bytes for {name}")
+            asset["optional_for" if model.get("optional") else "required_by"].append(app["id"])
+    return dict(sorted(assets.items()))
 
 
 PANO_CAPABILITIES = [
@@ -429,9 +460,15 @@ def inventory() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["lock", "inventory"])
+    ap.add_argument("cmd", choices=["lock", "inventory", "freefield-assets"])
     args = ap.parse_args()
     DOCS.mkdir(parents=True, exist_ok=True)
+    if args.cmd == "freefield-assets":
+        out = ROOT / "backend/studio/engine/freefield_models.json"
+        data = freefield_assets()
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"{out}: {len(data)} distinct still-image assets")
+        return
     data = lock() if args.cmd == "lock" else inventory()
     out = DOCS / f"{args.cmd}.json"
     out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

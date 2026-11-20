@@ -13,7 +13,7 @@ from tqdm.auto import tqdm
 from studio.engine.catalogue import COMIC_MOSS, ENTRIES
 
 
-@lru_cache(maxsize=32)
+@lru_cache(maxsize=512)
 def _digest(path: Path, size: int, mtime: int, ctime: int) -> str:
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()

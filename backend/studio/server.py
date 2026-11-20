@@ -27,6 +27,7 @@ from studio.engine.tagger import Tagger
 from studio.pipelines.base import registry
 from studio.pipelines.control_extract import ControlExtract
 from studio.pipelines.detail_face import DetailFace, FaceDetailer
+from studio.pipelines.freefield import DepthMap, Invert, SolidColor
 from studio.pipelines.h3 import FL2VAH3, I2VAH3, T2VAH3, Ref2VAH3
 from studio.pipelines.i2i_anima import I2IAnima
 from studio.pipelines.i2v_wan22 import I2VWan22
@@ -123,6 +124,7 @@ def main() -> None:
     app = create_app(
         settings,
         registry(
+            DepthMap(), Invert(), SolidColor(),
             PanoramaEdit(),
             PanoramaReconstruct(),
             PanoramaVideo(),

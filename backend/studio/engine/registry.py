@@ -330,6 +330,7 @@ def default_registry(
     from studio.engine import h3, moge3, moss, wan, qwen21
 
     groups = {
+        "moge2-vitl": Group(lambda: moge3.load_v2(settings.models_dir), 1.5, "moge2"),
         moge3.NAME: Group(lambda: moge3.load(settings.models_dir), 3.0, "moge3"),
         qwen21.NAME: Group(lambda: qwen21.load(settings.models_dir / qwen21.FOLDER), 20.0, "qwen21"),
         ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),

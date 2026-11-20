@@ -1,0 +1,26 @@
+{
+ "manifest_sha256": "234779065c791b505ef9985dba4c61d4b76fd96f9e32b5eb300a938100b17f63",
+ "frozen_at": "2026-11-20T11:50:54+00:00",
+ "identity": {
+  "models": {
+   "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f"
+  },
+  "packages": {
+   "python": "3.12.14",
+   "torch": "2.14.0+cu130",
+   "diffusers": "0.43.0",
+   "transformers": "5.17.0",
+   "accelerate": "1.15.0",
+   "safetensors": "0.8.0",
+   "comfy-kitchen": "0.2.35",
+   "sageattention": "2.2.0+cu130torch2.10.0andhigher.post6",
+   "numpy": "2.5.3",
+   "pillow": "12.3.0",
+   "av": null
+  }
+ },
+ "trials": {
+  "depth-map-default-b61983d4c136-r0": "b61983d4c136",
+  "depth-map-detail-9-7b7b0ef21cea-r0": "7b7b0ef21cea"
+ }
+}

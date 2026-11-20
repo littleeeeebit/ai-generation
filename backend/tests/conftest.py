@@ -70,13 +70,15 @@ def comic_moss_models(settings, monkeypatch):
     from dataclasses import replace
     from studio.engine.catalogue import COMIC_MOSS, ENTRIES
 
-    monkeypatch.setitem(ENTRIES, "moss-charref", replace(ENTRIES["moss-charref"], sha256=hashlib.sha256(b"charref").hexdigest()))
     for name in COMIC_MOSS:
         e = ENTRIES[name]
+        data = b"charref" if name == "moss-charref" else b"model"
+        if e.sha256:
+            monkeypatch.setitem(ENTRIES, name, replace(e, sha256=hashlib.sha256(data).hexdigest()))
         for f in e.files:
             p = settings.models_dir / e.dir / e.saved(f)
             p.parent.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(b"charref" if name == "moss-charref" else b"model")
+            p.write_bytes(data)
 
 
 @pytest.fixture

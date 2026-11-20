@@ -237,7 +237,9 @@ export function missingModels(models: ModelInfo[]): Record<string, string> {
   for (const m of models) {
     if (m.present) continue
     if (own.has(m.name)) out[m.name] = m.title
-    else for (const p of m.pipelines) out[p] ??= m.title
+    for (const p of m.pipelines) {
+      if (!own.has(m.name) || p.startsWith('freefield.')) out[p] ??= m.title
+    }
   }
   return out
 }
