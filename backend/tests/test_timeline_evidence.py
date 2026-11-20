@@ -102,7 +102,7 @@ def test_round_checks_timeline_packet_and_tests_for_affected_paths(packet, monke
     ("backend/studio/server.py", False), ("tools/verify_timeline_host.py", False),
     ("tools/verify_panorama_timeline.mjs", False), ("backend/tests/fixtures/source.txt", False),
     ("docs/lab/workload.json", False), ("verification.json", False),
-    ("docs/verification/panorama-timeline.md", True),
+    ("backend/tests/test_expand.py", True), ("docs/verification/panorama-timeline.md", True),
 ])
 def test_receipt_reuse_requires_equivalent_execution_inputs(packet, tmp_path, monkeypatch, path, reusable):
     def git(*args):

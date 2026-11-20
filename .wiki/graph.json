@@ -699,8 +699,23 @@
    "kind": "link"
   },
   {
+   "a": "docs/verification/panorama-timeline.md",
+   "b": "docs/verification/panorama-still.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/panorama-timeline.md",
+   "b": "docs/verification/panorama-world.md",
+   "kind": "link"
+  },
+  {
    "a": "docs/verification/panorama-world.md",
    "b": "AGENTS.md",
+   "kind": "link"
+  },
+  {
+   "a": "docs/verification/panorama-world.md",
+   "b": "docs/verification/panorama-timeline.md",
    "kind": "link"
   },
   {
@@ -803,15 +818,13 @@
   "docs/verification/delete-episode.md",
   "docs/verification/dialogue-action-roles.md",
   "docs/verification/episode-style-layer.md",
-  "docs/verification/panorama-still.md",
-  "docs/verification/panorama-world.md",
   "docs/verification/pc-layout-pass.md"
  ],
  "counts": {
-  "docs": 84,
-  "linked": 50,
+  "docs": 85,
+  "linked": 53,
   "read": 10,
-  "orphans": 24,
+  "orphans": 22,
   "pages": 12,
   "decisions": 71,
   "injectable_decisions": 11
