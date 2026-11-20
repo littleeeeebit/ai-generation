@@ -290,6 +290,12 @@ def freefield_groups(name: str) -> dict[str, list[str]]:
 
 
 def flux_reference_edit(app: dict) -> dict | None:
+    if app["id"] == "z-image":
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        sampler = graph["57:3"]["inputs"]
+        assert (sampler["sampler_name"], sampler["scheduler"], sampler["cfg"], graph["57:11"]["inputs"]["shift"]) == (
+            "res_multistep", "simple", 1, 3)
+        return {"engine": "z-image", "references": [], "prompt": None, "prompt_field": "prompt"}
     if app["id"] in ("create-image", "moss-image"):
         graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
         gen = graph["18:11"]["inputs"]
@@ -542,12 +548,10 @@ def freefield_manifest() -> dict:
     workloads, cases = {}, []
     for app in freefield_image_workflows():
         name = app["id"]
-        # These require three views of one identity or a brush mask matched to each scene.
-        if name in ("character-3", "inpaint", "mixed-media-still"):
-            continue
         controls = {i["id"]: i for i in app["inputs"]}
         images = [field for field, i in controls.items() if i["type"] == "image"]
-        request = {k: v for k, v in app["test"].items() if k not in images}
+        videos = [field for field, i in controls.items() if i["type"] == "video"]
+        request = {k: v for k, v in app["test"].items() if k not in images + videos}
         if "seed" in controls:
             request["seed"] = 1
         files = []
@@ -561,7 +565,8 @@ def freefield_manifest() -> dict:
             files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
         edit = app.get("reference_edit") or flux_reference_edit(app)
         if edit:
-            dependencies = (("moss-configs",) if edit.get("engine") == "moss" else
+            dependencies = (("z-image-configs",) if edit.get("engine") == "z-image" else
+                            ("moss-configs",) if edit.get("engine") == "moss" else
                             ("qwen2509-configs",) if edit.get("engine") == "qwen2509" else ("flux3-config", "flux3-tokenizer"))
             if name == "create-image":
                 dependencies += ("moss-configs",)
@@ -583,7 +588,13 @@ def freefield_manifest() -> dict:
                               "contract": contract, "requires": requires}
         if images:
             w["image_input"] = images[0]
-        if len(images) > 1:
+        if videos:
+            w["video_input"], = videos
+        if name == "character-3":
+            w["scene_images"] = {"photo2": "moss", "photo3": "alternate-view"}
+        elif name == "inpaint":
+            w["scene_images"] = {"mask": "inpaint-mask"}
+        elif len(images) > 1:
             w["additional_image_inputs"] = images[1:]
         if name == "depth-map":
             request.update(map="depth_colored", detail=6)

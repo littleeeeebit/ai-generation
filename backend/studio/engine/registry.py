@@ -327,12 +327,13 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
-    from studio.engine import birefnet, flux3, freefield_text, h3, moge3, moss, wan, qwen21, qwen2509
+    from studio.engine import birefnet, flux3, freefield_text, freefield_z, h3, moge3, moss, wan, qwen21, qwen2509
 
     groups = {
         birefnet.NAME: Group(lambda: birefnet.load(settings.models_dir), 1.0, "birefnet"),
         flux3.NAME: Group(lambda: flux3.load(settings.models_dir), 12.0, "flux3"),
         qwen2509.NAME: Group(lambda: qwen2509.load(settings.models_dir), 31.0, "qwen2509"),
+        freefield_z.NAME: Group(lambda: freefield_z.Models(settings.models_dir), 12.0, "z-image"),
         freefield_text.MOSS: Group(lambda: freefield_text.MossImage(settings.models_dir), 7.0, "freefield-moss"),
         **{name: Group(lambda n=name: freefield_text.load(settings.models_dir, n), 8.0, name)
            for name in (freefield_text.MOSS_WRITER, freefield_text.FLUX_WRITER)},

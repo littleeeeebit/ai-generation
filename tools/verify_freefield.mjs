@@ -88,7 +88,8 @@ try {
   const job = await response.json()
   assert.ok(response.ok(), JSON.stringify(job))
   const output = page.getByRole('button', { name: /결과 열기/ }).first()
-  await output.or(page.getByRole('alert')).first().waitFor({ timeout: 1800000 })
+  // A cold integrity check on the D-drive checkpoints can exceed half an hour.
+  await output.or(page.getByRole('alert')).first().waitFor({ timeout: 7200000 })
   if (!await output.isVisible()) throw Error(await page.getByRole('alert').first().innerText())
   const artifacts = await fetch(api + '/jobs/' + job.id + '/artifacts').then(r => r.json())
   assert.equal(artifacts.length, entry === 'photodump' ? 4 : 1)

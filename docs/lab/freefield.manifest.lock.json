@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "3f071897241944818c7110803c83a744762bfa33be3ecad5719665e0caae8da8",
- "frozen_at": "2026-11-20T23:11:19+00:00",
+ "manifest_sha256": "006702837cef85bbf1265f5ca7954bf2a57a97095754b0e8a533905280d5367f",
+ "frozen_at": "2026-11-20T23:20:37+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
@@ -44,7 +44,12 @@
    "tokenizers/qwen2509/processor/video_preprocessor_config.json": "sha256:d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb",
    "tokenizers/qwen2509/text_encoder/config.json": "sha256:69d6fa84068de4839c750b05b9e9b0030240a64b22d04e012842070c32f9c029",
    "tokenizers/qwen2509/transformer/config.json": "sha256:247c94f9b923a7d6b6035ca76d27b556bd0efd1a8c7672f31f037644fcce340e",
-   "tokenizers/qwen2509/vae/config.json": "sha256:c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65"
+   "tokenizers/qwen2509/vae/config.json": "sha256:c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65",
+   "tokenizers/z-image/text_encoder/config.json": "sha256:8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a",
+   "tokenizers/z-image/tokenizer/tokenizer.json": "sha256:aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+   "tokenizers/z-image/tokenizer/tokenizer_config.json": "sha256:d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+   "tokenizers/z-image/transformer/config.json": "sha256:06d49d1ae533f825c4704cc616fc8bc7826e9d449dde292cc7a95163c69af24a",
+   "tokenizers/z-image/vae/config.json": "sha256:e80af1e64a71883a9d10c3159d2e493e5934508da57852f6a180ae6ae63b14bd"
   },
   "packages": {
    "python": "3.12.14",
@@ -82,6 +87,8 @@
   "chameleon-still-default-b5c7ddc20fc3-r0": "b5c7ddc20fc3",
   "character-default-ebfa2ee78010-r0": "ebfa2ee78010",
   "character-8-steps-9d07a420dc52-r0": "9d07a420dc52",
+  "character-3-default-c4df6fcaf3fe-r0": "c4df6fcaf3fe",
+  "character-3-8-steps-838629fe940b-r0": "838629fe940b",
   "character-swap-default-46ebab4d747b-r0": "46ebab4d747b",
   "character-swap-8-steps-35fd7966120a-r0": "35fd7966120a",
   "cinema-studio-default-430016592db6-r0": "430016592db6",
@@ -125,6 +132,8 @@
   "headshot-8-steps-1cc39ab6488f-r0": "1cc39ab6488f",
   "image-effects-default-e2b0324deb0f-r0": "e2b0324deb0f",
   "image-effects-8-steps-64076bcb87aa-r0": "64076bcb87aa",
+  "inpaint-default-c1be1189cc7e-r0": "c1be1189cc7e",
+  "inpaint-8-steps-476a266b9716-r0": "476a266b9716",
   "j-magazine-default-83c88a71fc2f-r0": "83c88a71fc2f",
   "j-magazine-8-steps-70d119a5ee89-r0": "70d119a5ee89",
   "j-poster-default-bb923517aa88-r0": "bb923517aa88",
@@ -141,6 +150,7 @@
   "meme-8-steps-a15828c1a1d2-r0": "a15828c1a1d2",
   "micro-beasts-default-c6ac66fac155-r0": "c6ac66fac155",
   "micro-beasts-8-steps-de4dc396c4e6-r0": "de4dc396c4e6",
+  "mixed-media-still-default-5098004ebed0-r0": "5098004ebed0",
   "moodboard-default-1c87f3f51db9-r0": "1c87f3f51db9",
   "moodboard-8-steps-cc3315c7d757-r0": "cc3315c7d757",
   "morph-still-default-a5e8b3e223e9-r0": "a5e8b3e223e9",
@@ -196,7 +206,8 @@
   "volcano-ad-still-default-0a98ec2f6b83-r0": "0a98ec2f6b83",
   "whats-next-default-ba0a44772d83-r0": "ba0a44772d83",
   "whats-next-alternate-e9c795ce4754-r0": "e9c795ce4754",
-  "z-image-default-156e57d26768-r0": "156e57d26768",
+  "z-image-default-4837ee81865b-r0": "4837ee81865b",
+  "z-image-4-steps-08e5073feb1d-r0": "08e5073feb1d",
   "zooms-default-bdf9cb040c6f-r0": "bdf9cb040c6f",
   "zooms-alternate-b445218657fb-r0": "b445218657fb"
  }

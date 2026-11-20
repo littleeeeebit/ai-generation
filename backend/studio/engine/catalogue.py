@@ -370,6 +370,12 @@ ENTRIES["qwen2509-configs"] = Entry(
 )
 FREEFIELD_USES["qwen2509-configs"] = FREEFIELD_USES["freefield-qwen_image_edit_2509_fp8_e4m3fn"]
 FREEFIELD_USES["moss-configs"] = ("freefield.create-image", "freefield.moss-image")
+ENTRIES["z-image-configs"] = Entry(
+    "Tongyi-MAI/Z-Image-Turbo", "f332072aa78be7aecdf3ee76d5c247082da564a6",
+    ("transformer/config.json", "text_encoder/config.json", "vae/config.json",
+     "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"), "tokenizers/z-image",
+)
+FREEFIELD_USES["z-image-configs"] = ("freefield.z-image",)
 
 
 @dataclass(frozen=True)

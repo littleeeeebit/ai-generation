@@ -18939,6 +18939,12 @@
       "help": "-1 picks a random seed"
      }
     ],
+    "reference_edit": {
+     "engine": "z-image",
+     "references": [],
+     "prompt": null,
+     "prompt_field": "prompt"
+    },
     "acceptance": {
      "inputs": {
       "prompt": "a red bicycle against a white wall"

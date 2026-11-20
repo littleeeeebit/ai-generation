@@ -143,6 +143,22 @@ def test_moodboard_rotates_three_distinct_references_and_freezes_their_order(ben
     assert bench.lab.trials(m)[0]["hash"] != hashes[0]
 
 
+def test_brush_mask_is_bound_only_to_its_own_redraw(bench, tmp_path, monkeypatch):
+    m = bench.lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
+    key = "freefield-inpaint"
+    case = next(c for c in m["cases"] if c["workload"] == key)
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    recipes, _ = source_set(bench, tmp_path)
+    rows = bench.read_set(tmp_path, recipes)
+    mask = tmp_path / (rows[0]["name"] + "-inpaint-mask.png")
+    Image.new("L", (8, 8), 128).save(mask)
+    m = bench.expand_lab({**m, "cases": [case], "workloads": {key: m["workloads"][key]}}, tmp_path, rows)
+    first, second, third = m["workloads"].values()
+    assert (tmp_path / first["reference_fixtures"]["mask"]["path"]).read_bytes() == mask.read_bytes()
+    for row, workload in zip(rows[1:], (second, third), strict=True):
+        assert workload["requires"]["missing_inputs"] == [row["name"] + "-inpaint-mask.png"]
+
+
 def test_charref_uses_the_generated_redraw_for_each_character(
     bench, tmp_path, monkeypatch
 ):

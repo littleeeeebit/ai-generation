@@ -316,6 +316,8 @@ def precheck(case: dict, models_dir: Path, cc: tuple[int, int] | None) -> list[t
     """Every (reason, detail) that keeps a case from running here, found before any GPU work; the
     first is the one its status follows (hardware, then packages, files, then implementation)."""
     req, out = case.get("requires", {}), []
+    if req.get("missing_inputs"):
+        out.append(("blocked-dependency", "Missing benchmark inputs: " + ", ".join(req["missing_inputs"])))
     if (need := req.get("compute_capability")) and cc is not None and cc < tuple(need):
         out.append(("hardware", f"needs compute capability {need[0]}.{need[1]}, this GPU is {cc[0]}.{cc[1]}"))
     if missing := [mod for mod in req.get("modules", []) if importlib.util.find_spec(mod) is None]:
@@ -1761,6 +1763,8 @@ def main() -> None:
                 raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
             video = any(asset.get("generated") == "video" for w in m["workloads"].values()
                         for asset in w.get("panorama", {}).get("assets", {}).values())
+            video = video or any(m["workloads"][c["workload"]].get("video_input") for c in m["cases"]
+                                 if not only or c["id"] in only)
             recipes = args.scenes or (DOCS / "video-character-scenes.json" if video else SCENES)
             folder, rows = prepare(args.run, recipes, video=video)
             m = expand_lab(m, folder, rows)
