@@ -352,10 +352,14 @@ def inventory() -> dict:
         types = sorted({n.get("type") for n in workflow_nodes(w)} - {None, "MarkdownNote", "Reroute"})
         tasks = sorted({t for key, t in PANO_WORKFLOW_TASKS.items() if any(key in f.lower() for f in files)}
                        | {f"impl-pano-{t.lower()}" for t in types if t.startswith("Panorama")})
+        observable = (f"the studio's port of {name} runs with the workflow's own widget values and seed "
+                      "and its output matches the workflow's output contract (size, frame count, fps)")
+        if name == "pika-h3-flex-moge3-crossview.json":
+            observable = ("the installed H3 and CrossView-Warp LoRA use the original video and audio with a "
+                          "frame-zero World camera guide to generate a coherent alternate view at the declared size, fps and duration")
         flows.append({"id": name, "node_types": types, "models": sorted(set(files)), "tasks": tasks,
                       "ampere": sorted({f"{f}: {n}" for f in files if (n := ampere_note(f))}),
-                      "acceptance": {"observable": f"the studio's port of {name} runs with the workflow's own widget values and seed "
-                                                   "and its output matches the workflow's output contract (size, frame count, fps)"}})
+                      "acceptance": {"observable": observable}})
     apps = [{"id": a["id"], "name": a["name"], "section": a["section"], "status": a["status"], "kind": app_kind(a),
              "higgsfield_feature": a.get("higgsfield_feature"), "tasks": app_tasks(a),
              "models": [{"file": m["file"], "phase": m["phase"], "gb": m["gb"], "license": m["license"],
@@ -368,8 +372,8 @@ def inventory() -> dict:
             "world-reshoot": "World and timeline", "world-mesh-splat": "World and timeline",
             "preview": "still and timeline", "PanoramaPreview": "still and timeline",
             "PanoramaPreviewNode": "still and timeline", "PanoramaStudio": "still, World and timeline",
-            "h3-crossview": "open: original H3 video/audio and warp conditioning",
-            "ltx-360vr": "open: original LTX 2.3 22B three-stage generation",
+            "h3-crossview": "timeline: native H3 with the CrossView-Warp adapter, reference video and audio, and camera guide",
+            "ltx-360vr": "pending by decision: original LTX 2.3 22B three-stage text-to-video generation",
         }.get(item["id"], "still")
         status[item["task"]] = stage
     tasks = sorted({t for a in apps for t in a["tasks"]} | {t for f in flows for t in f["tasks"]}

@@ -563,13 +563,33 @@ export function Panorama({ onModels }: { onModels: () => void }) {
             <div className="flex justify-between gap-2"><span>#{job.id} · {statusLabel[job.status] ?? job.status} · {Math.round(job.progress * 100)}%</span>
               {['queued', 'running'].includes(job.status) && <button type="button" aria-label={`작업 ${job.id} 취소`} className="underline" onClick={() => void action(async () => { const response = await fetch(`${host}/jobs/${job.id}`, { method: 'DELETE' }); if (!response.ok) throw new Error('취소하지 못했습니다') })}>취소</button>}</div>
             {job.error && <p className="text-destructive wrap-anywhere">{job.error}</p>}
-            {job.pipeline === 'panorama.video' && ['cancelled', 'failed'].includes(job.status) &&
+            {['panorama.video', 'panorama.crossview'].includes(job.pipeline) && ['cancelled', 'failed'].includes(job.status) &&
               <Button size="sm" variant="outline" disabled={busy} aria-label={`작업 ${job.id} 다시 렌더링`} onClick={() => void action(async (ticket) => {
                 const { error } = await api.POST('/jobs', { body: { pipeline: job.pipeline, request: JSON.parse(job.request_json) } })
                 if (error) throw new Error(errorText(error.detail))
                 if (ticket === generation.current) setPoll(n => n + 1)
               })}>원래 설정으로 다시 렌더링</Button>}
-            {results[job.id!]?.map((art) => art.kind === 'video' ? <video key={art.id} aria-label="렌더링한 동영상" className="w-full" controls src={fileUrl(art.id!)} /> : <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
+            {results[job.id!]?.map((art) => art.kind === 'video' ? <div key={art.id}>
+              <video aria-label="렌더링한 동영상" className="w-full" controls src={fileUrl(art.id!)} />
+              {job.pipeline === 'panorama.video' && JSON.parse(job.request_json).scene?.world?.length > 0 &&
+                <label className="grid gap-1 text-sm">CrossView 새 시점 · 원본 동영상 선택
+                  <span className="text-xs text-muted-foreground">H3 출력 {Math.floor(art.width / 32) * 32} × {Math.floor(art.height / 32) * 32} · 141프레임 · 24fps</span>
+                  <input aria-label="CrossView 원본 동영상" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy}
+                    onChange={e => {
+                      const file = e.target.files?.[0]; e.target.value = ''
+                      if (file) void action(async ticket => {
+                        const source = (await uploadFile(file, file.name, 'video')).artifact
+                        if (ticket !== generation.current) return
+                        const {error} = await api.POST('/jobs', {body:{pipeline:'panorama.crossview',request:{
+                          scene_id:saved.id, source:source.id, guide:art.id, width:Math.floor(art.width / 32) * 32,
+                          height:Math.floor(art.height / 32) * 32, frames:141, prompt:'crossview', seed:1234,
+                        }}})
+                        if (error) throw new Error(errorText(error.detail))
+                        if (ticket === generation.current) setPoll(n => n + 1)
+                      })
+                    }} />
+                </label>}
+            </div> : <div key={art.id} className="space-y-2"><img src={fileUrl(art.id!)} alt={`수정 결과 ${job.id}`} className="w-full rounded-md" />
               <Button size="sm" variant="outline" disabled={busy} onClick={() => void action(async (ticket) => {
                 const params = JSON.parse(job.request_json)
                 if (job.pipeline === 'panorama.reconstruct') {

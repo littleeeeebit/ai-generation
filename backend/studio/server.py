@@ -34,6 +34,7 @@ from studio.pipelines.inpaint_anima import InpaintAnima
 from studio.pipelines.sam_mask import SamMask
 from studio.pipelines.panorama_edit import PanoramaEdit
 from studio.pipelines.panorama_video import PanoramaVideo
+from studio.pipelines.panorama_crossview import PanoramaCrossView
 from studio.pipelines.panorama_reconstruct import PanoramaReconstruct
 from studio.pipelines.hybrid import HybridCrop, HybridMask, HybridComposite
 from studio.recipes.hybrid import ComicHybrid
@@ -125,6 +126,7 @@ def main() -> None:
             PanoramaEdit(),
             PanoramaReconstruct(),
             PanoramaVideo(),
+            PanoramaCrossView(),
             T2IAnima(**anima, detailer=detailer),
             T2IMoss(),
             I2IAnima(**anima, detailer=detailer),

@@ -391,7 +391,7 @@
      "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors: NVFP4 needs Blackwell (compute capability 10+): incompatible here; an INT8 file is a declared substitution"
     ],
     "acceptance": {
-     "observable": "the studio's port of pika-h3-flex-moge3-crossview.json runs with the workflow's own widget values and seed and its output matches the workflow's output contract (size, frame count, fps)"
+     "observable": "the installed H3 and CrossView-Warp LoRA use the original video and audio with a frame-zero World camera guide to generate a coherent alternate view at the declared size, fps and duration"
     }
    },
    {
@@ -6982,7 +6982,7 @@
   },
   {
    "id": "impl-pano-h3-crossview",
-   "studio": "open: original H3 video/audio and warp conditioning"
+   "studio": "timeline: native H3 with the CrossView-Warp adapter, reference video and audio, and camera guide"
   },
   {
    "id": "impl-pano-keyframes-video",
@@ -6994,7 +6994,7 @@
   },
   {
    "id": "impl-pano-ltx-360vr",
-   "studio": "open: original LTX 2.3 22B three-stage generation"
+   "studio": "pending by decision: original LTX 2.3 22B three-stage text-to-video generation"
   },
   {
    "id": "impl-pano-paint-mask",

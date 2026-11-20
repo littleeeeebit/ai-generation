@@ -120,3 +120,30 @@ def test_export_keeps_audio_and_samples_the_preview_at_every_frame(tmp_path):
             assert np.array_equal(result.sample(0), first)
     finally:
         store.close()
+
+
+def test_crossview_reads_the_whole_reference_or_rejects_the_duration():
+    from studio.pipelines.panorama_crossview import read_clip
+
+    frames, meta = read_clip(FOOTAGE, (64, 64), 141, lambda: None)
+    assert frames.shape == (124, 64, 64, 3)
+    assert meta["fps"] == 24 and meta["audio_codec"] == "aac"
+    with pytest.raises(ValueError, match="exceeds the requested target duration"):
+        read_clip(FOOTAGE, (64, 64), 107, lambda: None)
+
+
+def test_crossview_guide_shares_target_positions_and_reference_audio_stays_conditioned():
+    import torch
+    from diffusers.modular_pipelines.minimax_h3.references import MiniMaxH3VideoReference
+    from studio.engine import h3
+
+    visual = torch.empty(1, 24, 2, 4, 4)
+    guide = torch.empty(1, 24, 2, 2, 4)
+    audio = torch.empty(8, 32)
+    ref = MiniMaxH3VideoReference(frames=[], audio=audio)
+    (pos, tags, vi, ai, ti), ncv, nca = h3.guided_layout([1, 1], ref, visual, audio, guide, 22, (64, 32))
+    assert (ncv, nca) == (12, 8)
+    assert torch.equal(pos[vi[:4]], pos[vi[ncv:ncv + 4]])
+    assert ai[0] == len(ti) + 4
+    assert torch.all(tags[vi] == h3.VIDEO_TAG)
+    assert torch.all(tags[ai] == h3.AUDIO_TAG)

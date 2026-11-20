@@ -381,7 +381,7 @@ STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
 
 ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
-H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3")
+H3_PIPES = ("i2va.h3", "fl2va.h3", "t2va.h3", "ref2va.h3", "t2v.anima_h3", "panorama.crossview")
 MOSS_PIPES = ("t2i.moss",)
 COMIC_MOSS = ("moss-base-int8", "moss-encoder-int8", "moss-vae", "moss-configs", "moss-charref")
 FAMILIES = ("image", "control", "video", "upscale", "llm")
@@ -427,7 +427,8 @@ def specs(s: Settings) -> list[Spec]:
             ("ltx23-distilled", "LTX 2.3 증류 LoRA"), ("ltx23-gemma", "LTX Gemma 3 12B FP8"),
             ("h3-crossview-transformer", "MiniMax H3 Ref2VA INT8"), ("h3-crossview-flex", "Pika H3 Flex LoRA"),
             ("h3-crossview-encoder", "H3 Qwen3-VL 32B NVFP4 AWQ"), ("h3-crossview-vae", "H3 영상 VAE INT8"),
-            ("h3-crossview-audio", "H3 소리 VAE FP32"), ("h3-crossview-warp", "H3 CrossView Warp LoRA"))),
+            ("h3-crossview-audio", "H3 소리 VAE FP32"))),
+        fetched("h3-crossview-warp", "H3 CrossView Warp LoRA", "video", ("panorama.crossview",)),
         Spec("ltx23-360vr", "LTX 2.3 360VR LoRA", "video",
              (m / CIVITAI["ltx23-360vr"].dir / CIVITAI["ltx23-360vr"].file,), (),
              "python tools/fetch_models.py ltx23-360vr"),
