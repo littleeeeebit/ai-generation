@@ -130,22 +130,27 @@ def test_each_bundle_member_must_match_before_load_readiness_and_repair(name, cl
         return next(r for r in client.get("/models").json() if r["name"] == name)
     for i, (filename, body) in enumerate(bodies.items()):
         target = folder / filename
-        target.write_bytes(b'{"different":true}')
+        changed = body.replace(b"member", b"Member")
+        target.write_bytes(changed)
         state = row()
         assert not state["present"] and not state["files"][i]["present"]
         for verify in (False, True):
             with pytest.raises(ValueError, match="Missing or invalid"):
                 freefield.qwen2509.paths(settings.models_dir, [name], verify=verify)
-        response = b'{"different":false}'
+        response = body.replace(b"member", b"MEMBER")
         with pytest.raises(ValueError, match="Invalid pinned file"):
             deps.ModelDownload(settings.models_dir, name)._download()
-        assert target.read_bytes() == b'{"different":true}'
+        assert target.read_bytes() == changed
         response = body
         deps.ModelDownload(settings.models_dir, name)._download()
         assert calls == [filename, filename]
         calls.clear()
         assert row()["present"]
         assert name in freefield.qwen2509.paths(settings.models_dir, [name], verify=True)
+    target.write_bytes(b"")
+    assert not row()["present"]
+    with pytest.raises(ValueError, match="Missing or invalid"):
+        freefield.qwen2509.paths(settings.models_dir, [name])
 
 
 def test_pinned_code_download_preserves_previous_checkout_on_failure_and_repair(settings, monkeypatch):

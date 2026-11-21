@@ -38,22 +38,37 @@ def main():
         runtime.env.update(STUDIO_BENCHMARK_DATA=str(root / "data"), STUDIO_BENCHMARK_OUTPUT=str(output),
                            STUDIO_BENCHMARK_PYTHON=sys.executable)
         runtime.command([str(shared.NODE), "tools/verify_freefield_catalogue.mjs"], timeout=600)
-        runtime.command([str(shared.NODE), "tools/verify_freefield.mjs", "z-image"], timeout=3600)
         forms = json.loads((output / "forms.json").read_bytes())
-        job = json.loads((output / "receipt.json").read_bytes())
-        assert job["instance"] == forms["instance"]
-        image = output / "output.png"
-        with image.open("rb") as f:
-            assert hashlib.file_digest(f, "sha256").hexdigest() == job["sha256"]
+        from psutil import _psutil_windows
+        series = []
+        images = []
+        for number in range(1, 4):
+            trial = output / f"run-{number}"
+            trial.mkdir()
+            runtime.env["STUDIO_BENCHMARK_OUTPUT"] = str(trial)
+            runtime.command([str(shared.NODE), "tools/verify_freefield.mjs", "z-image"], timeout=3600)
+            observed = json.loads((trial / "receipt.json").read_bytes())
+            assert observed["instance"] == forms["instance"]
+            image = trial / "output.png"
+            with image.open("rb") as f:
+                assert hashlib.file_digest(f, "sha256").hexdigest() == observed["sha256"]
+            images.append(image)
+            memory = process.memory_info()
+            _, physical, _, commit = _psutil_windows.virtual_mem()
+            series.append(dict(receipt=observed, rss_gib=round(memory.rss / 2**30, 4),
+                               private_gib=round(memory.private / 2**30, 4),
+                               available_gib=round(physical / 2**30, 4), commit_available_gib=round(commit / 2**30, 4)))
+        job = series[0]["receipt"]
         gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"],
                                       text=True).strip()
-        receipt = dict(head=head, forms=forms, job=job, environment=os.environ["WIKI_VERIFICATION_ENVIRONMENT"],
+        receipt = dict(head=head, forms=forms, job=job, repeats=series, environment=os.environ["WIKI_VERIFICATION_ENVIRONMENT"],
                        platform=platform.platform(), python=platform.python_version(), gpu=gpu,
                        api=runtime.env["STUDIO_BENCHMARK_API"], backend_pid=process.pid)
     shared.assert_reviewed_tree(head, paths)
     dest = mount / "results/freefield" / head
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / "output.png").write_bytes(image.read_bytes())
+    for filename, image in zip(("output.png", "output-2.png", "output-3.png"), images, strict=True):
+        (dest / filename).write_bytes(image.read_bytes())
     (dest / "browser.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     print(f"{head}: {gpu}, Chromium {forms['browser']}, bundle {forms['bundle']}, "
           f"{len(forms['seen'])} forms, {len(forms['stages'])} image stages, "

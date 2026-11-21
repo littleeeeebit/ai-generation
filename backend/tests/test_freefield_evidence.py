@@ -102,6 +102,60 @@ def test_retained_output_requires_a_matching_request_parent_and_download(packet,
         packet.verify_sample(z, "photo/scene", "photo", sample, "rev", 1, {digest})
 
 
+@pytest.mark.parametrize("changed", ["reused-job", "different-request", "different-pixels", "headroom"])
+def test_repeated_candidate_jobs_require_matching_outputs_and_memory_samples(packet, changed):
+    images, rows = {}, []
+    for n, name in enumerate(("output.png", "output-2.png", "output-3.png"), 1):
+        buf = io.BytesIO()
+        Image.new("RGB", (2, 3)).save(buf, format="PNG")
+        images[name] = buf.getvalue()
+        job = dict(job=n, entry="photo", instance="same", request={"seed":1},
+                   sha256=hashlib.sha256(images[name]).hexdigest())
+        rows.append(dict(receipt=job, rss_gib=8, private_gib=16, available_gib=18, commit_available_gib=47))
+    receipt = dict(job=rows[0]["receipt"], repeats=rows)
+    packet.verify_series(receipt, images.__getitem__)
+    last = rows[-1]
+    if changed == "reused-job":
+        last["receipt"]["job"] = 1
+    elif changed == "different-request":
+        last["receipt"]["request"] = {"seed":2}
+    elif changed == "different-pixels":
+        other = io.BytesIO()
+        Image.new("RGB", (2, 3), "white").save(other, format="PNG")
+        images["output-3.png"] = other.getvalue()
+        last["receipt"]["sha256"] = hashlib.sha256(other.getvalue()).hexdigest()
+    else:
+        last["available_gib"] = 9
+    with pytest.raises(AssertionError):
+        packet.verify_series(receipt, images.__getitem__)
+
+
+@pytest.mark.parametrize("changed", ["progress", "result", "incomplete", "bytes"])
+def test_retained_controls_require_running_cancellation_and_pinned_download(packet, changed):
+    from types import SimpleNamespace
+
+    body = b'{"version":1}'
+    pinned = hashlib.sha256(body).hexdigest()
+    cancel = dict(instance="one", id=2, errors=[], before=0.25, status="cancelled", artifacts=[])
+    transfer = dict(status="ready", downloaded=len(body), total=len(body), error=None)
+    repair = dict(instance="two", errors=[], sha256=pinned, download=transfer)
+    def check():
+        files = {"controls/cancel.json": json.dumps(cancel), "controls/download.json": json.dumps(repair),
+                 "controls/config.json": body}
+        packet.verify_controls(SimpleNamespace(read=files.__getitem__), pinned)
+    check()
+    if changed == "progress":
+        cancel["before"] = 0
+    elif changed == "result":
+        cancel["artifacts"] = [1]
+    elif changed == "incomplete":
+        transfer["downloaded"] -= 1
+    else:
+        body = b'{"version":2}'
+    with pytest.raises(AssertionError):
+        check()
+
+
 @pytest.mark.parametrize("changed", ["after-rss", "source", "output", "headroom", "samples"])
 def test_memory_comparison_requires_same_images_and_sustained_headroom(packet, changed):
     def measure(mutation):

@@ -1,24 +1,39 @@
 """Package previously inspected, agent-owned Freefield results for offline review."""
+import argparse
 import hashlib
 import json
 import os
 import zipfile
 from pathlib import Path
 
-from verify_freefield_packet import ARCHIVE, REPO, memory_results, verify_sample
+from verify_freefield_packet import ARCHIVE, REPO, memory_results, verify_browser, verify_sample, verify_series
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("owner_head", help="Commit of the isolated browser run validating reuse")
+    args = parser.parse_args()
     results = REPO / "artifacts/freefield/results"
     runs = REPO / "artifacts/panorama/character-scenes/results"
     index = json.loads((results / "browser-image-checks.json").read_bytes())
     lock = json.loads((REPO / "docs/lab/freefield.manifest.lock.json").read_bytes())
     locked_hashes = {v.removeprefix("sha256:") for v in lock["identity"]["models"].values()}
     mount = Path(os.environ.get("WIKI_VERIFICATION_ARTIFACTS", REPO / "artifacts/review"))
+    owner = mount / "results/freefield" / args.owner_head
+    observed = json.loads((owner / "browser.json").read_bytes())
+    inventory = json.loads((REPO / "docs/lab/inventory.json").read_bytes())
+    verify_browser(observed, args.owner_head, inventory, (owner / "output.png").read_bytes())
+    verify_series(observed, lambda filename: (owner / filename).read_bytes())
     dest = mount / ARCHIVE
     dest.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest, "x", zipfile.ZIP_STORED) as archive:
+        for name in ("browser.json", "output.png", "output-2.png", "output-3.png"):
+            archive.write(owner / name, "validation/" + name)
         archive.write(results / "browser-image-checks.json", "index.json")
         archive.write(results / "catalogue-navigation.json", "forms.json")
+        archive.write(results / "active-cancel-sampling/receipt.json", "controls/cancel.json")
+        repair = results.parent / "download-repair"
+        archive.write(repair / "receipt.json", "controls/download.json")
+        archive.write(repair / "models/tokenizers/flux3/config.json", "controls/config.json")
         for entry, workflow in index["workflows"].items():
             for sample in workflow["samples"]:
                 prefix = entry + "/" + sample["scene"]

@@ -15,12 +15,12 @@ from PIL import Image
 from verify_world_packet import REPO, review_artifact
 
 CATALOG = "docs/verification/freefield-executions.json"
-ARCHIVE = Path("results/freefield/catalogue-images-v1.zip")
+ARCHIVE = Path("results/freefield/catalogue-images-r1.zip")
 TESTS = ["backend/tests/test_freefield.py", "backend/tests/test_image_benchmark.py",
          "backend/tests/test_fetch_models.py", "backend/tests/test_freefield_evidence.py"]
 RUNTIME = ["backend/studio", "backend/pyproject.toml", "frontend", "requirements.txt", "docs/lab/inventory.json",
            "docs/lab/freefield.manifest.json", "docs/lab/freefield.manifest.lock.json", "tools/lab.py",
-           "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "tools/verify_freefield.mjs"]
+           "tools/image_benchmark.py", "tools/generate_benchmark_scenes.mjs", "tools/verify_freefield.mjs", "tools/fetch_models.py"]
 PATTERNS = [*(p + "/*" if p in ("backend/studio", "frontend") else p for p in RUNTIME),
             "tools/*freefield*", "tools/fetch_models.py", "tools/verify_round.py", "verification.toml",
             "verification.json", "docs/verification/freefield*", *TESTS]
@@ -58,6 +58,48 @@ def verify_browser(r, head, inventory, png):
     with Image.open(io.BytesIO(png)) as image:
         assert image.format == "PNG" and image.size == (output["width"], output["height"])
         image.verify()
+
+
+def verify_series(receipt, read):
+    jobs, pixels = set(), set()
+    first = receipt["job"]
+    assert receipt["repeats"][0]["receipt"] == first
+    for name, row in zip(("output.png", "output-2.png", "output-3.png"), receipt["repeats"], strict=True):
+        run = row["receipt"]
+        assert run["instance"] == first["instance"] and run["entry"] == first["entry"]
+        assert run["request"] == first["request"] and run["job"] > 0 and run["job"] not in jobs
+        jobs.add(run["job"])
+        assert min(row["rss_gib"], row["private_gib"]) > 0
+        assert min(row["available_gib"], row["commit_available_gib"]) >= 10
+        body = read(name)
+        assert hashlib.sha256(body).hexdigest() == run["sha256"]
+        with Image.open(io.BytesIO(body)) as im:
+            pixels.add((im.size, hashlib.sha256(im.convert("RGB").tobytes()).digest()))
+    assert len(pixels) == 1, "Repeated requests produced different decoded images"
+
+
+def verify_owner(archive, catalog, inventory):
+    receipt = json.loads(archive.read("validation/browser.json"))
+    verify_browser(receipt, catalog["validated_runtime"], inventory, archive.read("validation/output.png"))
+    verify_series(receipt, lambda filename: archive.read("validation/" + filename))
+    forms, job = receipt["forms"], receipt["job"]
+    summary = dict(environment=receipt["environment"], platform=receipt["platform"], gpu=receipt["gpu"],
+                   python=receipt["python"], chromium=forms["browser"], bundle=forms["bundle"],
+                   instance=forms["instance"], forms=len(forms["seen"]), stages=len(forms["stages"]),
+                   config_files=forms["bundles"], job=job["job"], pipeline=job["entry"],
+                   size=[job["outputs"][0][k] for k in ("width", "height")], sha256=job["sha256"])
+    assert summary == catalog["current_execution"], "Owner observations differ from the execution catalogue"
+
+
+def verify_controls(archive, pinned):
+    cancel = json.loads(archive.read("controls/cancel.json"))
+    assert cancel["instance"] and cancel["id"] > 0 and cancel["errors"] == []
+    assert 0 < cancel["before"] < 1 and cancel["status"] == "cancelled" and cancel["artifacts"] == []
+    repair = json.loads(archive.read("controls/download.json"))
+    body = archive.read("controls/config.json")
+    assert repair["instance"] and repair["errors"] == []
+    assert repair["download"] == dict(status="ready", downloaded=len(body), total=len(body), error=None)
+    assert repair["sha256"] == hashlib.sha256(body).hexdigest() == pinned
 
 
 def verify_sample(archive, prefix, entry, sample, revision, count, locked_hashes):
@@ -131,6 +173,9 @@ def check(candidate):
         return json.loads(git("show", head + ":" + path))
     catalog = tracked(CATALOG)
     git("merge-base", "--is-ancestor", catalog["original_owner"], catalog["validated_runtime"])
+    changes = git("diff", "--no-renames", "--name-only", catalog["original_owner"], catalog["validated_runtime"],
+                  "--", *RUNTIME).decode().splitlines()
+    assert sorted(catalog["reused_runtime_changes"]) == sorted(changes), "Undocumented changes since the matrix owner report"
     git("merge-base", "--is-ancestor", catalog["validated_runtime"], head)
     git("diff", "--exit-code", "--quiet", catalog["validated_runtime"], head, "--", *RUNTIME)
     path = review_artifact(REPO, ARCHIVE)
@@ -141,13 +186,15 @@ def check(candidate):
     lock = tracked("docs/lab/freefield.manifest.lock.json")
     locked_hashes = {value.removeprefix("sha256:") for value in lock["identity"]["models"].values()}
     assert digest(programme) == lock["manifest_sha256"]
-    assert Counter(c["role"] for c in programme["cases"]) == {"baseline":79, "candidate":89}
+    assert Counter(c["role"] for c in programme["cases"]) == {"baseline": 79, "candidate": 89}
     assert len(lock["trials"]) == len(programme["cases"])
     assert all(name.endswith(f"-{value}-r0") for name, value in lock["trials"].items())
     assert {name.rsplit("-", 2)[0] for name in lock["trials"]} == {c["id"] for c in programme["cases"]}
     baseline = {programme["workloads"][c["workload"]]["pipeline"].removeprefix("freefield."):
                 programme["workloads"][c["workload"]]["contract"]["count"] for c in programme["cases"] if c["role"] == "baseline"}
     with zipfile.ZipFile(path) as archive:
+        verify_owner(archive, catalog, inventory)
+        verify_controls(archive, lock["identity"]["models"]["tokenizers/flux3/config.json"].removeprefix("sha256:"))
         entries = forms_match(json.loads(archive.read("forms.json")), inventory)
         index = json.loads(archive.read("index.json"))
         assert index["upstream"] == catalog["upstream"] and not index["pending"]
@@ -172,6 +219,8 @@ def check(candidate):
     base = review_artifact(REPO, Path("results/freefield") / head)
     observed = json.loads((base / "browser.json").read_bytes())
     verify_browser(observed, head, inventory, (base / "output.png").read_bytes())
+    verify_series(observed, lambda name: (base / name).read_bytes())
+    print("Three identical decoded images. Post-gallery backend working sets (GiB):", [r["rss_gib"] for r in observed["repeats"]])
     print(f"{head}: {observed['gpu']}, Chromium {observed['forms']['browser']}, bundle {observed['forms']['bundle']}, "
           f"{len(observed['forms']['seen'])} catalogue forms, Z-Image job {observed['job']['job']} opened and restored")
 
