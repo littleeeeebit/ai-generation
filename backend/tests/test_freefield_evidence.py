@@ -48,6 +48,7 @@ def test_current_browser_requires_matching_build_inputs_and_opened_output(packet
     digest = hashlib.sha256(data).hexdigest()
     head = "a" * 40
     forms = dict(head=head, bundle="b"*64, instance="one", browser="149", seen=["photo"], stages=["still"], errors=[])
+    forms["bundles"] = {"qwen2509-configs": 7, "z-image-configs": 5, "krea2-vae-config": 1, "moss-configs": 7}
     job = dict(instance="one", entry="z-image", desktop=False, job=1, artifact=2, timings={"total":1},
                request={"model_sha256":{"model":"c"*64}}, sha256=digest,
                outputs=[dict(id=2, width=2, height=3, sha256=digest)])

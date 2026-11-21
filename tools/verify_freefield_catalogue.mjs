@@ -6,7 +6,14 @@ const inv=JSON.parse(await fs.readFile('docs/lab/inventory.json','utf8'))
 const entries=[...inv.freefield.apps,...inv.smoke.freefield]
 const base = process.env.STUDIO_BENCHMARK_API
 const identity=await fetch(base+'/comic-dependencies').then(r=>r.json())
-assert.equal(path.resolve(identity.models_directory),path.resolve(process.env.STUDIO_BENCHMARK_DATA, 'models'))
+assert.equal(await fs.realpath(identity.models_directory), await fs.realpath(path.join(process.env.STUDIO_BENCHMARK_DATA, 'models')))
+const configs = new Set(['qwen2509-configs', 'z-image-configs', 'krea2-vae-config', 'moss-configs'])
+const models = await fetch(base + '/models').then(r => r.json())
+const bundles = Object.fromEntries(models.filter(m => configs.has(m.name)).map(m => {
+  assert.ok(m.present && m.files.every(f => f.present), m.name)
+  return [m.name, m.files.length]
+}))
+assert.equal(Object.keys(bundles).length, configs.size)
 const browser=await chromium.launch({headless:false})
 try {
  const page=await browser.newPage({viewport:{width:1440,height:960}})
@@ -48,6 +55,6 @@ try {
  assert.equal(seen.length,120)
  assert.equal(stages.length,9)
  assert.deepEqual(errors,[])
- await fs.writeFile(path.join(process.env.STUDIO_BENCHMARK_OUTPUT, 'forms.json'),JSON.stringify({head,bundle,browser:browser.version(),instance:identity.instance_id,seen,stages,errors},null,2))
+ await fs.writeFile(path.join(process.env.STUDIO_BENCHMARK_OUTPUT, 'forms.json'),JSON.stringify({head,bundle,bundles,browser:browser.version(),instance:identity.instance_id,seen,stages,errors},null,2))
  console.log(seen.length,'catalogue forms and',stages.length,'prerequisite forms matched the pinned controls; zero page errors')
 } finally {await browser.close()}

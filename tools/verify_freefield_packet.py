@@ -47,6 +47,7 @@ def verify_browser(r, head, inventory, png):
     forms, job = r["forms"], r["job"]
     forms_match(forms, inventory)
     assert r["head"] == forms["head"] == head and re.fullmatch("[0-9a-f]{64}", forms["bundle"])
+    assert forms["bundles"] == {"qwen2509-configs": 7, "z-image-configs": 5, "krea2-vae-config": 1, "moss-configs": 7}
     assert r["environment"] and r["platform"] and r["python"] and forms["browser"]
     assert r["backend_pid"] > 0 and re.fullmatch(r"http://127\.0\.0\.1:\d+", r["api"])
     assert "RTX 3080" in r["gpu"] and "10240 MiB" in r["gpu"]

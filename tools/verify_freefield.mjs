@@ -32,7 +32,7 @@ const out = path.resolve(process.env.STUDIO_BENCHMARK_OUTPUT)
 assert.equal(new URL(api).hostname, '127.0.0.1')
 assert.ok(data.startsWith(path.resolve('artifacts') + path.sep))
 const identity = await fetch(api + '/comic-dependencies').then(r => r.json())
-assert.equal(path.resolve(identity.models_directory), path.join(data, 'models'))
+assert.equal(await fs.realpath(identity.models_directory), await fs.realpath(path.join(data, 'models')))
 const browser = desktop ? await chromium.connectOverCDP('http://127.0.0.1:9223') : await chromium.launch({ headless: false })
 const page = desktop ? browser.contexts()[0].pages()[0] : await browser.newPage({ viewport: { width: 1440, height: 960 } })
 const errors = []
