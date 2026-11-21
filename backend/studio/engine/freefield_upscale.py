@@ -1,6 +1,7 @@
 """Freefield's one-step SeedVR2 upscale with its original quantized DiT and tiled FP16 codec."""
 
 import sys
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -48,12 +49,31 @@ def architecture(code):
         return NaDiT(**config), VideoAutoencoderKLWrapper(freeze_encoder=True, **vae_config)
 
 
+def rotate_heads(forward, vid_q, vid_k, vid_shape, txt_q, txt_k, txt_shape, cache):
+    # A single full-size FP32 rotary temporary at 4096² costs 630 MiB. Heads rotate independently.
+    per_head = max(vid_q.shape[0], txt_q.shape[0]) * vid_q.shape[2]
+    group = max(1, (64 * 1024**2) // (4 * per_head))
+    heads = vid_q.shape[1]
+    if group >= heads:
+        return forward(vid_q, vid_k, vid_shape, txt_q, txt_k, txt_shape, cache)
+    outputs = tuple(torch.empty_like(x) for x in (vid_q, vid_k, txt_q, txt_k))
+    for start in range(0, heads, group):
+        part = slice(start, start + group)
+        rotated = forward(vid_q[:, part], vid_k[:, part], vid_shape, txt_q[:, part], txt_k[:, part], txt_shape, cache)
+        for dest, values in zip(outputs, rotated):
+            dest[:, part].copy_(values)
+    return outputs
+
+
 class Models:
     def __init__(self, folder):
         files = paths(folder, FILES, verify=True)
         dit, vae = architecture(code_path(folder))
         names = {k: k for k in read_header(files[DIT])[0] if k not in ("positive_conditioning", "negative_conditioning")}
         wan.fill(dit, files[DIT], names, contiguous=False)
+        for block in dit.blocks:
+            rope = block.attn.rope
+            rope.forward = partial(rotate_heads, rope.forward)
         with safe_open(str(files[DIT]), framework="pt", device="cpu", backend="pread") as f:
             self.text = f.get_tensor("positive_conditioning").to(torch.bfloat16)
         with safe_open(str(files[VAE]), framework="pt", device="cpu", backend="pread") as f:

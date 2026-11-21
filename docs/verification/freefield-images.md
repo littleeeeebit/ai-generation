@@ -127,3 +127,11 @@ Upscale jobs 114, 118 and 122 used the original redraws at 2×. Jobs 116, 120 an
 Z-Image jobs 125–127 failed loading the pinned Qwen encoder and produced zero artifacts. Its file contains 177 FP8 and 12 NVFP4 projection tags. Studio now decodes the packed projections using their original per-block and per-tensor scales before offloading the encoder. The full encoder loaded on the CPU, including the 1024 × 2560 key projection in layer 5.
 
 Krea Styles job 128 completed prompt enhancement but failed during conditioning, with zero artifacts. Qwen3-VL looked up CUDA token IDs in the CPU embedding table before its language-model offload hook ran. The Studio loader now makes that table available during multimodal prompt encoding.
+
+## Upscale and Z-Image after loader repairs
+
+The next Upscale and Z-Image attempts reached denoising, then failed when a transformer block used CPU parameters with CUDA activations. Both models iterate their block lists directly. Diffusers now attaches an offload hook to each called block. The Freefield MOSS transformer uses the same calling pattern.
+
+Upscale jobs 147, 149 and 151 produced 2048 × 2048 images from the three 1024 × 1024 redraws at 2×. The poppy petals, telescope fittings, map and harbor remain recognizable. The outputs have stronger color and finer edge contrast. All three differ from a Lanczos enlargement of the same input. Total job times were 36.343, 10.369 and 10.262 seconds. Peak reserved memory was 2.60 GiB or less. The comparisons are in `upscale-browser-native-121103/`.
+
+Z-Image jobs 158–160 used the three original scene descriptions as text prompts. Each produced a new 1024 × 1024 image in eight steps. The florist ties orange poppies beside a blue watering can. The astronomer looks into a blue telescope beside a lit lamp. The ferry passenger holds an unfolded map in front of a sunlit harbor. The three jobs took 41.164, 11.990 and 13.477 seconds with 3.06 GiB peak reserved. The PNGs and restored request receipts are in `z-image-browser-native-121255/`.
