@@ -201,3 +201,18 @@ Jobs 249, 251 and 253 repeated the same three Photodump requests with the encode
 | Ferry | 13.61 → 10.16 GiB | 18.19 → 14.67 GiB | 4.3 → 31.7 s | 200.6 → 284.3 s |
 
 The scratch monitor sampled the backend and Windows memory every half second during each job. Available physical RAM reached a minimum of 17.26 GiB in the three streamed jobs. PyTorch's peak reserved GPU memory ranged from 2.52 to 2.54 GiB. The streamed greenhouse job included a 4.6-second cold load. Sampling and VAE times also varied between runs, so the prompt-encode column isolates the most relevant time cost. The comparison is in `artifacts/freefield/results/photodump-encoder-comparison.json`.
+
+## Catalogue runs with the streamed encoder
+
+Each row gives the scratch browser job IDs in greenhouse, observatory and ferry order. The browser opened the full-size result and restored its request for every job. The three-scene receipts and comparisons are under `freefield-stills-20261120/<workflow>-browser-streamed/`.
+
+| Workflow | Jobs | Observed result |
+| --- | --- | --- |
+| Moodboard | 257, 261, 265 | Rotating the same three style references produced three coastal lighthouses. The first stands on a rocky headland. The other two stand behind harbor buildings and have similar framing. Their mean absolute RGB difference was 8.3, 7.6 and 5.5 levels per channel. |
+| Character (3 Photos) | 269, 273, 277 | Each request used the subject's Anima redraw, MOSS original and alternate view in that order. The three subjects appeared on a beach with their original hair and clothing. The astronomer kept her forward-reaching pose after the telescope disappeared. The passenger kept her map and bag. |
+| AI Influencer | 278–280 | These text-only requests produced full-length photographic portraits. The florist holds poppies beside a watering can. The astronomer handles a small telescope beside a star chart. The passenger holds her map by a harbor railing. |
+| Breakdown | 282, 284, 286 | All three sheets isolate recognizable parts against white. The second separates the telescope, mount, tripod, star chart and parts of the astronomer. The ferry sheet separates the ponytail, coat, map and bag. The small annotations are largely illegible. |
+| Bullet Time Splash prerequisite | 288, 290, 292 | A suspended sheet of water wraps around each character. The poppies, telescope and folded map remain in their respective settings. |
+| Bullet Time White prerequisite | 294, 296, 298 | Each character appears in a full-length airborne pose on white with a soft shadow. The passenger turns away from the camera and retains her shoulder bag. |
+
+For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
