@@ -1032,11 +1032,12 @@ def scratch_models() -> Path:
         link = models / kind.name
         if kind.is_dir() and kind.name not in ("loras", ".downloads") and not link.exists():
             subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(kind)], check=True, capture_output=True)
-    code = DATA / "vendor/moge3"
-    code.parent.mkdir(parents=True, exist_ok=True)
-    if not code.exists() and (ROOT / "vendor/moge3").is_dir():
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(code), str(ROOT / "vendor/moge3")],
-                       check=True, capture_output=True)
+    vendor = DATA / "vendor"
+    vendor.mkdir(parents=True, exist_ok=True)
+    for name in ("moge3", "seedvr2"):
+        source, link = ROOT / "vendor" / name, vendor / name
+        if source.is_dir() and not link.exists():
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(source)], check=True, capture_output=True)
     return models
 
 
