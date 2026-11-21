@@ -10,7 +10,7 @@ import yaml
 from PIL import Image
 from safetensors import safe_open
 
-from studio.engine import wan
+from studio.engine import timing, wan
 from studio.engine.catalogue import CODE, STAMP
 from studio.engine.h3 import offload_all
 from studio.engine.lora import read_header
@@ -74,7 +74,7 @@ class Models:
         pixels = torch.from_numpy(np.array(rgb)).permute(2, 0, 1)[None].cuda().to(torch.float16) / 255
         pixels = F.pad(pixels, (0, -width % 16, 0, -height % 16))
         tiles = dict(tiled=True, tile_size=(512, 512), tile_overlap=(128, 128))
-        with wan.on_gpu(self.vae):
+        with timing.phase("vae encode"), wan.on_gpu(self.vae):
             encoded = self.vae.encode(pixels * 2 - 1, **tiles)[0] * .9152
         ctx.progress(.25)
         ctx.check_cancel()
@@ -84,14 +84,15 @@ class Models:
         vid = inputs.permute(0, 2, 3, 1).reshape(-1, 33).to(torch.bfloat16)
         text = self.text.cuda()
         try:
-            delta = self.dit(vid, text, torch.tensor([[1, h, w]], device=vid.device),
-                             torch.tensor([[text.shape[0]]], device=vid.device), vid.new_tensor([1000.])).vid_sample
+            with timing.sampling_step():
+                delta = self.dit(vid, text, torch.tensor([[1, h, w]], device=vid.device),
+                                 torch.tensor([[text.shape[0]]], device=vid.device), vid.new_tensor([1000.])).vid_sample
         finally:
             offload_all(self.dit)
         ctx.progress(.75)
         ctx.check_cancel()
         latent = noise - delta.reshape(1, h, w, 16).permute(0, 3, 1, 2).float()
-        with wan.on_gpu(self.vae):
+        with timing.phase("vae decode"), wan.on_gpu(self.vae):
             decoded = self.vae.decode((latent / .9152).to(torch.float16), **tiles)[0]
             pixels = decoded[0, :, :height, :width].permute(1, 2, 0).float().add_(1).mul_(127.5).clamp_(0, 255)
             output = Image.fromarray(pixels.round().byte().cpu().numpy())

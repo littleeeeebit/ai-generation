@@ -109,3 +109,10 @@ def step() -> None:
     rec = _current.get()
     if rec is not None and rec._outer == "sampling":
         rec.steps += 1
+
+
+@contextlib.contextmanager
+def sampling_step() -> Iterator[None]:
+    with phase("sampling"):
+        step()
+        yield

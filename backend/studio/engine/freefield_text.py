@@ -6,7 +6,7 @@ import torch
 from safetensors import safe_open
 from torch import nn
 
-from studio.engine import moss, quant, wan
+from studio.engine import moss, quant, timing, wan
 from studio.engine.h3 import offload_all
 from studio.engine.qwen21 import configure_offload
 from studio.engine.qwen2509 import paths
@@ -58,6 +58,7 @@ class Writer:
         return self
 
     @torch.inference_mode()
+    @timing.phase("text encode")
     def encode(self, text):
         if not text.startswith("<|im_start|>"):
             text = f"<|im_start|>user\n{text.strip()}<|im_end|>\n<|im_start|>assistant\n<think>\n"
@@ -68,6 +69,7 @@ class Writer:
             offload_all(self.model)
 
     @torch.inference_mode()
+    @timing.phase("prompt expansion")
     def caption(self, text, writing, cancel):
         from transformers import LogitsProcessor, StoppingCriteria
 
@@ -184,12 +186,13 @@ class MossImage:
             for i, sigma in enumerate(solver.sigmas[:-1]):
                 ctx.check_cancel()
                 time = latent.new_tensor([float(sigma) * 1000])
-                pos = self.dit(latent, time, positive, return_dict=False)[0].float()
-                neg = self.dit(latent, time, negative, return_dict=False)[0].float()
+                with timing.sampling_step():
+                    pos = self.dit(latent, time, positive, return_dict=False)[0].float()
+                    neg = self.dit(latent, time, negative, return_dict=False)[0].float()
                 latent = solver.step(neg + 2.5 * (pos - neg), time, latent)[0]
                 ctx.progress((i + 1) / (req.steps + 1))
         finally:
             offload_all(self.dit)
         ctx.check_cancel()
-        with wan.on_gpu(self.vae):
+        with timing.phase("vae decode"), wan.on_gpu(self.vae):
             return moss.decode(self.vae, latent)

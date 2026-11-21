@@ -6,7 +6,7 @@ from PIL import Image
 from safetensors.torch import load_file
 from torch import nn
 
-from studio.engine import quant, wan
+from studio.engine import quant, timing, wan
 from studio.engine.h3 import offload_all
 from studio.engine.lora import read_header
 from studio.engine.qwen21 import configure_offload
@@ -95,7 +95,8 @@ class Models:
         prompt = f"<|im_start|>user\n{req.prompt}<|im_end|>\n<|im_start|>assistant\n"
         ids = self.tokenizer(prompt, add_special_tokens=False, return_tensors="pt").input_ids.cuda()
         try:
-            encoded = self.text(ids, output_hidden_states=True, use_cache=False).hidden_states[-2]
+            with timing.phase("text encode"):
+                encoded = self.text(ids, output_hidden_states=True, use_cache=False).hidden_states[-2]
         finally:
             offload_all(self.text)
         noise = torch.Generator().manual_seed(req.seed)
@@ -106,13 +107,14 @@ class Models:
             for i, sigma in enumerate(solver.sigmas[:-1]):
                 ctx.check_cancel()
                 time = latent.new_tensor([1. - float(sigma)])
-                velocity = self.dit([latent[0].to(torch.bfloat16).unsqueeze(1)], time, [encoded[0]], return_dict=False)[0][0]
+                with timing.sampling_step():
+                    velocity = self.dit([latent[0].to(torch.bfloat16).unsqueeze(1)], time, [encoded[0]], return_dict=False)[0][0]
                 latent = solver.step(-velocity.squeeze(1)[None], time, latent)[0]
                 ctx.progress((i + 1) / (req.steps + 1))
         finally:
             offload_all(self.dit)
         ctx.check_cancel()
-        with wan.on_gpu(self.vae):
+        with timing.phase("vae decode"), wan.on_gpu(self.vae):
             decoded = self.vae.decode(latent.to(torch.bfloat16) / self.vae.config.scaling_factor
                                       + self.vae.config.shift_factor).sample
             pixels = decoded[0].permute(1, 2, 0).float().add_(1).mul_(127.5).clamp_(0, 255).round().byte()

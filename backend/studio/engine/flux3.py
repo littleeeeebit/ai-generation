@@ -10,7 +10,7 @@ from PIL import Image
 from safetensors import safe_open
 from torch import nn
 
-from studio.engine import moss, quant, wan
+from studio.engine import moss, quant, timing, wan
 from studio.engine.catalogue import ENTRIES
 from studio.engine.comic_dependencies import valid
 from studio.engine.lora import read_header
@@ -199,12 +199,13 @@ class Models:
         from diffusers.modular_pipelines.flux3.before_denoise import _prepare_image_ids
 
         ctx.check_cancel()
-        text = encode_prompt(self.encoder, self.tokenizer, prompt)
+        with timing.phase("text encode"):
+            text = encode_prompt(self.encoder, self.tokenizer, prompt)
         txt_ids = torch.zeros((text.shape[1], 4), device="cuda")
         txt_ids[:, 3] = torch.arange(text.shape[1], device="cuda")
         refs, positions = [], []
         if pictures:
-            with wan.on_gpu(self.vae):
+            with timing.phase("vae encode"), wan.on_gpu(self.vae):
                 if canvas is not None:
                     rgb = torch.from_numpy(np.array(canvas)).permute(2, 0, 1)[None].float().div_(255)
                     source = moss._encode(self.vae, rgb)
@@ -241,9 +242,10 @@ class Models:
                 if mask is not None:
                     grid = x.transpose(1, 2).reshape(1, 128, h, w)
                     model_input = solver.model_input(grid).flatten(2).transpose(1, 2)
-                velocity = self.dit(model_input.to(torch.bfloat16), text, timestep=x.new_tensor([sigma]),
-                                    img_ids=image_ids, txt_ids=txt_ids, image_cond_hidden_states=ref_tokens,
-                                    image_cond_ids=ref_ids, target_timestep=x.new_tensor([target]), return_dict=False)[0]
+                with timing.sampling_step():
+                    velocity = self.dit(model_input.to(torch.bfloat16), text, timestep=x.new_tensor([sigma]),
+                                        img_ids=image_ids, txt_ids=txt_ids, image_cond_hidden_states=ref_tokens,
+                                        image_cond_ids=ref_ids, target_timestep=x.new_tensor([target]), return_dict=False)[0]
                 if solver is None:
                     x = x + float(target - sigma) * velocity.float()
                 else:
@@ -255,7 +257,7 @@ class Models:
             from studio.engine.h3 import offload_all
             offload_all(self.dit)
         ctx.check_cancel()
-        with wan.on_gpu(self.vae):
+        with timing.phase("vae decode"), wan.on_gpu(self.vae):
             return moss.decode(self.vae, x.transpose(1, 2).reshape(1, 128, h, w))
 
 

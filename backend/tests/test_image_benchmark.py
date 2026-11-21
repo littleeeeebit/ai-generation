@@ -98,6 +98,41 @@ def test_panorama_video_refuses_a_different_subject_before_generation(bench, tmp
         bench.prepare("wrong-subject", changed, video=True)
 
 
+def test_freefield_still_run_blocks_only_the_stage_missing_its_video(bench, tmp_path, monkeypatch):
+    lab = bench.lab
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    monkeypatch.setattr(lab, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(lab, "identity", lambda *args: {"models": {}, "packages": {}})
+    monkeypatch.setattr(bench, "RESULTS", tmp_path)
+    folder = tmp_path / "still-check"
+    folder.mkdir()
+    recipes, _ = source_set(bench, folder)
+    scenes = folder / "scenes.json"
+    scenes.write_text(json.dumps(recipes), encoding="utf-8")
+    program = lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
+    ids = {"mixed-media-still-default", "remove-bg-default"}
+    program["cases"] = [c for c in program["cases"] if c["id"] in ids]
+    program["workloads"] = {c["workload"]: {**program["workloads"][c["workload"]], "requires": {}}
+                            for c in program["cases"]}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(program), encoding="utf-8")
+    lab.freeze(program, lock=manifest.with_suffix(".lock.json"))
+    checked = []
+    def inspect_run(run):
+        for w in run.m["workloads"].values():
+            if w.get("video_input"):
+                assert w["requires"]["missing_inputs"] and "image_fixture" not in w
+            else:
+                assert w["image_fixture"] and not w["requires"].get("missing_inputs")
+            checked.append(w["pipeline"])
+    monkeypatch.setattr(lab.Run, "go", inspect_run)
+    monkeypatch.setattr(lab, "report", lambda *args: None)
+    monkeypatch.setattr(sys, "argv", ["lab.py", "--manifest", str(manifest), "run", "--run", folder.name, "--scenes", str(scenes)])
+    lab.main()
+    assert checked.count("freefield.mixed-media-still") == checked.count("freefield.remove-bg") == 3
+
+
 def test_lab_compares_the_same_three_images_for_each_candidate(
     bench, tmp_path, monkeypatch
 ):

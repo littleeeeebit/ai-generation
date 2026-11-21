@@ -249,7 +249,7 @@ def test_warmth_reads_the_registry_counters_around_the_job():
 def test_an_image_output_is_held_to_its_contract(tmp_path):
     good, flat = tmp_path / "a.png", tmp_path / "b.png"
     Image.effect_noise((64, 64), 60).convert("RGB").save(good)
-    Image.new("RGB", (64, 32), (90, 90, 90)).save(flat)
+    Image.new("RGB", (64, 32), (255, 90, 0)).save(flat)
     contract = {"kind": "image", "count": 1, "size": [64, 64]}
     assert lab.inspect("image", [good], contract) == []
     problems = lab.inspect("image", [flat], contract)

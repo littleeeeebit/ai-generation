@@ -11,7 +11,7 @@ from PIL import Image
 from safetensors import safe_open
 from torch import nn
 
-from studio.engine import quant, qwen2509, wan
+from studio.engine import quant, qwen2509, timing, wan
 from studio.engine.h3 import offload_all
 from studio.engine.lora import read_header
 from studio.engine.qwen21 import configure_offload, simple_sigmas
@@ -169,6 +169,7 @@ class Models:
                               + content + "<|im_end|>\n<|im_start|>assistant\n",
                               add_special_tokens=False, return_tensors="pt").input_ids.cuda()
 
+    @timing.phase("prompt expansion")
     def caption(self, prompt, writing, ctx):
         from transformers import StoppingCriteria
 
@@ -189,6 +190,7 @@ class Models:
             raise ValueError("Krea prompt enhancement returned empty text")
         return caption
 
+    @timing.phase("text encode")
     def encode(self, prompt, image):
         args = {}
         if image is not None:
@@ -227,7 +229,7 @@ class Models:
             scale = math.sqrt(1024**2 / (image.width * image.height))
             target = tuple(max(8, round(v * scale / 8) * 8) for v in image.size)
             rgb = torch.from_numpy(np.array(image.resize(target, Image.Resampling.BOX))).cuda().permute(2, 0, 1)
-            with wan.on_gpu(self.vae):
+            with timing.phase("vae encode"), wan.on_gpu(self.vae):
                 latents = self.vae.encode((rgb[None, :, None].to(torch.bfloat16) / 127.5 - 1)).latent_dist.mode()
             ref = packed((latents[:, :, 0].float() - mean) / std, 1)[:2]
             shift = .5 + (width * height / 256 - 256) * (.65 / 3840)
@@ -239,11 +241,12 @@ class Models:
             with adapter(model, path, getattr(req, "strength", 1.)):
                 for i, (sigma, nxt) in enumerate(zip(sigmas, sigmas[1:])):
                     ctx.check_cancel()
-                    noise += (float(nxt) - float(sigma)) * model(noise, float(sigma), text, ref)
+                    with timing.sampling_step():
+                        noise += (float(nxt) - float(sigma)) * model(noise, float(sigma), text, ref)
                     ctx.progress((i + 1) / (req.steps + 1))
         finally:
             offload_all(model)
         ctx.check_cancel()
-        with wan.on_gpu(self.vae):
+        with timing.phase("vae decode"), wan.on_gpu(self.vae):
             pixels = self.vae.decode((noise * std + mean).to(torch.bfloat16).unsqueeze(2)).sample[0, :, 0]
             return Image.fromarray(pixels.permute(1, 2, 0).float().add_(1).mul_(127.5).clamp_(0, 255).round().byte().cpu().numpy())

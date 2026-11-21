@@ -8,7 +8,7 @@ from PIL import Image, ImageOps
 from safetensors import safe_open
 from torch import nn
 
-from studio.engine import quant
+from studio.engine import quant, timing
 from studio.engine.catalogue import ENTRIES
 from studio.engine.comic_dependencies import valid
 from studio.engine.h3 import offload_all
@@ -170,4 +170,8 @@ def load(folder):
         text_encoder=configure_offload(encoder),
         transformer=configure_offload(dit, offload_type="block_level", num_blocks_per_group=1, use_stream=True, low_cpu_mem_usage=True),
     )
+    pipe.transformer.forward = timing.sampling_step()(pipe.transformer.forward)
+    pipe.vae.encode = timing.phase("vae encode")(pipe.vae.encode)
+    pipe.vae.decode = timing.phase("vae decode")(pipe.vae.decode)
+    pipe.text_encoder.forward = timing.phase("text encode")(pipe.text_encoder.forward)
     return Models(pipe, folder)

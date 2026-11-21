@@ -545,7 +545,7 @@ def green_fill_problem(image, source: Path | None, minimum: float) -> str | None
 def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None) -> list[str]:
     """What breaks the workload's output contract; empty when it holds."""
     import numpy as np
-    from PIL import Image
+    from PIL import Image, ImageStat
 
     problems = []
     images_seen = set()
@@ -557,7 +557,9 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
             continue
         if kind == "image":
             with Image.open(p) as im:
-                size, arr = im.size, np.asarray(im.convert("RGB"), np.float32)
+                size = im.size
+                color = im.convert("RGBA" if "foreground_alpha_from" in contract else "RGB")
+                deviation = max(ImageStat.Stat(color).stddev)
                 if contract.get("distinct_images"):
                     pixels = (size, hashlib.sha256(im.convert("RGBA").tobytes()).digest())
                     if pixels in images_seen:
@@ -571,7 +573,7 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                         problems.append(f"{p.name}: missing source image for foreground matte")
                     else:
                         with Image.open(source) as original:
-                            if size != original.size or not np.array_equal(arr, np.asarray(original.convert("RGB"))):
+                            if size != original.size or not np.array_equal(np.asarray(color)[:, :, :3], np.asarray(original.convert("RGB"))):
                                 problems.append(f"{p.name}: source dimensions or RGB pixels changed")
                 if "min_green_fill" in contract:
                     if problem := green_fill_problem(im, source, contract["min_green_fill"]):
@@ -617,15 +619,15 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                         elif held is not None and np.abs(rgb - held).mean() > 1:
                             problems.append(f"{p.name}: held pose changed on frame {i}")
                             break
-            arr = np.stack(video_frames(p, 4)).astype(np.float32)
+            deviation = float(np.stack(video_frames(p, 4)).std())
         if "size" in contract and list(size) != contract["size"]:
             problems.append(f"{p.name}: {size[0]}x{size[1]}, contract {contract['size'][0]}x{contract['size'][1]}")
         if "aspect" in contract and abs(size[0] / size[1] - contract["aspect"]) > 0.02 * contract["aspect"]:
             problems.append(f"{p.name}: aspect {size[0] / size[1]:.3f}, contract {contract['aspect']:.3f}")
         if "megapixels" in contract and abs(size[0] * size[1] / 1024**2 / contract["megapixels"] - 1) > 0.15:
             problems.append(f"{p.name}: {size[0] * size[1] / 1024**2:.2f} MP, contract {contract['megapixels']}")
-        if float(arr.std()) <= 2.0:
-            problems.append(f"{p.name}: uniform output (std {arr.std():.2f})")
+        if deviation <= 2.0:
+            problems.append(f"{p.name}: uniform output (std {deviation:.2f})")
     return problems
 
 
@@ -1761,11 +1763,14 @@ def main() -> None:
             template = check_frozen(m, lock_path)
             if differences := check_identity(m, template, ROOT / "models"):
                 raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
-            video = any(asset.get("generated") == "video" for w in m["workloads"].values()
-                        for asset in w.get("panorama", {}).get("assets", {}).values())
-            video = video or any(m["workloads"][c["workload"]].get("video_input") for c in m["cases"]
-                                 if not only or c["id"] in only)
-            recipes = args.scenes or (DOCS / "video-character-scenes.json" if video else SCENES)
+            panorama_video = any(asset.get("generated") == "video" for w in m["workloads"].values()
+                                 for asset in w.get("panorama", {}).get("assets", {}).values())
+            video_stage = any(m["workloads"][c["workload"]].get("video_input") for c in m["cases"]
+                              if not only or c["id"] in only)
+            walking = DOCS / "video-character-scenes.json"
+            recipes = args.scenes or (walking if panorama_video or video_stage else SCENES)
+            # A still-only scene set can run every image case; expand_lab records its missing clip per stage.
+            video = panorama_video or (video_stage and json.loads(recipes.read_bytes()) == json.loads(walking.read_bytes()))
             folder, rows = prepare(args.run, recipes, video=video)
             m = expand_lab(m, folder, rows)
             lock_path = folder / f"lab-{template['manifest_sha256'][:12]}.lock.json"

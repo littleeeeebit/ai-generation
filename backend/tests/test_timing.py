@@ -117,9 +117,9 @@ class TimedPipeline:
     Request = FakeRequest
 
     def run(self, req, ctx):
-        with timing.phase("sampling"):
-            for _ in range(req.steps):
-                timing.step()
+        for _ in range(req.steps):
+            with timing.sampling_step():
+                pass
         return [Output(image=Image.new("RGB", (16, 16)), seed=req.seed, params=req.model_dump())]
 
 
