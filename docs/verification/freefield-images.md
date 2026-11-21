@@ -181,3 +181,11 @@ The MediaPipe oval covered 20,885 pixels on the florist, 7,564 on the astronomer
 ## Inpaint
 
 Jobs 214, 217 and 220 used the instruction “a red scarf” with separate authored brush masks. The image/mask pairs 175/176, 179/180 and 182/183 matched the original redraw pixels and brush red channels. Artifacts 178, 181 and 184 preserved every RGB value outside the brush grown by eight pixels. The florist acquired a red scarf and a darker collar. Neither the astronomer nor the ferry passenger acquired a visible scarf. Inside the original brush, the mean absolute channel change was 45.3, 3.5 and 2.4 respectively on a 0–255 scale. `inpaint-browser-native/brush-comparison.jpg` shows each original crop, mask and result side by side.
+
+After the interrupted session, Studio finished two queued collar checks. Artifact 208 again shows a red scarf on the florist. A brush following the neckline of the astronomer's mustard sweater still produced little visible change in artifact 213. Mean absolute differences inside that brush were 4.9 red, 3.7 green and 3.5 blue levels.
+
+## Photodump
+
+Browser jobs 243, 245 and 247 each returned four distinct 832 × 1248 portraits from one redraw. The browser opened all 12 at their saved dimensions and restored each job's controls. The four compositions show a rooftop at dusk, a station platform, a mirror selfie and a rain-lit street. The florist retains her apron and scarf in all four. The astronomer's mustard sweater changes to white in the mirror. The passenger retains her ponytail across the set, while her red coat and likeness vary. The comparison and individual receipts are in `photodump-memory-recovery/`.
+
+These runs used the resident FLUX text encoder and completed 64 sampling steps per job. Total times were 240.2, 221.5 and 200.6 seconds. Studio reported 2.52 GiB peak reserved GPU memory on each run. The greenhouse pixels matched all four images from earlier job 222.
