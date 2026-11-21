@@ -83,11 +83,13 @@ try {
   }
   if (workflow.reference_edit) {
     if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill(String(overrides.seed ?? 1))
+    const sceneField = entry === 'ai-influencer' ? 'details' : entry === 'meme' ? 'scene' : 'prompt'
     for (const c of workflow.inputs.filter(c => !['image', 'video', 'seed'].includes(c.type))) {
       let value = catalogueEntry.acceptance.inputs[c.id]
-      if (c.id === 'prompt' && !inputs.length && process.env.STUDIO_BENCHMARK_ORIGINAL) {
+      if (c.id === sceneField && !inputs.length && process.env.STUDIO_BENCHMARK_ORIGINAL) {
         const scenes = JSON.parse(await fs.readFile(path.join(path.dirname(process.env.STUDIO_BENCHMARK_ORIGINAL), 'scenes.json'), 'utf8'))
-        value = scenes.find(s => s.name === process.env.STUDIO_BENCHMARK_SCENE).prompt
+        const scene = scenes.find(s => s.name === process.env.STUDIO_BENCHMARK_SCENE)
+        value = sceneField === 'prompt' ? scene.prompt : scene.tags
       }
       value = overrides[c.id] ?? value
       if (value === undefined) continue
@@ -127,7 +129,19 @@ try {
   if (entry === 'depth-map') assert.deepEqual([request.map, request.detail], [overrides.map ?? map, Number(overrides.detail ?? detail)])
   for (const [field, value] of Object.entries(overrides)) assert.deepEqual(request[field], value)
   if (parents.length) assert.deepEqual(JSON.parse(artifact.parent_ids), parents)
-  await output.click()
+  // Reopening the first result's request clears the job row. Inspect its siblings first.
+  for (const item of [...artifacts.slice(1), artifact]) {
+    await page.getByRole('button', { name: new RegExp('결과 열기 #' + item.id + '$') }).click()
+    const displayed = await page.getByAltText('그림 ' + item.id, { exact: true }).evaluate(async img => {
+      await img.decode()
+      return [img.currentSrc, img.naturalWidth, img.naturalHeight]
+    })
+    assert.deepEqual(displayed, [api + '/artifacts/' + item.id + '/file', item.width, item.height])
+    if (item.id !== artifact.id) {
+      await button('닫기').click()
+      await button('Freefield').click()
+    }
+  }
   await button('이 설정 불러오기').click()
   assert.equal(await workflows.inputValue(), catalogueEntry.id)
   if (stage) assert.ok(await button('영상 워크플로').isVisible())
