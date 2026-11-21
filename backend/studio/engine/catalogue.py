@@ -564,14 +564,18 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
     out = []
     for spec in specs(s):
         files = []
+        entry = ENTRIES.get(spec.name)
         for p in spec.files:
             size = _size(p)
-            files.append({"path": str(p), "present": size is not None, "size": size or 0})
-        present = all(f["present"] for f in files)
-        if (entry := ENTRIES.get(spec.name)) is not None and entry.sha256:
-            from studio.engine.comic_dependencies import valid
+            present = size is not None
+            if spec.name in FREEFIELD_USES:
+                present = p.is_file() and bool(size)
+            if present and entry and entry.sha256:
+                from studio.engine.comic_dependencies import valid
 
-            present = present and all(valid(p, entry.sha256) for p in spec.files)
+                present = valid(p, entry.sha256)
+            files.append({"path": str(p), "present": present, "size": size or 0})
+        present = all(f["present"] for f in files)
         out.append({
             "name": spec.name, "title": spec.title, "family": spec.family, "pipelines": list(spec.pipelines),
             "files": files, "present": present, "size": sum(f["size"] for f in files),

@@ -85,3 +85,9 @@ Parent 65 and the greenhouse redraw had identical decoded RGBA pixels. Studio re
 ## Transparency and painted inputs
 
 The browser uploaded the three verified Remove Background PNGs through the Upscale and Inpaint forms. Every RGBA byte survived the Upscale upload. Inpaint retained every red-channel value as a grayscale mask, including intermediate values. Each mask recorded its selected image as its parent. The image and mask pairs were 72/73, 74/75 and 76/77 in the scratch store. The managed files and parent receipts are in `upload-rgba-and-soft-mask`.
+
+## Observatory camera angle and model repair
+
+Angles job 79 produced artifact 78 from parent 70. The telescope now points nearly toward the viewer. The astronomer, yellow sweater, open sketchbook and dome remain recognizable. The uploaded parent matched the pixels of the observatory redraw. The PNG's SHA-256 is `17d1e3324bb3cbe6f723792a734053e08b76bf8a7c518e1af9a474ad13e7535d`. The complete run took 806.863 s with 1.40 GiB peak reserved. The recorder captured one of its four sampling steps when the offload hook restored the previous forward method. The recorded 170.887 s covers that single step.
+
+The Windows Models screen marked an intentionally truncated 17-byte FLUX configuration as invalid, including its file row. Pressing Download replaced it with the pinned 1,505-byte file. The saved bytes matched SHA-256 `edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d`. The check used an isolated store and recorded zero WebView page errors in `artifacts/freefield/download-repair/receipt.json`.

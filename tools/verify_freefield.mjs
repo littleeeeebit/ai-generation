@@ -13,6 +13,14 @@ const catalogueEntry = [...inventory.freefield.apps, ...inventory.smoke.freefiel
 const stage = catalogueEntry?.id !== entry
 const workflow = stage ? catalogueEntry?.prerequisite_image.workflow : catalogueEntry
 assert.ok(workflow && (workflow.reference_edit || ['depth-map', 'remove-bg', 'smoke', 'smoke-invert'].includes(entry)))
+const caseId = process.env.STUDIO_FREEFIELD_CASE
+let overrides = {}
+if (caseId) {
+  const program = JSON.parse(await fs.readFile('docs/lab/freefield.manifest.json', 'utf8'))
+  const trial = program.cases.find(c => c.id === caseId)
+  assert.equal(program.workloads[trial?.workload]?.pipeline, 'freefield.' + entry, 'Lab case must belong to this workflow')
+  overrides = trial.request ?? {}
+}
 const api = process.env.STUDIO_BENCHMARK_API
 const data = path.resolve(process.env.STUDIO_BENCHMARK_DATA)
 const out = path.resolve(process.env.STUDIO_BENCHMARK_OUTPUT)
@@ -70,13 +78,14 @@ try {
     sources[input.id] = { artifact: id, sha256: createHash('sha256').update(await fs.readFile(file)).digest('hex') }
   }
   if (workflow.reference_edit) {
-    if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill('1')
+    if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill(String(overrides.seed ?? 1))
     for (const c of workflow.inputs.filter(c => !['image', 'video', 'seed'].includes(c.type))) {
       let value = catalogueEntry.acceptance.inputs[c.id]
       if (c.id === 'prompt' && !inputs.length && process.env.STUDIO_BENCHMARK_ORIGINAL) {
         const scenes = JSON.parse(await fs.readFile(path.join(path.dirname(process.env.STUDIO_BENCHMARK_ORIGINAL), 'scenes.json'), 'utf8'))
         value = scenes.find(s => s.name === process.env.STUDIO_BENCHMARK_SCENE).prompt
       }
+      value = overrides[c.id] ?? value
       if (value === undefined) continue
       const field = page.locator('#ff-' + c.id)
       if (c.multiple) {
@@ -90,8 +99,8 @@ try {
     }
   }
   if (entry === 'depth-map') {
-    await page.getByLabel('지도 종류', { exact: true }).selectOption(map)
-    await page.getByLabel('세밀함', { exact: true }).fill(detail)
+    await page.getByLabel('지도 종류', { exact: true }).selectOption(overrides.map ?? map)
+    await page.getByLabel('세밀함', { exact: true }).fill(String(overrides.detail ?? detail))
   }
   else if (entry === 'smoke') await page.getByLabel('너비').fill('128')
   const submitted = page.waitForResponse(r => r.url() === api + '/jobs' && r.request().method() === 'POST', { timeout: 1800000 })
@@ -104,11 +113,15 @@ try {
   await output.or(page.getByRole('alert')).first().waitFor({ timeout: 7200000 })
   if (!await output.isVisible()) throw Error(await page.getByRole('alert').first().innerText())
   const artifacts = await fetch(api + '/jobs/' + job.id + '/artifacts').then(r => r.json())
+  const finished = await fetch(api + '/jobs/' + job.id).then(r => r.json())
+  assert.equal(finished.status, 'done')
   assert.equal(artifacts.length, entry === 'photodump' ? 4 : 1)
   const artifact = artifacts[0]
   const request = JSON.parse(artifact.request_json)
+  assert.deepEqual(JSON.parse(finished.request_json), request)
   assert.equal(artifact.pipeline, 'freefield.' + entry)
-  if (entry === 'depth-map') assert.deepEqual([request.map, request.detail], [map, Number(detail)])
+  if (entry === 'depth-map') assert.deepEqual([request.map, request.detail], [overrides.map ?? map, Number(overrides.detail ?? detail)])
+  for (const [field, value] of Object.entries(overrides)) assert.deepEqual(request[field], value)
   if (parents.length) assert.deepEqual(JSON.parse(artifact.parent_ids), parents)
   await output.click()
   await button('이 설정 불러오기').click()
@@ -138,7 +151,7 @@ try {
     assert.equal(bytes.toString('hex', 0, 8), '89504e470d0a1a0a')
     const file = i === 0 ? 'output.png' : 'output-' + (i + 1) + '.png'
     await fs.writeFile(path.join(out, file), bytes)
-    outputs.push({ id: item.id, file, sha256: createHash('sha256').update(bytes).digest('hex') })
+    outputs.push({ id: item.id, file, width: item.width, height: item.height, sha256: createHash('sha256').update(bytes).digest('hex') })
   }
   for (const width of [1440, 400]) {
     await page.setViewportSize({ width, height: 960 })
@@ -147,7 +160,7 @@ try {
   }
   assert.deepEqual(errors, [])
   const receipt = { entry, desktop, job: job.id, instance: identity.instance_id, artifact: artifact.id, request,
-    parents: JSON.parse(artifact.parent_ids), sources, sha256: outputs[0].sha256, outputs }
+    parents: JSON.parse(artifact.parent_ids), sources, sha256: outputs[0].sha256, outputs, timings: finished.timings, caseId }
   await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify(receipt, null, 2))
   console.log(entry, job.id, artifact.id, receipt.sha256)
 } finally { await browser.close() }

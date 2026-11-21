@@ -84,6 +84,7 @@ function Row({ model: m, onUnload, transfer, onDownload }: {
     setTimeout(() => setCopied(false), 1500)
   }
   const loaded = m.residency === 'gpu' || m.residency === 'ram'
+  const invalid = m.files.some(f => !f.present && f.size > 0)
   const workflows = m.pipelines.filter(p => p.startsWith('freefield.')).map(p => p.slice('freefield.'.length))
   const otherUses = uses(m.pipelines.filter(p => !p.startsWith('freefield.')))
   return (
@@ -95,7 +96,7 @@ function Row({ model: m, onUnload, transfer, onDownload }: {
         />
         <h3 className="min-w-0 text-sm font-medium break-words">{m.title}</h3>
         <span className="text-xs font-medium text-muted-foreground tabular-nums">
-          {m.present ? (m.size > 0 ? fileSize(m.size) : '설치됨') : '없음'}
+          {m.present ? (m.size > 0 ? fileSize(m.size) : '설치됨') : invalid ? '파일 검증 실패' : '없음'}
         </span>
         {m.location === 'ollama' && <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium">Ollama</span>}
         {m.residency && <span className="text-xs font-medium text-muted-foreground">{RESIDENCY[m.residency]}</span>}
@@ -139,7 +140,9 @@ function Row({ model: m, onUnload, transfer, onDownload }: {
             {m.files.map((f) => (
               <li key={f.path} className="flex gap-3 text-xs">
                 <span className={`min-w-0 flex-1 font-mono break-all ${f.present ? '' : 'text-destructive'}`}>{f.path}</span>
-                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">{f.present ? fileSize(f.size) : '없음'}</span>
+                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">
+                  {f.present ? fileSize(f.size) : f.size > 0 ? `검증 실패 · ${fileSize(f.size)}` : '없음'}
+                </span>
               </li>
             ))}
           </ul>

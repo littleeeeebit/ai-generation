@@ -67,6 +67,20 @@ def test_catalogue_download_cancel_retry_and_publication(client, settings, monke
     assert wait_for("ready")["downloaded"] == len(body)
     assert dest.read_bytes() == body and len(calls) == 2
 
+    from studio.engine import catalogue
+    dest.write_bytes(b"invalid checkpoint")
+    config = ENTRIES["qwen2509-configs"]
+    for filename in config.files:
+        file = settings.models_dir / config.dir / config.saved(filename)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"{}")
+    file.write_bytes(b"")
+    report = {r["name"]: r for r in catalogue.report(settings, {}, [])}
+    assert not report[name]["files"][0]["present"]
+    assert not report["qwen2509-configs"]["present"] and not report["qwen2509-configs"]["files"][-1]["present"]
+    with pytest.raises(ValueError, match=file.name):
+        freefield.qwen2509.paths(settings.models_dir, ["qwen2509-configs"])
+
 
 def test_every_catalogue_image_model_maps_to_its_locked_bytes():
     inventory = json.loads((REPO_ROOT / "docs/lab/inventory.json").read_bytes())
@@ -152,7 +166,7 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
         for file in entry.files:
             target = models / entry.dir / entry.saved(file)
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.touch()
+            target.write_bytes(b"request validation fixture")
     prompts = {}
     for pipeline in pipelines:
         app = pipeline.Request.workflow

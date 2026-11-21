@@ -29,7 +29,7 @@ def paths(models: Path, *, verify: bool):
     for name in FILES:
         entry = ENTRIES[name]
         path = models / entry.dir / entry.saved(entry.files[0])
-        if not path.is_file() or (verify and not valid(path, entry.sha256)):
+        if not path.is_file() or not path.stat().st_size or (verify and not valid(path, entry.sha256)):
             raise ValueError(f"Missing or invalid {path.name}. Run python tools/fetch_models.py {name}")
         result[name] = path
     return result

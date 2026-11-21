@@ -31,7 +31,7 @@ def paths(folder, names, verify=False):
         entry = ENTRIES[name]
         for file in entry.files:
             path = Path(folder) / entry.dir / entry.saved(file)
-            if not path.is_file() or (verify and entry.sha256 and not valid(path, entry.sha256)):
+            if not path.is_file() or not path.stat().st_size or (verify and entry.sha256 and not valid(path, entry.sha256)):
                 raise ValueError(f"Missing or invalid {file}. Run python tools/fetch_models.py {name}")
         result[name] = path if len(entry.files) == 1 else Path(folder) / entry.dir
     return result
@@ -163,6 +163,11 @@ def load(folder):
     load_fp8(encoder, files[ENCODER], encoder=True, stream_blocks=True)
     attach_lora(dit, files[LIGHTNING], 1)
     vae = load_vae(config, files[VAE])
+    # Group offload restores its saved forward when it retires the first-pass prefetch hook.
+    dit.forward = timing.sampling_step()(dit.forward)
+    encoder.forward = timing.phase("text encode")(encoder.forward)
+    vae.encode = timing.phase("vae encode")(vae.encode)
+    vae.decode = timing.phase("vae decode")(vae.decode)
     processor = Qwen2VLProcessor.from_pretrained(config / "processor", local_files_only=True)
     scheduler = FlowMatchEulerDiscreteScheduler(shift=1, use_dynamic_shifting=False, shift_terminal=None)
     pipe = QwenImageEditPlusPipeline(
@@ -170,8 +175,4 @@ def load(folder):
         text_encoder=configure_offload(encoder),
         transformer=configure_offload(dit, offload_type="block_level", num_blocks_per_group=1, use_stream=True, low_cpu_mem_usage=True),
     )
-    pipe.transformer.forward = timing.sampling_step()(pipe.transformer.forward)
-    pipe.vae.encode = timing.phase("vae encode")(pipe.vae.encode)
-    pipe.vae.decode = timing.phase("vae decode")(pipe.vae.decode)
-    pipe.text_encoder.forward = timing.phase("text encode")(pipe.text_encoder.forward)
     return Models(pipe, folder)
