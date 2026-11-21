@@ -457,16 +457,8 @@
      "freefield/black-forest-labs/flux-3-image-klein-comfy/diffusion_models/flux3-image-klein-int8-convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3vl_4b_int8_convrot.safetensors",
      "freefield/black-forest-labs/flux-3-image-klein-comfy/vae/flux2-vae.safetensors",
-     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
      "tokenizers/flux3/config.json",
-     "tokenizers/flux3/tokenizer.json",
-     "diffusion_models/moss-image/transformer/config.json",
-     "diffusion_models/moss-image/text_encoder/config.json",
-     "diffusion_models/moss-image/vae/config.json",
-     "diffusion_models/moss-image/scheduler/scheduler_config.json",
-     "diffusion_models/moss-image/tokenizer/chat_template.jinja",
-     "diffusion_models/moss-image/tokenizer/tokenizer.json",
-     "diffusion_models/moss-image/tokenizer/tokenizer_config.json"
+     "tokenizers/flux3/tokenizer.json"
     ],
     "gated": true
    }
@@ -1562,7 +1554,6 @@
      "freefield/Comfy-Org/Krea-2/diffusion_models/krea2_turbo_int8_convrot.safetensors",
      "freefield/Comfy-Org/Krea-2/text_encoders/qwen3vl_4b_fp8_scaled.safetensors",
      "freefield/Comfy-Org/Qwen-Image_ComfyUI/split_files/vae/qwen_image_vae.safetensors",
-     "freefield/Comfy-Org/Krea-2/loras/krea2_vintagetarot.safetensors",
      "tokenizers/flux3/config.json",
      "tokenizers/flux3/tokenizer.json",
      "tokenizers/qwen2509/vae/config.json"
@@ -1928,9 +1919,27 @@
    "role": "baseline"
   },
   {
+   "id": "cinema-studio-alternate-genre",
+   "workload": "freefield-cinema-studio",
+   "role": "candidate",
+   "candidate": "alternate-genre",
+   "request": {
+    "genre": " from a drama"
+   }
+  },
+  {
    "id": "cinema-video-still-default",
    "workload": "freefield-cinema-video-still",
    "role": "baseline"
+  },
+  {
+   "id": "cinema-video-still-alternate-genre",
+   "workload": "freefield-cinema-video-still",
+   "role": "candidate",
+   "candidate": "alternate-genre",
+   "request": {
+    "genre": " from a drama"
+   }
   },
   {
    "id": "cloud-surf-still-default",
@@ -1991,6 +2000,18 @@
    "candidate": "upstream-prompt-rewriting",
    "request": {
     "expand": true
+   },
+   "requires": {
+    "files": [
+     "freefield/black-forest-labs/flux-3-image-klein-comfy/text_encoders/qwen3.5_9b_flux3_prompt_upsampler_w4a8.safetensors",
+     "diffusion_models/moss-image/transformer/config.json",
+     "diffusion_models/moss-image/text_encoder/config.json",
+     "diffusion_models/moss-image/vae/config.json",
+     "diffusion_models/moss-image/scheduler/scheduler_config.json",
+     "diffusion_models/moss-image/tokenizer/chat_template.jinja",
+     "diffusion_models/moss-image/tokenizer/tokenizer.json",
+     "diffusion_models/moss-image/tokenizer/tokenizer_config.json"
+    ]
    }
   },
   {
@@ -2335,6 +2356,15 @@
    "role": "baseline"
   },
   {
+   "id": "mixed-media-still-alternate-style",
+   "workload": "freefield-mixed-media-still",
+   "role": "candidate",
+   "candidate": "alternate-style",
+   "request": {
+    "style": "claymation"
+   }
+  },
+  {
    "id": "moodboard-default",
    "workload": "freefield-moodboard",
    "role": "baseline"
@@ -2352,6 +2382,15 @@
    "id": "morph-still-default",
    "workload": "freefield-morph-still",
    "role": "baseline"
+  },
+  {
+   "id": "morph-still-alternate-effect",
+   "workload": "freefield-morph-still",
+   "role": "candidate",
+   "candidate": "alternate-effect",
+   "request": {
+    "effect": "red-carpet"
+   }
   },
   {
    "id": "moss-image-default",
@@ -2646,7 +2685,12 @@
   {
    "id": "styles-default",
    "workload": "freefield-styles",
-   "role": "baseline"
+   "role": "baseline",
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_vintagetarot.safetensors"
+    ]
+   }
   },
   {
    "id": "styles-enhancement-toggle",
@@ -2655,6 +2699,123 @@
    "candidate": "upstream-prompt-enhancement",
    "request": {
     "enhance": false
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_vintagetarot.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_softwatercolor",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "Art Deco watercolor style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_softwatercolor.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_darkbrush",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "monochrome ink wash style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_darkbrush.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_dotmatrix",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "Monochrome stippling style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_dotmatrix.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_kidsdrawing",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "naive expressive sketch style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_kidsdrawing.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_neondrip",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "Textured abstract style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_neondrip.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_rainywindow",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "rainy window style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_rainywindow.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_retroanime",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "Purple retro anime style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_retroanime.safetensors"
+    ]
+   }
+  },
+  {
+   "id": "styles-krea2_sunsetblur",
+   "workload": "freefield-styles",
+   "role": "candidate",
+   "candidate": "upstream-style-adapter",
+   "request": {
+    "style": "ethereal motion blur style"
+   },
+   "requires": {
+    "files": [
+     "freefield/Comfy-Org/Krea-2/loras/krea2_sunsetblur.safetensors"
+    ]
    }
   },
   {

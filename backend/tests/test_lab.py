@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -42,6 +43,23 @@ def test_frozen_panorama_workloads_keep_upstream_megapixel_convention():
         workload = program['workloads'][name]
         assert workload['panorama']['scene']['width'] == erp_height * 2
         assert workload['contract']['size'] == [erp_height * 2, erp_height]
+
+
+def test_freefield_trials_require_only_the_selected_style_or_prompt_writer():
+    m = lab.load_manifest(DOCS / "freefield.manifest.json")
+    cases = {c["id"]: c for c in m["cases"]}
+    styles = {}
+    for case in cases.values():
+        if case["workload"] == "freefield-styles":
+            request = m["workloads"][case["workload"]]["request"] | case.get("request", {})
+            adapter, = [f for f in lab.model_files(m, case) if Path(f).name.startswith("krea2_") and "turbo" not in f]
+            styles[request["style"]] = adapter
+    assert len(styles) == len(set(styles.values())) == 9
+    plain = lab.model_files(m, cases["create-image-default"])
+    expanded = lab.model_files(m, cases["create-image-caption"])
+    assert not any("prompt_upsampler" in f for f in plain)
+    assert any("prompt_upsampler" in f for f in expanded)
+    assert set(plain) < set(expanded)
 
 
 def test_freefield_matte_and_photodump_contracts_inspect_decoded_pixels(tmp_path):

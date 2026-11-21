@@ -158,7 +158,7 @@ class Models:
                           use_stream=True, low_cpu_mem_usage=True)
         configure_offload(self.text.model.visual)
         self.tokenizer = PreTrainedTokenizerFast(tokenizer_file=str(files["flux3-tokenizer"]))
-        self.processor = Qwen2VLImageProcessor(patch_size=16, temporal_patch_size=2, merge_size=2,
+        self.processor = Qwen2VLImageProcessor(patch_size=16, temporal_patch_size=2, merge_size=2, resample=Image.Resampling.BILINEAR,
                                               image_mean=[.5] * 3, image_std=[.5] * 3)
 
     def to(self, device):

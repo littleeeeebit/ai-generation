@@ -42,6 +42,7 @@ try {
   if (stage) await button('준비 이미지 만들기').click()
   const inputs = workflow.inputs.filter(c => ['image', 'video'].includes(c.type))
   const parents = []
+  const sources = {}
   for (const [i, input] of inputs.entries()) {
     let file = process.env.STUDIO_BENCHMARK_IMAGE
     if (input.type === 'video') {
@@ -57,9 +58,16 @@ try {
       file = path.join(path.dirname(file), scenes[(current + i) % scenes.length].name + '-anima.png')
     }
     const field = page.locator('#ff-' + input.id)
-    await field.locator('..').locator('input[type=file]').setInputFiles(file)
-    await page.waitForFunction(id => Number(document.getElementById('ff-' + id)?.value) > 0, input.id, { timeout: 600000 })
-    parents.push(Number(await field.inputValue()))
+    const [upload] = await Promise.all([
+      page.waitForResponse(r => r.url() === api + '/uploads' && r.request().method() === 'POST', { timeout: 600000 }),
+      field.locator('..').locator('input[type=file]').setInputFiles(file),
+    ])
+    const body = await upload.json()
+    assert.ok(upload.ok(), JSON.stringify(body))
+    const id = body.artifact.id
+    await page.waitForFunction(([field, id]) => Number(document.getElementById('ff-' + field)?.value) === id, [input.id, id])
+    parents.push(id)
+    sources[input.id] = { artifact: id, sha256: createHash('sha256').update(await fs.readFile(file)).digest('hex') }
   }
   if (workflow.reference_edit) {
     if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill('1')
@@ -107,7 +115,17 @@ try {
   assert.equal(await workflows.inputValue(), catalogueEntry.id)
   if (stage) assert.ok(await button('영상 워크플로').isVisible())
   for (const input of inputs) assert.equal(await page.locator('#ff-' + input.id).inputValue(), String(request[input.id]))
-  if (entry === 'depth-map') assert.equal(await page.locator('#ff-map').inputValue(), map)
+  for (const control of workflow.inputs.filter(c => !['image', 'video'].includes(c.type))) {
+    const field = page.locator('#ff-' + control.id)
+    const expected = request[control.id]
+    if (control.multiple) {
+      for (const option of control.options) {
+        const choice = field.getByRole('button', { name: option.label, exact: false })
+        assert.equal(await choice.getAttribute('aria-pressed'), String(expected.includes(option.value)))
+      }
+    } else if (control.type === 'toggle') assert.equal(await field.isChecked(), expected)
+    else assert.equal(await field.inputValue(), String(expected))
+  }
   await fs.mkdir(out, { recursive: true })
   const outputs = []
   for (const [i, item] of artifacts.entries()) {
@@ -129,7 +147,7 @@ try {
   }
   assert.deepEqual(errors, [])
   const receipt = { entry, desktop, job: job.id, instance: identity.instance_id, artifact: artifact.id, request,
-    parents: JSON.parse(artifact.parent_ids), sha256: outputs[0].sha256, outputs }
+    parents: JSON.parse(artifact.parent_ids), sources, sha256: outputs[0].sha256, outputs }
   await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify(receipt, null, 2))
   console.log(entry, job.id, artifact.id, receipt.sha256)
 } finally { await browser.close() }

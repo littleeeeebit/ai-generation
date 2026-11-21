@@ -111,7 +111,7 @@ function Workflow({ entry, draft, setDraft, pipelines, missing, onModels, onOpen
   const name = 'freefield.' + entry.id
   const values = Object.fromEntries(entry.inputs.map(c => [c.id, draft.values[c.id] ?? c.default]))
   const styleModel = entry.reference_edit?.styles?.[String(values.style)]
-  const missingModel = missing[name] ?? (styleModel && missing[styleModel])
+  const missingModel = missing[name] ?? (styleModel && missing[styleModel]) ?? (values.expand === true && missing[name + '.expand'])
   const patch = (key: string, value: unknown) => setDraft(d => d.id === entry.id
     ? { ...d, values: { ...d.values, [key]: value } } : d)
   const jobId = draft.job

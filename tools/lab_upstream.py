@@ -572,14 +572,18 @@ def freefield_manifest() -> dict:
         if "seed" in controls:
             request["seed"] = 1
         files = []
+        style_files = {}
+        caption_files = []
         for model in app["models"]:
-            if name == "styles" and model["dir"] == "loras":
-                style = next(o for o in controls["style"]["options"] if o["value"] == request["style"])
-                if Path(model["file"]).name != next(s["value"] for s in style["sets"] if s["field"] == "lora_name"):
-                    continue
             stem = Path(model["file"]).stem.lower()
             entry = ENTRIES[FREEFIELD_SHARED.get(stem, f"freefield-{stem}")]
-            files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
+            paths = [f"{entry.dir}/{entry.saved(f)}" for f in entry.files]
+            if name == "styles" and model["dir"] == "loras":
+                style_files[Path(model["file"]).name], = paths
+            elif name == "create-image" and "prompt_upsampler" in stem:
+                caption_files.extend(paths)
+            else:
+                files.extend(paths)
         edit = app.get("reference_edit") or flux_reference_edit(app)
         if edit:
             dependencies = (() if edit.get("engine") == "seedvr2" else
@@ -591,7 +595,8 @@ def freefield_manifest() -> dict:
                 dependencies += ("moss-configs",)
             for dependency in dependencies:
                 entry = ENTRIES[dependency]
-                files.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
+                target = caption_files if name == "create-image" and dependency == "moss-configs" else files
+                target.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
         requires = {"files": files}
         if any(m.get("gated") for m in app["models"]):
             requires["gated"] = True
@@ -630,6 +635,8 @@ def freefield_manifest() -> dict:
             field = "rewrite" if name == "moss-image" else "expand"
             cases.append({"id": f"{name}-caption", "workload": key, "role": "candidate",
                           "candidate": "upstream-prompt-rewriting", "request": {field: True}})
+            if caption_files:
+                cases[-1]["requires"] = {"files": caption_files}
         elif edit and edit.get("engine") == "krea2":
             enhance = not controls["enhance"]["default"]
             cases.append({"id": f"{name}-enhancement-toggle", "workload": key, "role": "candidate",
@@ -647,6 +654,23 @@ def freefield_manifest() -> dict:
         elif edit and "steps" in controls and (steps := controls["steps"]["min"]) != request.get("steps", controls["steps"]["default"]):
             cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",
                           "candidate": "minimum-upstream-steps", "request": {"steps": steps}})
+        elif edit and (choice := next((c for c in controls.values() if c["type"] == "select"
+                                       and not c.get("multiple") and len(c["options"]) > 1), None)):
+            field = choice["id"]
+            alternate = next(o["value"] for o in choice["options"] if o["value"] != request.get(field, choice.get("default")))
+            cases.append({"id": f"{name}-alternate-{field}", "workload": key, "role": "candidate",
+                          "candidate": f"alternate-{field}", "request": {field: alternate}})
+        if style_files:
+            styles = {o["value"]: style_files[next(s["value"] for s in o["sets"] if s["field"] == "lora_name")]
+                      for o in controls["style"]["options"]}
+            for case in cases:
+                if case["workload"] == key:
+                    case["requires"] = {"files": [styles[request["style"]]]}
+            for style, path in styles.items():
+                if style != request["style"]:
+                    cases.append({"id": f"styles-{Path(path).stem}", "workload": key, "role": "candidate",
+                                  "candidate": "upstream-style-adapter", "request": {"style": style},
+                                  "requires": {"files": [path]}})
     return {"about": "Freefield native still workflows with per-entry requests and model requirements.",
             "baseline_env": {"STUDIO_COMPILE": "0"}, "workloads": workloads, "cases": cases}
 

@@ -238,7 +238,9 @@ export function missingModels(models: ModelInfo[]): Record<string, string> {
     if (m.present) continue
     if (own.has(m.name) || m.name.startsWith('freefield-')) out[m.name] = m.title
     for (const p of m.pipelines) {
-      if (!own.has(m.name) || p.startsWith('freefield.')) out[p] ??= m.title
+      if (p === 'freefield.create-image' && ['moss-configs', 'freefield-qwen3.5_9b_flux3_prompt_upsampler_w4a8'].includes(m.name)) {
+        out[p + '.expand'] ??= m.title
+      } else if (!own.has(m.name) || p.startsWith('freefield.')) out[p] ??= m.title
     }
   }
   return out
