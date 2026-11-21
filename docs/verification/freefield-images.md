@@ -102,6 +102,14 @@ Browser jobs 90, 92 and 94 applied the close-up preset to the same three redraws
 
 Studio recorded all four sampling steps on each run. Sampling took 291.380, 243.478 and 233.642 seconds respectively. Total job times were 387.007, 313.225 and 296.224 seconds, with peaks of 1.40, 1.38 and 1.38 GiB reserved.
 
+## Zooms
+
+Browser jobs 96, 98 and 100 produced artifacts 89, 91 and 93 from parents 88, 90 and 92. Each submitted Zooms request and restored form contained the upstream close-up instruction. The Shots default uses the same instruction, seed, model and adapters. Each independently rendered Zooms result matched the corresponding Shots result at every RGB pixel. PNGs retained their separate job metadata.
+
+The registered `zooms-alternate` case moves the camera far back and selects a wide-angle lens. In greenhouse job 102, the florist and flower table fill a small part of the far end of the aisle. The roof, floor and both rows of plants extend toward the viewer. The browser reopened artifact 95, restored the pull-back control, and retained the source and result comparison in `zooms-pullback-browser/greenhouse/readback.jpg`.
+
+Observatory job 104 and ferry job 106 retained the telescope and map respectively. Both show more of the setting, but the pull-back is modest and the scene changes handedness. The lamp and eyepiece move to the opposite side of the astronomer. The passenger faces the other direction and the lighthouse moves from left to right. The three pull-backs took 696.551, 691.432 and 471.312 seconds at 1.32 GiB peak reserved. All three downloaded PNGs matched the managed artifacts, and the three uploaded parents matched the source redraws.
+
 ## Installing the Depth Map and Upscale inference code
 
 The Windows Models screen opened an isolated store with a stale MoGe checkout and missing SeedVR2 code. Clicking Download on each row installed the pinned sources and changed both rows to installed. MoGe transferred 11,600,986 bytes and SeedVR2 transferred 4,864,981 bytes. Readback found the expected commit in each checkout, the MoGe model module and the SeedVR2 model configuration. The previous MoGe directory retained its local file. The screenshots and receipt for desktop instance `2ac77abd-a83b-4067-9d1c-fca2139aadd1` are in `artifacts/freefield/code-download/`.
