@@ -1,5 +1,9 @@
 # Freefield catalogue and native image runs
 
+On the RTX 3080 10 GB, Studio completed all 70 still-image workflows and all nine prerequisite image stages. Each ran on three agent-authored scenes through the browser. The 237 jobs produced 246 PNGs because Photodump returns four images per scene. Every output opened in the gallery and matched the downloaded bytes. The browser restored the saved controls and parents, and the receipts retained the upstream revision and model hashes. The dated sections below describe the images, including weak identity matches, partial outfit transfers and lettering errors.
+
+The receipt index is `artifacts/freefield/results/browser-image-checks.json`. The frozen lab manifest contains 79 baselines and 89 experimental cases, including alternate adapters, layouts, prompt settings and allocator limits. The 237 jobs above cover one case per workflow. Additional experiments that ran on the card are identified with their job IDs below. [Frozen trials](../lab/freefield.manifest.lock.json)
+
 Studio uses the 120 entries at `neuregex/freefield@f0c2358a46c7008ff8503d4324b6cc8bc7657e75`. The catalogue retains the upstream categories, video tabs, packs, sibling modes, controls, and named presets. The inventory assigns 70 image entries, 46 video entries, two audio entries, and two model-free smoke cases. Nine video graphs also name the FLUX decode node that produces their prerequisite still. [Inventory](../lab/inventory.json)
 
 Depth Map runs the pinned MoGe 2 ViT-L normal checkpoint with Microsoft's v2 model. Both the saved job and the output PNG identify the checkpoint hash and code revision. Remove Background uses the dedicated BiRefNet checkpoint. The two smoke entries draw a solid RGB image and invert an uploaded image. The dated checks below identify which workflows have run on the target.
@@ -257,6 +261,14 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 | Pixel Game | 600, 602, 604 | All three scenes use blocky pixel shading and an interface strip at the top. Inventory icons are visible above the telescope and harbor scenes. |
 | Plushie | 606, 608, 610 | Each subject became a seated fabric doll on a bed. The florist keeps her scarf, green apron and orange flowers. The other dolls retain the subjects' hair and clothing colors. |
 | Poster | 612, 614, 616 | All three have a legible black “NOIR” heading above the original illustration and a white border. The florist layout puts smaller copy beside the subject. The smaller generated lettering is unreliable. |
+| Product Shot | 618, 620, 622 | Each illustrated subject sits on a white marble display plinth against a light studio background. The framing cuts off the lower bodies. The florist's flowers, the telescope and the passenger's bag remain recognizable. |
+| Renaissance | 624, 626, 628 | All three compositions became dark, warm-toned paintings in ornate gold frames. The flowers, telescope, raised map and the subjects' original positions remain visible. |
+| Render 3D | 630, 632, 634 | All three become softly lit 3D cartoon characters with rounded faces and modeled fabric. The observatory retains its setting, while the florist and passenger move to simple gradient backgrounds. |
+| Sketch to Real | 636, 638, 640 | Converting the redraws introduces photographic textures in the flowers, telescope and water. The observatory keeps its original composition. The florist and passenger retain some stylized facial proportions. |
+| Skin Enhancer | 642, 644, 646 | Side-by-side face crops show subtle changes to shading. Facial features, hair, poses and settings remain recognizable. The mean absolute RGB difference within the three 350 px square crops was 7.00, 6.52 and 6.15 on a 0–255 scale. |
+| Style Snap | 648, 650, 652 | The astronomer and passenger appear in wider, full-length views with new shoes. The florist holds a sneaker but keeps her apron and waist-up framing. The complete outfit change is weak in these scenes. |
+| UGC Shot | 654, 656, 658 | A photographic hand holds each illustrated subject like a small cutout in a kitchen. The subjects keep their apron, telescope and map respectively. These inputs exercise the holding gesture and background replacement. |
+| Victory Card | 660, 662, 664 | Each result shows a queen of hearts on green felt beside a stack of chips. The florist retains her headscarf and apron. The other two portraits face forward, with a looser likeness to their source profiles. |
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
 
@@ -269,6 +281,8 @@ Jobs 324, 326 and 328 replayed the Chameleon requests in a fresh backend using o
 The production queue then ran both cinema workflows on one thread in a fresh backend. The six jobs finished generation at 8.318–8.325 GiB working set, including the first cold load. PNG encoding continued on the shared executor.
 
 A longer run covered 33 generation jobs from 375 through 448, including single references, paired references and video inputs. The same worker handled all 33. Its post-generation working set ranged from 8.340 to 8.384 GiB. Across the half-second samples, Windows had at least 24.369 GiB of available physical memory and 54.088 GiB of commit headroom.
+
+The final uninterrupted scratch backend handled the garment checks and the remaining catalogue cases through Victory Card job 664. Across 12,391 samples its peak working set was 8.451 GiB and its peak private allocation was 14.913 GiB. Windows retained at least 18.229 GiB of available physical RAM and 47.183 GiB of commit headroom. The half-second samples are in `artifacts/freefield/results/clothing-memory.csv`.
 
 ### Edit Text with a legible target
 
