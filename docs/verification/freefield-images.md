@@ -220,3 +220,9 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 | Character | 318, 320, 322 | All three single-reference portraits moved to a beach at sunset. Each retained the subject's clothing and props, including the astronomer's telescope and the passenger's map and shoulder bag. |
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
+
+### Memory between consecutive jobs
+
+Chameleon jobs 312, 314 and 316 ran serially on two threads from the default executor in a fresh scratch backend. Its working set after generation reached 8.336, 9.216 and 9.230 GiB. Garbage collection at the end of job 314 did not change its working set to four decimal places. Releasing PyTorch's pinned host cache returned 0.141 GiB. The next three Character jobs used two threads, including one new inference thread, and finished at 9.219, 10.098 and 10.170 GiB.
+
+Jobs 324, 326 and 328 replayed the Chameleon requests in a fresh backend using one thread for generation and post-generation tagging. All three decoded images matched their respective earlier outputs pixel for pixel. The working sets after generation were 8.335, 8.339 and 8.339 GiB. The reductions for the second and third jobs were 0.877 and 0.891 GiB. These measurements use half-second system sampling plus a process reading immediately after each job's generation. They establish the effect of thread reuse for these requests. The individual native allocations responsible were not identified.

@@ -1,6 +1,7 @@
 import os
 import subprocess
 import sys
+import threading
 import urllib.request
 
 import pytest
@@ -11,6 +12,7 @@ from starlette.websockets import WebSocketDisconnect
 from studio import settings as settings_mod
 from studio.api.app import create_app
 from studio.engine.registry import ModelRegistry
+from studio.jobs.queue import JobQueue
 from studio.jobs.store import Job, Store
 from studio.pipelines.base import registry
 from studio.storage import read_meta
@@ -73,6 +75,40 @@ def test_cancel_while_running(client, fake):
     assert (
         client.delete(f"/jobs/{job['id']}").status_code == 200
     )  # cancelling twice is harmless
+
+
+def test_inference_and_tagging_share_one_worker_until_shutdown(settings, monkeypatch):
+    threads = []
+    started = threading.Event()
+
+    class Pipeline(FakePipeline):
+        def run(self, req, ctx):
+            threads.append(threading.current_thread())
+            if req.prompt == "hold":
+                started.set()
+                assert ctx.cancel.wait(30)
+                ctx.check_cancel()
+            return super().run(req, ctx)
+
+    monkeypatch.setattr(JobQueue, "_tag_saved", lambda *args: threads.append(threading.current_thread()))
+    app = create_app(settings, registry(Pipeline()), ModelRegistry({}))
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        def submit(prompt):
+            return client.post("/jobs", json={"pipeline": "fake", "request": {"prompt": prompt}}).json()["id"]
+
+        first = submit("finish")
+        assert wait_for(client, first, "done", "failed")["status"] == "done"
+        running = submit("hold")
+        assert started.wait(30)
+        queued = submit("later")
+
+    assert len(threads) == 4 and len(set(threads)) == 1 and not threads[0].is_alive()
+    store = Store(settings.db_path)
+    try:
+        assert store.get(Job, running).status == "cancelled"
+        assert store.get(Job, queued).status == "queued"
+    finally:
+        store.close()
 
 
 def test_restart_marks_running_as_failed(settings, fake):
