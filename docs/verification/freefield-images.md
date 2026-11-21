@@ -230,6 +230,11 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 | Morph prerequisite | 393, 395, 397 | The Renaissance effect produced seated oil portraits with folded hands, dark period dress and a misty landscape. The faces and styling converge toward the Mona Lisa across the three subjects. Their original facial differences are difficult to recognize. |
 | Roller Coaster prerequisite | 399, 401, 403 | All three subjects raise both hands from the front seat behind a padded restraint. The florist's apron, astronomer's sweater and passenger's jacket carry over. The first and third faces become photographic. |
 | Volcano Ad prerequisite | 405, 407, 409 | Each setting became a black lava field with orange fountains and smoke. The florist's poppies, astronomer's telescope and passenger's map remain visible, with the volcanic light reflected on the subjects. |
+| Fashion Factory | 412, 415, 418 | The full-length studio portraits keep the florist's apron, astronomer's sweater and passenger's jacket. Although the two uploaded parents matched the expected subjects and order, a second portrait in the garment slot did not visibly transfer its outfit. |
+| Outfit Swap | 421, 424, 427 | With the same rotated second portraits, the astronomer's top turned pink and the passenger's top turned pale blue. The florist kept her green apron. None of the three reproduced the donor's complete outfit. |
+| Try On | 430, 433, 436 | Two full-person portraits produced little garment transfer. The green apron, mustard sweater and red jacket remained identifiable in their original scenes. |
+| 3D Figure | 438, 440, 442 | All three subjects appear inside hanging blister packs. Their poses and props remain recognizable as miniature scenes. The telescope figure has a gloss highlight on its sleeve and the ferry pack has molded recesses around the figure's boots. |
+| Fridge Ad | 444, 446, 448 | The three subjects are framed against chilled drink shelves and glass with condensation. The florist's hands remain in their original pose after the poppies disappear. The astronomer keeps her telescope, and the passenger keeps her map. |
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
 
@@ -240,6 +245,8 @@ Chameleon jobs 312, 314 and 316 ran serially on two threads from the default exe
 Jobs 324, 326 and 328 replayed the Chameleon requests in a fresh backend using one thread for generation and post-generation tagging. All three decoded images matched their respective earlier outputs pixel for pixel. The working sets after generation were 8.335, 8.339 and 8.339 GiB. The reductions for the second and third jobs were 0.877 and 0.891 GiB. These measurements use half-second system sampling plus a process reading immediately after each job's generation. They establish the effect of thread reuse for these requests. The individual native allocations responsible were not identified.
 
 The production queue then ran both cinema workflows on one thread in a fresh backend. The six jobs finished generation at 8.318–8.325 GiB working set, including the first cold load. PNG encoding continued on the shared executor.
+
+A longer run covered 33 generation jobs from 375 through 448, including single references, paired references and video inputs. The same worker handled all 33. Its post-generation working set ranged from 8.340 to 8.384 GiB. Across the half-second samples, Windows had at least 24.369 GiB of available physical memory and 54.088 GiB of commit headroom.
 
 ### Edit Text with a legible target
 
