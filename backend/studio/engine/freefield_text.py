@@ -167,7 +167,6 @@ class MossImage:
         files = paths(folder, ["moss-sft-int8", "moss-vae", "moss-configs"], verify=True)
         configs = files["moss-configs"]
         transformer = moss.load_transformer(files["moss-sft-int8"], json.loads((configs / "transformer/config.json").read_bytes()))
-        transformer._group_offload_block_modules = ["layers"]
         self.dit = configure_offload(transformer, offload_type="block_level", num_blocks_per_group=1,
                                      use_stream=True, low_cpu_mem_usage=True)
         self.vae = moss.load_vae(configs, tiling=True)

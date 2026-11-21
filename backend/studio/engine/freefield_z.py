@@ -59,7 +59,6 @@ def transformer(model, path):
             projection.scale = original.scale.narrow(0, index * width, width) if original.scale.numel() > 1 else original.scale
             setattr(attn, name, projection)
         del attn.qkv
-    model._group_offload_block_modules = ["layers", "noise_refiner", "context_refiner"]
     return model
 
 
