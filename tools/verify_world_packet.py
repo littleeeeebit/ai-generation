@@ -12,7 +12,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-REVIEW_RUN = "world-freefield-925004a"
+REVIEW_RUN = "world-freefield-e558e38"
 REVIEW_ARCHIVE = Path("results/panorama-world") / REVIEW_RUN / f"{REVIEW_RUN}.zip"
 PACKET = Path("artifacts/review") / REVIEW_ARCHIVE
 WORLD_RESULTS = PACKET.parent.parent.as_posix()

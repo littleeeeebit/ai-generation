@@ -158,6 +158,8 @@ Desktop CrossView job 29 used the promenade source and its soundtrack, 124 MoGe 
 
 Two failures preceded that measurement. Job 27 exceeded the GPU allocation limit before denoising. Encoding the source and guide one 17-frame VAE chunk at a time and moving only the active codec modules let job 28 finish both encodes. At the start of sampling Windows reported paging error 1455. Job 29 read the INT8 block tensors directly from the file and divided long-sequence attention into groups of seven heads.
 
+On the Freefield branch, the unpinned H3 loader read INT8 projections directly at each block's forward and loaded the sharded video VAE one tensor at a time. Private process memory after engine loading fell from 40.22 to 13.10 GiB. The desktop CrossView render retained at least 38.96 GiB of Windows commit headroom. All 124 decoded frames and the stereo audio matched the earlier render. [Measurements and run conditions](../docs/verification/panorama-timeline.md#h3-loading-on-the-freefield-branch)
+
 ## What we measured and changed (2026-09-26, through the app)
 
 FL2VA, 0.4 MP × 5 s, the synthetic LoRA, the same seed each time. Each line is one app run,
