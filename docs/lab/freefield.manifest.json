@@ -597,9 +597,9 @@
     "gated": true
    },
    "image_input": "image",
-   "additional_image_inputs": [
-    "image2"
-   ]
+   "scene_images": {
+    "image2": "garment"
+   }
   },
   "freefield-figure-3d": {
    "pipeline": "freefield.figure-3d",
@@ -1125,9 +1125,9 @@
     "gated": true
    },
    "image_input": "image",
-   "additional_image_inputs": [
-    "image2"
-   ]
+   "scene_images": {
+    "image2": "garment"
+   }
   },
   "freefield-outfit-swap": {
    "pipeline": "freefield.outfit-swap",
@@ -1583,9 +1583,9 @@
     "gated": true
    },
    "image_input": "image",
-   "additional_image_inputs": [
-    "image2"
-   ]
+   "scene_images": {
+    "image2": "garment"
+   }
   },
   "freefield-ugc-shot": {
    "pipeline": "freefield.ugc-shot",

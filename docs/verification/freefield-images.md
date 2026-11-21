@@ -261,3 +261,9 @@ The browser uploaded the three walking clips from `panorama-women-walking-202611
 | Platform | 43 / 24 | 375 / 387 | `40114dc42260f3c8fb5fcbc193d9503595803cfc2be924d48ec84baa02645d4f` | The woman in the mustard coat keeps her stride beside the bench. The redrawn profile has a visible eye and sharper contours. |
 | Promenade | 44 / 25 | 377 / 389 | `35053f1b3e0c7dd1864278b65c051e6e582804749aa2ea9eaf5f2b56bb4f1675` | The woman in teal keeps her forward step, long braid and position against the waterfront railing. |
 | Arcade | 45 / 26 | 379 / 391 | `637a64613f262a8322e877b7a5396761488650579b54197c78be1d0ea5411759` | The side view retains the brown boots, hanging bag and green shutter, with cleaner lines in the clothing and pavement. |
+
+### Isolated garment references
+
+Studio Create Image jobs 449–451 generated three front-facing product photos on white. Each used an agent-authored prompt, seed 1 and disabled prompt expansion. The greenhouse scene received a cyan striped polo with a navy collar, the observatory scene a red and black checked flannel shirt, and the ferry scene a yellow rain jacket with a navy zipper and cuffs. The three source jobs, prompts, output files and hashes are in `garment-product-photos/<scene>/`. Fashion Factory, Outfit Shot and Try On bind the corresponding file as `<scene>-garment.png` beside the three redraws. A missing garment leaves its scene pending. Outfit Swap retains the portrait of the person wearing the donor outfit.
+
+Fashion Factory jobs 454, 457 and 460 put all three garments on the subjects in full-length studio portraits. The polo stripes, flannel checks and rain jacket zipper are visible. Try On jobs 463, 466 and 469 put the same garments on the original subjects while retaining the greenhouse, telescope and harbor. The florist's headscarf, astronomer's pose and passenger's bag remain recognizable. The browser reopened each image, restored its two input IDs and recorded the submitted source hashes.

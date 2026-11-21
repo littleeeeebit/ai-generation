@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "4b36892038fb2dd02590fc69bdc25d70f4ef2ed643fb94a874cf147a40a669f1",
- "frozen_at": "2026-11-21T04:05:22+00:00",
+ "manifest_sha256": "c432466c63dbc7d5657a142505cf9b8ba35eba6bd6c2e08751c7130c61fa3376",
+ "frozen_at": "2026-11-21T08:25:13+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",

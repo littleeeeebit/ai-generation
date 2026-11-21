@@ -178,20 +178,26 @@ def test_moodboard_rotates_three_distinct_references_and_freezes_their_order(ben
     assert bench.lab.trials(m)[0]["hash"] != hashes[0]
 
 
-def test_brush_mask_is_bound_only_to_its_own_redraw(bench, tmp_path, monkeypatch):
+@pytest.mark.parametrize(("entry", "field", "role"), [
+    ("inpaint", "mask", "inpaint-mask"),
+    ("fashion-factory", "image2", "garment"),
+    ("outfit-shot", "image2", "garment"),
+    ("try-on", "image2", "garment"),
+])
+def test_required_reference_is_bound_only_to_its_own_redraw(bench, tmp_path, monkeypatch, entry, field, role):
     m = bench.lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
-    key = "freefield-inpaint"
+    key = "freefield-" + entry
     case = next(c for c in m["cases"] if c["workload"] == key)
     monkeypatch.setattr(bench, "ROOT", tmp_path)
     recipes, _ = source_set(bench, tmp_path)
     rows = bench.read_set(tmp_path, recipes)
-    mask = tmp_path / (rows[0]["name"] + "-inpaint-mask.png")
-    Image.new("L", (8, 8), 128).save(mask)
+    reference = tmp_path / f"{rows[0]['name']}-{role}.png"
+    Image.new("L" if field == "mask" else "RGB", (8, 8), 128).save(reference)
     m = bench.expand_lab({**m, "cases": [case], "workloads": {key: m["workloads"][key]}}, tmp_path, rows)
     first, second, third = m["workloads"].values()
-    assert (tmp_path / first["reference_fixtures"]["mask"]["path"]).read_bytes() == mask.read_bytes()
+    assert (tmp_path / first["reference_fixtures"][field]["path"]).read_bytes() == reference.read_bytes()
     for row, workload in zip(rows[1:], (second, third), strict=True):
-        assert workload["requires"]["missing_inputs"] == [row["name"] + "-inpaint-mask.png"]
+        assert workload["requires"]["missing_inputs"] == [f"{row['name']}-{role}.png"]
 
 
 def test_charref_uses_the_generated_redraw_for_each_character(

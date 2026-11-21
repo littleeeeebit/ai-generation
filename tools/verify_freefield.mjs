@@ -18,6 +18,7 @@ assert.ok(workflow && (workflow.reference_edit || ['depth-map', 'remove-bg', 'sm
 const caseId = process.env.STUDIO_FREEFIELD_CASE
 const program = JSON.parse(await fs.readFile('docs/lab/freefield.manifest.json', 'utf8'))
 const baseline = program.cases.find(c => c.role === 'baseline' && program.workloads[c.workload].pipeline === 'freefield.' + entry)
+const sceneImages = program.workloads[baseline?.workload]?.scene_images ?? {}
 let overrides = {}
 if (caseId) {
   const trial = program.cases.find(c => c.id === caseId)
@@ -60,9 +61,8 @@ try {
     if (input.type === 'video') {
       assert.ok(process.env.STUDIO_BENCHMARK_VIDEO, 'The stage requires a verified Studio video')
       file = process.env.STUDIO_BENCHMARK_VIDEO
-    } else if (input.id === 'mask' || (entry === 'character-3' && i)) {
-      file = path.join(path.dirname(file), process.env.STUDIO_BENCHMARK_SCENE + '-' +
-        ({ mask: 'inpaint-mask', photo2: 'moss', photo3: 'alternate-view' }[input.id]) + '.png')
+    } else if (sceneImages[input.id]) {
+      file = path.join(path.dirname(file), process.env.STUDIO_BENCHMARK_SCENE + '-' + sceneImages[input.id] + '.png')
     } else if (i) {
       const scenes = JSON.parse(await fs.readFile(path.join(path.dirname(file), 'scenes.json'), 'utf8'))
       const current = scenes.findIndex(s => s.name === process.env.STUDIO_BENCHMARK_SCENE)

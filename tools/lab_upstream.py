@@ -622,6 +622,8 @@ def freefield_manifest() -> dict:
             w["scene_images"] = {"photo2": "moss", "photo3": "alternate-view"}
         elif name == "inpaint":
             w["scene_images"] = {"mask": "inpaint-mask"}
+        elif name in ("fashion-factory", "outfit-shot", "try-on"):
+            w["scene_images"] = {"image2": "garment"}
         elif len(images) > 1:
             w["additional_image_inputs"] = images[1:]
         if name == "depth-map":
