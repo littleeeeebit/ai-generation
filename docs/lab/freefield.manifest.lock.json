@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "9a082d25fe97cfb4252f6c7a6cc4766fce196307606eec020963e262a49dc786",
- "frozen_at": "2026-11-21T00:50:07+00:00",
+ "manifest_sha256": "c77cc719615eebb2dc06bbc9b594c39d1662481287436d7839f632d82808f7fb",
+ "frozen_at": "2026-11-21T01:24:46+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
@@ -142,8 +142,8 @@
   "headshot-8-steps-1cc39ab6488f-r0": "1cc39ab6488f",
   "image-effects-default-e2b0324deb0f-r0": "e2b0324deb0f",
   "image-effects-8-steps-64076bcb87aa-r0": "64076bcb87aa",
-  "inpaint-default-c1be1189cc7e-r0": "c1be1189cc7e",
-  "inpaint-8-steps-476a266b9716-r0": "476a266b9716",
+  "inpaint-default-4861e0ac463b-r0": "4861e0ac463b",
+  "inpaint-8-steps-96e49cabbed9-r0": "96e49cabbed9",
   "j-magazine-default-83c88a71fc2f-r0": "83c88a71fc2f",
   "j-magazine-8-steps-70d119a5ee89-r0": "70d119a5ee89",
   "j-poster-default-bb923517aa88-r0": "bb923517aa88",

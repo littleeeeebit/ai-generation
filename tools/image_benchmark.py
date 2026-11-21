@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import shutil
 import uuid
 from contextlib import contextmanager
@@ -352,6 +353,7 @@ def apply_all(folder, rows, command, case, side=None, studio_env=None):
             STUDIO_BENCHMARK_ORIGINAL=str(folder / row["moss"]["file"]),
             STUDIO_BENCHMARK_SCENE=name,
             STUDIO_BENCHMARK_OUTPUT=str(dest),
+            STUDIO_BENCHMARK_PYTHON=sys.executable,
         )
         args = [
             str(image) if arg == "{image}" else str(dest) if arg == "{output}" else arg

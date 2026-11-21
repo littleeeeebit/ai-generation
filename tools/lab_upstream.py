@@ -609,6 +609,8 @@ def freefield_manifest() -> dict:
             contract["foreground_alpha_from"] = "image"
         if name == "upscale":
             contract.update(scaled_alpha_from="image", scale=request["scale"])
+        if name == "inpaint":
+            contract.update(painted_source="image", paint_mask="mask", grow_px=edit["grow"])
         key = f"freefield-{name}"
         w = workloads[key] = {"pipeline": f"freefield.{name}", "request": request,
                               "contract": contract, "requires": requires}

@@ -542,7 +542,34 @@ def green_fill_problem(image, source: Path | None, minimum: float) -> str | None
     return None
 
 
-def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None) -> list[str]:
+def painted_image_problem(image, source, mask, grow):
+    import numpy as np
+    from PIL import Image, ImageOps
+    from scipy.ndimage import binary_dilation
+
+    if source is None or mask is None:
+        return "missing inpaint source or brush mask"
+    with Image.open(source) as original, Image.open(mask) as brush:
+        rgb = ImageOps.exif_transpose(original).convert("RGB")
+        scale = (1024**2 / (rgb.width * rgb.height)) ** .5
+        size = tuple(round(side * scale / 16) * 16 for side in rgb.size)
+        if image.size != size:
+            return f"expected {size} for the scaled inpaint source"
+        source_rgb = np.asarray(rgb.resize(size, Image.Resampling.LANCZOS))
+        red = ImageOps.exif_transpose(brush).convert("RGB").getchannel("R")
+        selected = np.asarray(red.resize(size, Image.Resampling.BILINEAR)) > 0
+    if grow:
+        selected = binary_dilation(selected, iterations=grow)
+    changed = np.any(np.asarray(image.convert("RGB")) != source_rgb, axis=2)
+    if outside := np.count_nonzero(changed & ~selected):
+        return f"protected pixels changed outside the grown brush mask: {outside}"
+    if not np.any(changed & selected):
+        return "the requested edit changed no pixels inside the brush mask"
+    return None
+
+
+def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None,
+            mask: Path | None = None) -> list[str]:
     """What breaks the workload's output contract; empty when it holds."""
     import numpy as np
     from PIL import Image, ImageStat
@@ -577,6 +604,9 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                                 problems.append(f"{p.name}: source dimensions or RGB pixels changed")
                 if "min_green_fill" in contract:
                     if problem := green_fill_problem(im, source, contract["min_green_fill"]):
+                        problems.append(f"{p.name}: {problem}")
+                if "painted_source" in contract:
+                    if problem := painted_image_problem(im, source, mask, contract["grow_px"]):
                         problems.append(f"{p.name}: {problem}")
                 if "scaled_alpha_from" in contract:
                     if source is None:
@@ -1422,16 +1452,18 @@ class Run:
             return row
         kind, paths, ids = self.outputs(job_id)
         row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
-        reference = None
         contract = cfg["contract"]
-        reference_field = (contract.get("foreground_alpha_from") or contract.get("scaled_alpha_from")
+        reference_field = (contract.get("foreground_alpha_from") or contract.get("scaled_alpha_from") or contract.get("painted_source")
                            or ("source" if "min_green_fill" in contract else None))
-        if reference_field:
-            source_id = int(json.loads(job["request_json"])[reference_field])
-            reference = self.dir / "outputs" / f"reference-{source_id}.png"
-            reference.write_bytes(http(f"/artifacts/{source_id}/file"))
-            row["reference"] = str(reference.relative_to(self.dir))
-        if problems := inspect(kind, paths, cfg["contract"], reference):
+        inputs = {}
+        for name, field in (("reference", reference_field), ("mask", contract.get("paint_mask"))):
+            if field:
+                source_id = int(json.loads(job["request_json"])[field])
+                path = self.dir / "outputs" / f"{name}-{source_id}.png"
+                path.write_bytes(http(f"/artifacts/{source_id}/file"))
+                inputs[name] = path
+                row[name] = str(path.relative_to(self.dir))
+        if problems := inspect(kind, paths, contract, inputs.get("reference"), inputs.get("mask")):
             row["reason"], row["contract"] = "contract", problems
         else:
             row["reason"] = None
@@ -1607,6 +1639,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
                 "process_shared_peak_gib": host.get("process_shared_peak_gib"),
                 "job": a.get("job"), "artifacts": a.get("artifacts"), "files": a.get("files"),
                 **({"reference": a["reference"]} if a.get("reference") else {}),
+                **({"mask": a["mask"]} if a.get("mask") else {}),
                 **({"browser": a["browser"]} if a.get("browser") else {})}
 
     table = []
@@ -1754,6 +1787,11 @@ def main() -> None:
     ap.add_argument("--manifest", type=Path, default=MANIFEST)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze")
+    inspect_cmd = sub.add_parser("inspect", help="Check saved outputs against a manifest case")
+    inspect_cmd.add_argument("--case", required=True)
+    inspect_cmd.add_argument("--source", type=Path)
+    inspect_cmd.add_argument("--mask", type=Path)
+    inspect_cmd.add_argument("outputs", nargs="+", type=Path)
     r = sub.add_parser("run")
     r.add_argument("--run", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
     r.add_argument("--only", help="comma-separated case ids")
@@ -1766,6 +1804,15 @@ def main() -> None:
     if args.cmd == "freeze":
         lock = freeze(load_manifest(args.manifest), lock=lock_path)
         print(f"frozen: {len(lock['trials'])} trials, manifest {lock['manifest_sha256'][:12]}")
+    elif args.cmd == "inspect":
+        manifest = load_manifest(args.manifest)
+        case = next((c for c in manifest["cases"] if c["id"] == args.case), None)
+        if case is None:
+            ap.error(f"Unknown case {args.case!r}")
+        contract = config(manifest, case)["contract"]
+        if problems := inspect(contract["kind"], args.outputs, contract, args.source, args.mask):
+            raise SystemExit("\n".join(problems))
+        print(f"{args.case}: {len(args.outputs)} outputs passed")
     elif args.cmd == "run":
         print(f"run {args.run}", flush=True)
         from image_benchmark import expand_lab, prepare, lab_inputs, run_folder, SCENES

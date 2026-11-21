@@ -800,7 +800,10 @@
    },
    "contract": {
     "kind": "image",
-    "count": 1
+    "count": 1,
+    "painted_source": "image",
+    "paint_mask": "mask",
+    "grow_px": 8
    },
    "requires": {
     "files": [

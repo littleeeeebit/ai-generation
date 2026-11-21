@@ -1,5 +1,6 @@
 // Run with tools/image_benchmark.py so every image-input case uses the same three Studio redraws.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -14,9 +15,10 @@ const stage = catalogueEntry?.id !== entry
 const workflow = stage ? catalogueEntry?.prerequisite_image.workflow : catalogueEntry
 assert.ok(workflow && (workflow.reference_edit || ['depth-map', 'remove-bg', 'smoke', 'smoke-invert'].includes(entry)))
 const caseId = process.env.STUDIO_FREEFIELD_CASE
+const program = JSON.parse(await fs.readFile('docs/lab/freefield.manifest.json', 'utf8'))
+const baseline = program.cases.find(c => c.role === 'baseline' && program.workloads[c.workload].pipeline === 'freefield.' + entry)
 let overrides = {}
 if (caseId) {
-  const program = JSON.parse(await fs.readFile('docs/lab/freefield.manifest.json', 'utf8'))
   const trial = program.cases.find(c => c.id === caseId)
   assert.equal(program.workloads[trial?.workload]?.pipeline, 'freefield.' + entry, 'Lab case must belong to this workflow')
   overrides = trial.request ?? {}
@@ -51,6 +53,7 @@ try {
   const inputs = workflow.inputs.filter(c => ['image', 'video'].includes(c.type))
   const parents = []
   const sources = {}
+  const inputFiles = {}
   for (const [i, input] of inputs.entries()) {
     let file = process.env.STUDIO_BENCHMARK_IMAGE
     if (input.type === 'video') {
@@ -75,6 +78,7 @@ try {
     const id = body.artifact.id
     await page.waitForFunction(([field, id]) => Number(document.getElementById('ff-' + field)?.value) === id, [input.id, id])
     parents.push(id)
+    inputFiles[input.id] = file
     sources[input.id] = { artifact: id, sha256: createHash('sha256').update(await fs.readFile(file)).digest('hex') }
   }
   if (workflow.reference_edit) {
@@ -162,5 +166,13 @@ try {
   const receipt = { entry, desktop, job: job.id, instance: identity.instance_id, artifact: artifact.id, request,
     parents: JSON.parse(artifact.parent_ids), sources, sha256: outputs[0].sha256, outputs, timings: finished.timings, caseId }
   await fs.writeFile(path.join(out, 'receipt.json'), JSON.stringify(receipt, null, 2))
+  if (!['smoke', 'smoke-invert'].includes(entry)) {
+    assert.ok(baseline, 'Expected a lab baseline for ' + entry)
+    const files = outputs.map(item => path.join(out, item.file))
+    execFileSync(process.env.STUDIO_BENCHMARK_PYTHON ?? 'python', ['-X', 'utf8', 'tools/lab.py',
+      '--manifest', 'docs/lab/freefield.manifest.json', 'inspect', '--case', caseId ?? baseline.id,
+      ...(inputFiles.image ? ['--source', inputFiles.image] : []),
+      ...(inputFiles.mask ? ['--mask', inputFiles.mask] : []), ...files], { stdio: 'inherit' })
+  }
   console.log(entry, job.id, artifact.id, receipt.sha256)
 } finally { await browser.close() }

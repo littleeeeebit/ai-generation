@@ -116,6 +116,26 @@ def test_upscale_trials_check_their_selected_dimensions_and_alpha(tmp_path):
         assert any(f"{scale}x" in p for p in lab.inspect("image", [source], cfg["contract"], source))
 
 
+def test_inpaint_contract_checks_the_grown_red_channel_mask(tmp_path):
+    manifest = lab.load_manifest(DOCS / "freefield.manifest.json")
+    contract = manifest["workloads"]["freefield-inpaint"]["contract"]
+    source, mask, output = (tmp_path / f"{name}.png" for name in ("source", "mask", "output"))
+    original = Image.effect_noise((1024, 1024), 50).convert("RGB")
+    original.save(source)
+    brush = Image.new("RGB", original.size, (0, 255, 255))
+    brush.putpixel((40, 40), (128, 0, 0))
+    brush.save(mask)
+    assert "no pixels inside" in lab.inspect("image", [source], contract, source, mask)[0]
+    original.putpixel((48, 40), (255, 0, 0))
+    original.save(output)
+    assert lab.inspect("image", [output], contract, source, mask) == []
+    original.putpixel((48, 41), (255, 0, 0))
+    original.save(output)
+    assert lab.inspect("image", [output], contract, source, mask) == [
+        "output.png: protected pixels changed outside the grown brush mask: 1"
+    ]
+
+
 def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
     import hashlib
 
