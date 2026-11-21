@@ -250,6 +250,13 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 | Mascot | 561, 563, 565 | All three subjects appear on a stadium pitch. The florist and astronomer hold lion mascots. The passenger still holds her map, with no mascot visible. |
 | Meme | 566–568 | Each photographic scene has the requested legible caption, “WHEN THE TESTS” at the top and “PASS FIRST TRY” at the bottom. The three scenes show flower arranging, a telescope and the ferry passenger reading a map. |
 | Micro Beasts | 570, 572, 574 | Small gray kittens perch on the subjects' heads, shoulders and arms, as well as on the telescope and map. All three locations and poses remain recognizable. |
+| Mural | 576, 578, 580 | Each scene became a weathered wall painting beside pedestrians. Cracked paint and exposed masonry interrupt the subjects, and their scale against the street is clear. |
+| Outfit Vending | 582, 584, 586 | Illuminated vending-machine compartments display clothing from each scene. The florist's display also holds flowers and a bag. The ferry display repeats the red shirt, dark bag and folded map. |
+| Packshot | 588, 590, 592 | Each subject appears on a dark studio background with a soft floor shadow. The flowers, telescope and map remain, but the florist and passenger end abruptly at the hips. |
+| Paint App | 594, 596, 598 | A blue title bar and narrow tool palette frame each grainy drawing. The greenhouse retains its interior, while the astronomer and passenger appear against white. |
+| Pixel Game | 600, 602, 604 | All three scenes use blocky pixel shading and an interface strip at the top. Inventory icons are visible above the telescope and harbor scenes. |
+| Plushie | 606, 608, 610 | Each subject became a seated fabric doll on a bed. The florist keeps her scarf, green apron and orange flowers. The other dolls retain the subjects' hair and clothing colors. |
+| Poster | 612, 614, 616 | All three have a legible black “NOIR” heading above the original illustration and a white border. The florist layout puts smaller copy beside the subject. The smaller generated lettering is unreliable. |
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
 
