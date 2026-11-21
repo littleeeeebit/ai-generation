@@ -1839,9 +1839,27 @@
    "role": "baseline"
   },
   {
+   "id": "bullet-time-splash-still-bounded-vram",
+   "workload": "freefield-bullet-time-splash-still",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
+  },
+  {
    "id": "bullet-time-white-still-default",
    "workload": "freefield-bullet-time-white-still",
    "role": "baseline"
+  },
+  {
+   "id": "bullet-time-white-still-bounded-vram",
+   "workload": "freefield-bullet-time-white-still",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
   },
   {
    "id": "burning-sunset-default",
@@ -1875,6 +1893,15 @@
    "id": "chameleon-still-default",
    "workload": "freefield-chameleon-still",
    "role": "baseline"
+  },
+  {
+   "id": "chameleon-still-bounded-vram",
+   "workload": "freefield-chameleon-still",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
   },
   {
    "id": "character-default",
@@ -1950,6 +1977,15 @@
    "id": "cloud-surf-still-default",
    "workload": "freefield-cloud-surf-still",
    "role": "baseline"
+  },
+  {
+   "id": "cloud-surf-still-bounded-vram",
+   "workload": "freefield-cloud-surf-still",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
   },
   {
    "id": "color-grade-default",
@@ -2604,6 +2640,15 @@
    "role": "baseline"
   },
   {
+   "id": "remove-bg-bounded-vram",
+   "workload": "freefield-remove-bg",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
+  },
+  {
    "id": "renaissance-default",
    "workload": "freefield-renaissance",
    "role": "baseline"
@@ -2635,6 +2680,15 @@
    "id": "roller-coaster-still-default",
    "workload": "freefield-roller-coaster-still",
    "role": "baseline"
+  },
+  {
+   "id": "roller-coaster-still-bounded-vram",
+   "workload": "freefield-roller-coaster-still",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
   },
   {
    "id": "shots-default",
@@ -2905,6 +2959,15 @@
    "id": "volcano-ad-still-default",
    "workload": "freefield-volcano-ad-still",
    "role": "baseline"
+  },
+  {
+   "id": "volcano-ad-still-bounded-vram",
+   "workload": "freefield-volcano-ad-still",
+   "role": "candidate",
+   "candidate": "bounded-cuda-allocator",
+   "env": {
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"
+   }
   },
   {
    "id": "whats-next-default",

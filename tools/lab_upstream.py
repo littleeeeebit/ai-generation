@@ -679,6 +679,10 @@ def freefield_manifest() -> dict:
             alternate = next(o["value"] for o in choice["options"] if o["value"] != request.get(field, choice.get("default")))
             cases.append({"id": f"{name}-alternate-{field}", "workload": key, "role": "candidate",
                           "candidate": f"alternate-{field}", "request": {field: alternate}})
+        else:
+            cases.append({"id": f"{name}-bounded-vram", "workload": key, "role": "candidate",
+                          "candidate": "bounded-cuda-allocator",
+                          "env": {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"}})
         if name == "expand-image":
             steps = controls["steps"]["max"]
             cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",

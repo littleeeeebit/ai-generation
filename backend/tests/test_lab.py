@@ -62,6 +62,19 @@ def test_freefield_trials_require_only_the_selected_style_or_prompt_writer():
     assert set(plain) < set(expanded)
 
 
+def test_each_freefield_workflow_has_a_distinct_experiment_for_its_baseline():
+    manifest = lab.load_manifest(DOCS / "freefield.manifest.json")
+    for workload in manifest["workloads"]:
+        cases = [c for c in manifest["cases"] if c["workload"] == workload]
+        baseline, = [c for c in cases if c["role"] == "baseline"]
+        candidates = [c for c in cases if c["role"] == "candidate"]
+        assert candidates, workload
+        default = lab.config(manifest, baseline)
+        for candidate in candidates:
+            experiment = lab.config(manifest, candidate)
+            assert any(experiment[key] != default[key] for key in ("request", "env")), candidate["id"]
+
+
 def test_freefield_matte_and_photodump_contracts_inspect_decoded_pixels(tmp_path):
     from PIL.PngImagePlugin import PngInfo
 
