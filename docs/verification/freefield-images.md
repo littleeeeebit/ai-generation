@@ -113,3 +113,9 @@ Observatory job 104 and ferry job 106 retained the telescope and map respectivel
 ## Installing the Depth Map and Upscale inference code
 
 The Windows Models screen opened an isolated store with a stale MoGe checkout and missing SeedVR2 code. Clicking Download on each row installed the pinned sources and changed both rows to installed. MoGe transferred 11,600,986 bytes and SeedVR2 transferred 4,864,981 bytes. Readback found the expected commit in each checkout, the MoGe model module and the SeedVR2 model configuration. The previous MoGe directory retained its local file. The screenshots and receipt for desktop instance `2ac77abd-a83b-4067-9d1c-fca2139aadd1` are in `artifacts/freefield/code-download/`.
+
+## What's Next
+
+Browser jobs 108, 110 and 112 used the dedicated Next Scene adapter and the preset asking the camera to pull back. The greenhouse result shows the full watering can, worktable and roof around the florist. The observatory result reveals the astronomer's shoes, the tripod and the rest of her desk. The ferry result keeps the red coat, folded map, shoulder bag and harbor. Its framing changes little and the passenger now faces the opposite direction. These are individual stills.
+
+The browser opened artifacts 101, 103 and 105 and restored the selected instructions. The source pixels matched the three redraws and the saved output bytes matched the managed artifacts. All three jobs completed four steps with 1.32 GiB peak reserved. The run retained the comparisons in `whats-next-browser-native/`.
