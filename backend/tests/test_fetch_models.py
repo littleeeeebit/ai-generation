@@ -46,6 +46,39 @@ def test_freefield_install_uses_catalogue_names_without_console_roundtrip(tmp_pa
     assert not (models / 'elsewhere').exists()
 
 
+def test_cli_repairs_only_the_changed_bundle_member(tmp_path, monkeypatch):
+    from dataclasses import replace
+    import hashlib
+    from types import SimpleNamespace
+    from studio.engine import comic_dependencies as deps
+
+    name = "z-image-configs"
+    entry = tool.ENTRIES[name]
+    bodies = {f: f.encode() for f in entry.files}
+    entry = replace(entry, file_hashes={f: hashlib.sha256(body).hexdigest() for f, body in bodies.items()})
+    monkeypatch.setitem(tool.ENTRIES, name, entry)
+    models = tmp_path / "models"
+    monkeypatch.setattr(tool.settings_mod, "load", lambda: SimpleNamespace(models_dir=models, data_dir=tmp_path))
+    for f, body in bodies.items():
+        dest = models / entry.dir / f
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(body)
+    dest.write_bytes(b"different")
+    changed = f
+    calls = []
+    def fetch(repo, filename, *, local_dir, **kwargs):
+        calls.append(filename)
+        p = local_dir / filename
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(bodies[filename])
+        return p
+    monkeypatch.setattr(deps, "hf_hub_download", fetch)
+    monkeypatch.setattr(sys, "argv", ["fetch_models.py", name])
+    tool.main()
+    tool.main()
+    assert calls == [changed] and dest.read_bytes() == bodies[changed]
+
+
 def test_panorama_video_downloads_cover_the_pinned_workflow_loaders():
     import json
     from pathlib import Path

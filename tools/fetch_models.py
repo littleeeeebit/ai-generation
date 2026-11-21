@@ -81,6 +81,10 @@ def main() -> None:
             print(f"{name}: verified in {models / ENTRIES[name].dir}")
             continue
         e = ENTRIES[name]
+        if e.file_hashes:
+            ModelDownload(models, name)._download()
+            print(f"{name}: verified in {models / e.dir}")
+            continue
         dest = models / e.dir
         for f in e.files:
             present = (dest / e.saved(f)).is_file()

@@ -31,7 +31,8 @@ def paths(folder, names, verify=False):
         entry = ENTRIES[name]
         for file in entry.files:
             path = Path(folder) / entry.dir / entry.saved(file)
-            if not path.is_file() or not path.stat().st_size or (verify and entry.sha256 and not valid(path, entry.sha256)):
+            expected = entry.expected_hash(file) if verify or entry.file_hashes else None
+            if not path.is_file() or not path.stat().st_size or (expected and not valid(path, expected)):
                 raise ValueError(f"Missing or invalid {file}. Run python tools/fetch_models.py {name}")
         result[name] = path if len(entry.files) == 1 else Path(folder) / entry.dir
     return result

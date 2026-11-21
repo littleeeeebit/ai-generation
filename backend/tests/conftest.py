@@ -75,6 +75,9 @@ def comic_moss_models(settings, monkeypatch):
         data = b"charref" if name == "moss-charref" else b"model"
         if e.sha256:
             monkeypatch.setitem(ENTRIES, name, replace(e, sha256=hashlib.sha256(data).hexdigest()))
+        elif e.file_hashes:
+            pins = {f: hashlib.sha256(data).hexdigest() for f in e.files}
+            monkeypatch.setitem(ENTRIES, name, replace(e, file_hashes=pins))
         for f in e.files:
             p = settings.models_dir / e.dir / e.saved(f)
             p.parent.mkdir(parents=True, exist_ok=True)

@@ -23,6 +23,11 @@ class Entry:
     sums: str | None = None  # one of `files`: the repository's SHA256SUMS, which every other file must match
     sha256: str | None = None
 
+    file_hashes: dict[str, str] | None = None
+
+    def expected_hash(self, filename: str) -> str | None:
+        return self.file_hashes[filename] if self.file_hashes is not None else self.sha256
+
     def saved(self, f: str) -> str:
         return f.rsplit("/", 1)[-1] if self.flat else f
 
@@ -301,6 +306,15 @@ ENTRIES = {
             *(f"tokenizer/{f}" for f in ("chat_template.jinja", "tokenizer.json", "tokenizer_config.json")),
         ),
         "diffusion_models/moss-image",
+        file_hashes={
+            "transformer/config.json": "3291c3a1c7adc22b8182a0de25ca8ec97474d72715ce84adbab09cc0be24f666",
+            "text_encoder/config.json": "b31ee18a242bcfcccbe740f825f6b1d3ae231b0655eeecb5de3e98d504b7d68c",
+            "vae/config.json": "cc77f3f0ce0357039c71018dc19edaa4fcceb0c2f7488fdc2b9c0580d6baafa1",
+            "scheduler/scheduler_config.json": "707322832cc507dfb8c51c0e0cd04d44ee2d30a9b036b6f3c47d6c17aa71adf0",
+            "tokenizer/chat_template.jinja": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715",
+            "tokenizer/tokenizer.json": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+            "tokenizer/tokenizer_config.json": "bee8eba30f0eb4af73c0fe2cd06d0f89b657d7819941c438157ec42f7c80ea87",
+        },
     ),
     # Apache-2.0. CharRef v2: a rank-32 LoRA on MOSS-Image Base's block projections, trained in
     # ai-toolkit's edit mode; t2i.moss applies it when a reference picture is given (MOSS plan 2).
@@ -367,6 +381,15 @@ ENTRIES["qwen2509-configs"] = Entry(
     ("transformer/config.json", "text_encoder/config.json", "vae/config.json", "processor/tokenizer.json",
      "processor/tokenizer_config.json", "processor/preprocessor_config.json", "processor/video_preprocessor_config.json"),
     "tokenizers/qwen2509",
+    file_hashes={
+        "transformer/config.json": "247c94f9b923a7d6b6035ca76d27b556bd0efd1a8c7672f31f037644fcce340e",
+        "text_encoder/config.json": "69d6fa84068de4839c750b05b9e9b0030240a64b22d04e012842070c32f9c029",
+        "vae/config.json": "c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65",
+        "processor/tokenizer.json": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa",
+        "processor/tokenizer_config.json": "1b20115c83f30580a8c0fc330f47fad9222dccd4f739fe2d48e62ee93d28ac19",
+        "processor/preprocessor_config.json": "9ff8a240516e4ef986717597bb2c5fff3e4d4c0951d02b7dee949ceb369b5b03",
+        "processor/video_preprocessor_config.json": "d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb",
+    },
 )
 FREEFIELD_USES["qwen2509-configs"] = FREEFIELD_USES["freefield-qwen_image_edit_2509_fp8_e4m3fn"]
 FREEFIELD_USES["moss-configs"] = ("freefield.create-image", "freefield.moss-image")
@@ -374,6 +397,13 @@ ENTRIES["z-image-configs"] = Entry(
     "Tongyi-MAI/Z-Image-Turbo", "f332072aa78be7aecdf3ee76d5c247082da564a6",
     ("transformer/config.json", "text_encoder/config.json", "vae/config.json",
      "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"), "tokenizers/z-image",
+    file_hashes={
+        "transformer/config.json": "06d49d1ae533f825c4704cc616fc8bc7826e9d449dde292cc7a95163c69af24a",
+        "text_encoder/config.json": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a",
+        "vae/config.json": "e80af1e64a71883a9d10c3159d2e493e5934508da57852f6a180ae6ae63b14bd",
+        "tokenizer/tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "tokenizer/tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+    },
 )
 FREEFIELD_USES["z-image-configs"] = ("freefield.z-image",)
 ENTRIES["krea2-vae-config"] = replace(ENTRIES["qwen2509-configs"], files=("vae/config.json",))
@@ -572,17 +602,17 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
     for spec in specs(s):
         files = []
         entry = ENTRIES.get(spec.name)
-        for p in spec.files:
+        for index, p in enumerate(spec.files):
             size = _size(p)
             present = size is not None
             if spec.name in FREEFIELD_USES:
                 present = p.is_file() and bool(size)
             if spec.name in CODE:
                 present = CODE[spec.name].installed(p.parent)
-            if present and entry and entry.sha256:
+            if present and entry and (expected := entry.expected_hash(entry.files[index])):
                 from studio.engine.comic_dependencies import valid
 
-                present = valid(p, entry.sha256)
+                present = valid(p, expected)
             files.append({"path": str(p), "present": present, "size": size or 0})
         present = all(f["present"] for f in files)
         out.append({

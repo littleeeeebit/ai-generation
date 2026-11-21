@@ -95,17 +95,57 @@ def test_catalogue_download_cancel_retry_and_publication(client, settings, monke
 
     from studio.engine import catalogue
     dest.write_bytes(b"invalid checkpoint")
-    config = ENTRIES["qwen2509-configs"]
-    for filename in config.files:
-        file = settings.models_dir / config.dir / config.saved(filename)
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(b"{}")
-    file.write_bytes(b"")
     report = {r["name"]: r for r in catalogue.report(settings, {}, [])}
     assert not report[name]["files"][0]["present"]
-    assert not report["qwen2509-configs"]["present"] and not report["qwen2509-configs"]["files"][-1]["present"]
-    with pytest.raises(ValueError, match=file.name):
-        freefield.qwen2509.paths(settings.models_dir, ["qwen2509-configs"])
+
+
+@pytest.mark.parametrize("name", ["qwen2509-configs", "z-image-configs", "krea2-vae-config", "moss-configs"])
+def test_each_bundle_member_must_match_before_load_readiness_and_repair(name, client, settings, monkeypatch):
+    from dataclasses import replace
+    from studio.engine import comic_dependencies as deps
+    from studio.engine.llm import Expander
+
+    monkeypatch.setattr(Expander, "status", lambda self: {"local": {"models": []}})
+    installed = ENTRIES[name]
+    lock = json.loads((REPO_ROOT / "docs/lab/freefield.manifest.lock.json").read_bytes())
+    bodies = {f: json.dumps({"member": f}).encode() for f in installed.files}
+    for f in bodies:
+        assert "sha256:" + installed.expected_hash(f) == lock["identity"]["models"][installed.dir + "/" + f]
+    entry = replace(installed, file_hashes={f: hashlib.sha256(body).hexdigest() for f, body in bodies.items()})
+    monkeypatch.setitem(ENTRIES, name, entry)
+    folder = settings.models_dir / entry.dir
+    for f, body in bodies.items():
+        (folder / f).parent.mkdir(parents=True, exist_ok=True)
+        (folder / f).write_bytes(body)
+    calls = []
+    def fetch(repo, filename, *, local_dir, revision, **kwargs):
+        assert (repo, revision) == (entry.repo, entry.revision)
+        calls.append(filename)
+        dest = local_dir / filename
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(response)
+        return dest
+    monkeypatch.setattr(deps, "hf_hub_download", fetch)
+    def row():
+        return next(r for r in client.get("/models").json() if r["name"] == name)
+    for i, (filename, body) in enumerate(bodies.items()):
+        target = folder / filename
+        target.write_bytes(b'{"different":true}')
+        state = row()
+        assert not state["present"] and not state["files"][i]["present"]
+        for verify in (False, True):
+            with pytest.raises(ValueError, match="Missing or invalid"):
+                freefield.qwen2509.paths(settings.models_dir, [name], verify=verify)
+        response = b'{"different":false}'
+        with pytest.raises(ValueError, match="Invalid pinned file"):
+            deps.ModelDownload(settings.models_dir, name)._download()
+        assert target.read_bytes() == b'{"different":true}'
+        response = body
+        deps.ModelDownload(settings.models_dir, name)._download()
+        assert calls == [filename, filename]
+        calls.clear()
+        assert row()["present"]
+        assert name in freefield.qwen2509.paths(settings.models_dir, [name], verify=True)
 
 
 def test_pinned_code_download_preserves_previous_checkout_on_failure_and_repair(settings, monkeypatch):
@@ -230,7 +270,9 @@ def test_matte_decoder_packs_source_patches_column_first():
     assert torch.equal(Decoder.inject(decoder, 3, rgb, features), torch.cat([features, *patches], dim=1))
 
 
-def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(tmp_path):
+def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(tmp_path, monkeypatch):
+    from dataclasses import replace
+
     path = tmp_path / "source.png"
     Image.new("RGB", (32, 16)).save(path)
     models = tmp_path / "models"
@@ -247,6 +289,9 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
                 *freefield.freefield_krea.FILES, *freefield.freefield_upscale.FILES, *adapters, "moss-sft-int8",
                 "moss-vae", "moss-configs", freefield.freefield_text.MOSS_WRITER, freefield.freefield_face.NAME):
         entry = ENTRIES[key]
+        if entry.file_hashes:
+            hashes = {f: hashlib.sha256(b"request validation fixture").hexdigest() for f in entry.files}
+            monkeypatch.setitem(ENTRIES, key, replace(entry, file_hashes=hashes))
         for file in entry.files:
             target = models / entry.dir / entry.saved(file)
             target.parent.mkdir(parents=True, exist_ok=True)

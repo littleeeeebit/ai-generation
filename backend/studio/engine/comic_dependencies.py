@@ -75,7 +75,8 @@ def dependencies(models: Path) -> list[dict]:
     for name in COMIC_MOSS:
         entry = ENTRIES[name]
         files = [models / entry.dir / entry.saved(f) for f in entry.files]
-        ready = all(valid(p, entry.sha256) if entry.sha256 else p.is_file() and p.stat().st_size > 0 for p in files)
+        ready = all(valid(p, expected) if (expected := entry.expected_hash(f)) else p.is_file() and p.stat().st_size > 0
+                    for p, f in zip(files, entry.files, strict=True))
         out.append({"name": name, "ready": ready, "destination": str(files[0].resolve()),
                     "installable": name == "moss-charref"})
     return out
@@ -299,7 +300,8 @@ class ModelDownload(Installer):
             dest = self.models / entry.dir / entry.saved(filename)
             if self.cancelled.is_set():
                 return
-            if dest.is_file() and (valid(dest, entry.sha256) if entry.sha256 else dest.stat().st_size > 0):
+            expected = entry.expected_hash(filename)
+            if dest.is_file() and (valid(dest, expected) if expected else dest.stat().st_size > 0):
                 written += dest.stat().st_size
                 continue
             # Keep the Hub's resumable partial on the same volume, including directory junctions.
@@ -308,7 +310,7 @@ class ModelDownload(Installer):
             got = Path(hf_hub_download(entry.repo, filename, revision=entry.revision, local_dir=staging,
                         force_download=cached.exists(), tqdm_class=Progress))
             self._update(status="validating")
-            if not got.stat().st_size or (entry.sha256 and not valid(got, entry.sha256)):
+            if not got.stat().st_size or (expected and not valid(got, expected)):
                 raise ValueError(f"Invalid pinned file {filename}")
             if self.cancelled.is_set():
                 return
