@@ -143,3 +143,9 @@ At 4×, SeedVR2 exceeded both the 5.8 and 8 GiB allocation limits while applying
 Every alpha pixel of artifacts 137, 139 and 141 matched the corresponding Lanczos-enlarged source matte. Viewed against gray, the ribbon ends among the poppies, the telescope fittings and the ferry passenger's hair and map retain their silhouettes. The originals and upscales appear side by side in `upscale-4x-matte-rotary/foreground-comparison.jpg`.
 
 Krea Styles jobs 167–169 used the three scene descriptions, prompt enhancement and the vintage tarot adapter. Artifacts 133–135 show engraved outlines and printed shading on the florist with orange poppies, the astronomer with a star chart and blue telescope, and the ferry passenger with a red coat and map. Each is a text-to-image request. The runs took 275.679, 146.913 and 148.335 seconds and peaked at 3.19, 3.09 and 3.09 GiB reserved. The restored requests and three images are in `styles-browser-native-121544/`.
+
+## Style Reference
+
+The three browser requests used the same lighthouse prompt, seed 1, eight steps and disabled enhancement. Only the style reference changed. With the greenhouse reference, job 177 produced an orange-and-white tower among olive rocks under gray clouds. With the observatory, job 179 produced an ochre tower under deep blue clouds. With the ferry, job 181 produced a coral tower surrounded by turquoise water. All three show waves breaking against the cliff. The ferry result has a bright sky despite the requested storm.
+
+The uploaded style references 142, 144 and 146 matched the redraws pixel for pixel. The PNGs matched artifacts 143, 145 and 147 byte for byte. All three used 3.81 GiB peak reserved. The comparison and restored requests are in `style-reference-browser-native/`. A separate loader check attached each of the nine Styles adapters to its 264 named projections and confirmed all hooks were removed after each selection.
