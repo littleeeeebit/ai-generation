@@ -52,7 +52,7 @@ Billboard jobs 43 and 45 finished. The browser lost its connection during job 47
 
 ## Expand Image
 
-Browser jobs 55, 57 and 59 expanded the three 1024 × 1024 redraws to 1408 × 1408. Each result opened and restored its saved request. The extension continues the original scene on all four sides. The observatory and ferry have a visible square join between the original and generated regions. Both fail the workflow's seamless-extension goal. The full PNGs and comparison are in `expand-image-browser-stream`.
+Browser jobs 55, 57 and 59 expanded the three 1024 × 1024 redraws to 1408 × 1408. Each result opened and restored its saved request. All three retained a visible join at 16 steps. The greenhouse repeats a watering can and flowers at the lower border. The observatory duplicates a lamp and star chart. The ferry repeats the lighthouse and misaligns the railing. The full PNGs and comparison are in `expand-image-browser-stream`. The lab also registers the upstream slider's 32-step setting to test whether these joins persist with more denoising steps.
 
 ## Models, fixtures and interrupted jobs
 
@@ -60,7 +60,7 @@ In a fresh Windows desktop store, the Models screen downloaded `flux3-config` fr
 
 The Windows Models screen marked an intentionally truncated 17-byte FLUX configuration as invalid, including its file row. Pressing Download replaced it with the pinned 1,505-byte file. The saved bytes matched SHA-256 `edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d`. The check used an isolated store and recorded zero WebView page errors in `artifacts/freefield/download-repair/receipt.json`.
 
-The catalogue registers 70 image workflows and nine prerequisite still-image stages. The lab manifest includes a baseline for each and 80 experimental cases. Each of the nine Krea Styles adapters has its own case and file requirement. The Create Image caption experiment requires the local prompt writer. Inpaint binds a brush mask for each redraw. Character (3 Photos) binds the redraw, its MOSS original and an alternate view of the same person. A missing view blocks only its case. Mixed Media accepts a video after the benchmark has checked its prompt, generation job, parent redraw and SHA-256.
+The catalogue registers 70 image workflows and nine prerequisite still-image stages. The lab manifest includes a baseline for each and 81 experimental cases. Each of the nine Krea Styles adapters has its own case and file requirement. The Create Image caption experiment requires the local prompt writer. Inpaint binds a brush mask for each redraw. Character (3 Photos) binds the redraw, its MOSS original and an alternate view of the same person. A missing view blocks only its case. Mixed Media accepts a video after the benchmark has checked its prompt, generation job, parent redraw and SHA-256.
 
 The Z-Image transformer, Krea transformer and encoder, and SeedVR2 transformer and VAE matched the native model parameter names and dimensions against the installed files. The Krea vintage-tarot and style-reference adapter targets also matched. MediaPipe found a 20,885-pixel face mask on the greenhouse redraw and reported no face on a blank image. These checks cover model loading and geometry. Image quality still requires per-workflow readback.
 

@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "c77cc719615eebb2dc06bbc9b594c39d1662481287436d7839f632d82808f7fb",
- "frozen_at": "2026-11-21T01:24:46+00:00",
+ "manifest_sha256": "96db424dc12302971040c8c5e07286430915f5a799fc5b47dcc75953c1d908dd",
+ "frozen_at": "2026-11-21T01:33:43+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
@@ -120,6 +120,7 @@
   "edit-text-8-steps-af8e8e232414-r0": "af8e8e232414",
   "expand-image-default-d03a56b76e30-r0": "d03a56b76e30",
   "expand-image-8-steps-996f66ae8881-r0": "996f66ae8881",
+  "expand-image-32-steps-d79f4d410065-r0": "d79f4d410065",
   "face-swap-default-9192c86f5fdd-r0": "9192c86f5fdd",
   "face-swap-8-steps-d2a12e7d0306-r0": "d2a12e7d0306",
   "fashion-factory-default-2b1f4ee7f56d-r0": "2b1f4ee7f56d",

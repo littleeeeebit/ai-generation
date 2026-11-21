@@ -544,6 +544,7 @@ def green_fill_problem(image, source: Path | None, minimum: float) -> str | None
 
 def painted_image_problem(image, source, mask, grow):
     import numpy as np
+    import torch
     from PIL import Image, ImageOps
     from scipy.ndimage import binary_dilation
 
@@ -557,7 +558,9 @@ def painted_image_problem(image, source, mask, grow):
             return f"expected {size} for the scaled inpaint source"
         source_rgb = np.asarray(rgb.resize(size, Image.Resampling.LANCZOS))
         red = ImageOps.exif_transpose(brush).convert("RGB").getchannel("R")
-        selected = np.asarray(red.resize(size, Image.Resampling.BILINEAR)) > 0
+        values = torch.from_numpy(np.array(red)).float()[None, None]
+        selected = torch.nn.functional.interpolate(values, size=size[::-1], mode="bilinear",
+                                                   align_corners=False)[0, 0].numpy() > 0
     if grow:
         selected = binary_dilation(selected, iterations=grow)
     changed = np.any(np.asarray(image.convert("RGB")) != source_rgb, axis=2)

@@ -227,6 +227,10 @@ def test_flux_mask_geometry_and_directional_feather():
     canvas, mask = freefield.flux3.masked_canvas([image, brush], {"grow": 8})
     assert canvas.size == image.size
     assert mask.sum() == 145 and mask[200, 118] == 1 and mask[201, 118] == 0
+    brush = Image.new("RGB", (2048, 2048))
+    brush.putpixel((3, 3), (255, 0, 0))
+    _, mask = freefield.flux3.masked_canvas([image, brush], {"grow": 0})
+    assert mask.sum() == mask[1, 1] == .25
     canvas, mask = freefield.flux3.masked_canvas(
         [image], {"padding": {"wide": [320, 0, 320, 0]}, "blur": [31, 10], "feather": 24}, "wide"
     )

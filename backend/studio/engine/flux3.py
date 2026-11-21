@@ -155,7 +155,10 @@ def masked_canvas(pictures, edit, direction=None):
     image = megapixel_canvas(pictures[0])
     size = image.size
     if "grow" in edit:
-        red = np.array(pictures[1].getchannel("R").resize(size, Image.Resampling.BILINEAR), dtype=np.float32) / 255
+        red = torch.from_numpy(np.array(pictures[1].getchannel("R"))).float().div_(255)
+        # ImageScale samples the brush at pixel centers without antialiasing before GrowMask.
+        red = torch.nn.functional.interpolate(red[None, None], size=size[::-1], mode="bilinear",
+                                              align_corners=False)[0, 0].numpy()
         for _ in range(edit["grow"]):
             red = grey_dilation(red, footprint=generate_binary_structure(2, 1))
         return image, torch.from_numpy(red)

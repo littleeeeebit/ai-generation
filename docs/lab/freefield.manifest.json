@@ -2076,6 +2076,15 @@
    }
   },
   {
+   "id": "expand-image-32-steps",
+   "workload": "freefield-expand-image",
+   "role": "candidate",
+   "candidate": "outpaint-join-at-maximum-steps",
+   "request": {
+    "steps": 32
+   }
+  },
+  {
    "id": "face-swap-default",
    "workload": "freefield-face-swap",
    "role": "baseline"

@@ -664,6 +664,10 @@ def freefield_manifest() -> dict:
             alternate = next(o["value"] for o in choice["options"] if o["value"] != request.get(field, choice.get("default")))
             cases.append({"id": f"{name}-alternate-{field}", "workload": key, "role": "candidate",
                           "candidate": f"alternate-{field}", "request": {field: alternate}})
+        if name == "expand-image":
+            steps = controls["steps"]["max"]
+            cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",
+                          "candidate": "outpaint-join-at-maximum-steps", "request": {"steps": steps}})
         if style_files:
             styles = {o["value"]: style_files[next(s["value"] for s in o["sets"] if s["field"] == "lora_name")]
                       for o in controls["style"]["options"]}
