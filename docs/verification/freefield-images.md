@@ -227,6 +227,9 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 | Commercial Faces | 363, 365, 367 | The sportswear preset produced tightly framed photographic portraits against a dark concrete background, with black athletic shirts and rim lighting. The headscarf and ponytail carry over, but likeness is weak across the illustration-to-photo conversion. |
 | Edit | 369, 371, 373 | The instruction to replace the background with a beach worked in all three scenes. The florist keeps her worktable, the astronomer keeps her telescope and lamp, and the passenger keeps her raised map and bag. |
 | Edit Text | 381, 383, 385 | The plain redraws have no visible “OPEN” sign. Their outputs retain the original compositions. Jobs 375, 377 and 379 below check the requested replacement against legible text. |
+| Morph prerequisite | 393, 395, 397 | The Renaissance effect produced seated oil portraits with folded hands, dark period dress and a misty landscape. The faces and styling converge toward the Mona Lisa across the three subjects. Their original facial differences are difficult to recognize. |
+| Roller Coaster prerequisite | 399, 401, 403 | All three subjects raise both hands from the front seat behind a padded restraint. The florist's apron, astronomer's sweater and passenger's jacket carry over. The first and third faces become photographic. |
+| Volcano Ad prerequisite | 405, 407, 409 | Each setting became a black lava field with orange fountains and smoke. The florist's poppies, astronomer's telescope and passenger's map remain visible, with the volcanic light reflected on the subjects. |
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
 
