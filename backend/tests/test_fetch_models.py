@@ -20,20 +20,30 @@ def test_freefield_install_uses_catalogue_names_without_console_roundtrip(tmp_pa
     from types import SimpleNamespace
 
     entry = replace(tool.ENTRIES['freefield-birefnet'], sha256=hashlib.sha256(b'weights').hexdigest())
-    name = 'freefield-镜'
-    monkeypatch.setattr(tool, 'ENTRIES', {name: entry, 'other': replace(entry, dir='elsewhere')})
-    monkeypatch.setattr(tool.settings_mod, 'load', lambda: SimpleNamespace(models_dir=tmp_path))
+    name = 'freefield-镜头转换'
+    shared = 'moss-vae'
+    code_name = 'moge3-code'
+    assert {name, shared, code_name, 'seedvr2-code'} <= set(tool.FREEFIELD_DOWNLOADS)
+    monkeypatch.setattr(tool, 'FREEFIELD_DOWNLOADS', (name, shared, code_name))
+    monkeypatch.setattr(tool, 'ENTRIES', {name: entry, shared: replace(entry, dir='shared'), 'other': replace(entry, dir='elsewhere')})
+    models = tmp_path / 'models'
+    monkeypatch.setattr(tool.settings_mod, 'load', lambda: SimpleNamespace(models_dir=models, data_dir=tmp_path))
+    code = tool.CODE[code_name]
+    vendor = tmp_path / 'vendor' / code.dir
+    vendor.mkdir(parents=True)
+    (vendor / '.commit').write_text(code.commit, encoding='utf-8')
     monkeypatch.setattr(sys, 'argv', ['fetch_models.py', 'freefield'])
     def download(repo, file, *, revision, local_dir, force_download):
-        assert repo == entry.repo and revision == entry.revision and local_dir == tmp_path / entry.dir
+        assert repo == entry.repo and revision == entry.revision and local_dir in (models / entry.dir, models / 'shared')
         target = local_dir / file
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b'weights')
         return target
     monkeypatch.setattr(tool, 'hf_hub_download', download)
     tool.main()
-    assert (tmp_path / entry.dir / entry.files[0]).read_bytes() == b'weights'
-    assert not (tmp_path / 'elsewhere').exists()
+    for folder in (models / entry.dir, models / 'shared'):
+        assert (folder / entry.files[0]).read_bytes() == b'weights'
+    assert not (models / 'elsewhere').exists()
 
 
 def test_panorama_video_downloads_cover_the_pinned_workflow_loaders():

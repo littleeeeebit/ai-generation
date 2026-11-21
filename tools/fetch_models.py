@@ -29,7 +29,7 @@ from pathlib import Path
 from fetch_mica import download  # the same streamed, hash-checked download
 from huggingface_hub import hf_hub_download
 from studio import settings as settings_mod
-from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, FREEFIELD_USES, Civitai
+from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, FREEFIELD_DOWNLOADS, Civitai
 from studio.engine.comic_dependencies import ModelDownload, valid
 
 
@@ -50,7 +50,7 @@ def main() -> None:
     args = ap.parse_args()
     if "freefield" in args.names:
         names = [n for n in args.names if n != "freefield"]
-        args.names = list(dict.fromkeys([*names, *FREEFIELD_USES, "moge3-code", "seedvr2-code"]))
+        args.names = list(dict.fromkeys([*names, *FREEFIELD_DOWNLOADS]))
     unknown = [n for n in args.names if n not in ENTRIES and n not in CIVITAI and n not in CODE]
     if unknown:
         ap.error(f"unknown {', '.join(unknown)}; one of {', '.join([*ENTRIES, *CIVITAI, *CODE])}")

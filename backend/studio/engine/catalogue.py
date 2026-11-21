@@ -435,7 +435,7 @@ CODE = {
     ),
 }
 STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
-FREEFIELD_DOWNLOADS = {*FREEFIELD_USES, "moge3-code", "seedvr2-code"}
+FREEFIELD_DOWNLOADS = (*FREEFIELD_USES, "moge3-code", "seedvr2-code")
 
 ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
