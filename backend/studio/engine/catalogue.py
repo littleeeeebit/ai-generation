@@ -417,6 +417,12 @@ class Code:
     commit: str
     dir: str  # under <data_dir>/vendor; settings.py reads it from there
 
+    def installed(self, folder: Path) -> bool:
+        try:
+            return (folder / STAMP).read_bytes().strip() == self.commit.encode("ascii")
+        except OSError:
+            return False
+
 
 CODE = {
     "moge3-code": Code("microsoft/MoGe", "74fbce054ebed49800de42d0ad0e83495065719a", "moge3"),
@@ -429,6 +435,7 @@ CODE = {
     ),
 }
 STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
+FREEFIELD_DOWNLOADS = {*FREEFIELD_USES, "moge3-code", "seedvr2-code"}
 
 ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
@@ -570,6 +577,8 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
             present = size is not None
             if spec.name in FREEFIELD_USES:
                 present = p.is_file() and bool(size)
+            if spec.name in CODE:
+                present = CODE[spec.name].installed(p.parent)
             if present and entry and entry.sha256:
                 from studio.engine.comic_dependencies import valid
 
@@ -583,7 +592,7 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
             "residency": residency.get(spec.resident) if spec.resident else None,
             "resident": spec.resident,
             "fetch": None if present else spec.fetch,
-            "downloadable": spec.name in FREEFIELD_USES,
+            "downloadable": spec.name in FREEFIELD_DOWNLOADS,
         })
     for tag in LOCAL_MODELS:  # in Ollama's own store; it loads and unloads them per call
         present = installed is not None and tag in installed

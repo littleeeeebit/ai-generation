@@ -20,40 +20,17 @@ Code entries unpack a GitHub commit's archive into <data_dir>/vendor instead.
 """
 
 import argparse
-import io
 import os
 import shutil
 import sys
-import tempfile
 import urllib.request
-import zipfile
 from pathlib import Path
 
 from fetch_mica import download  # the same streamed, hash-checked download
 from huggingface_hub import hf_hub_download
 from studio import settings as settings_mod
-from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, FREEFIELD_USES, STAMP, Civitai, Code
-from studio.engine.comic_dependencies import valid
-
-
-def fetch_code(name: str, c: Code, vendor: Path) -> None:
-    dest = vendor / c.dir
-    if (dest / STAMP).is_file() and (dest / STAMP).read_text().strip() == c.commit:
-        print(f"{name}: {c.commit[:8]} present")
-        return
-    print(f"{name}: fetching {c.repo}@{c.commit[:8]}")
-    url = f"https://codeload.github.com/{c.repo}/zip/{c.commit}"
-    with urllib.request.urlopen(url, timeout=60) as r:
-        data = r.read()
-    vendor.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=vendor) as tmp:
-        with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            zf.extractall(tmp)  # zipfile drops absolute and ".." parts of member names
-            [top] = {n.split("/")[0] for n in zf.namelist()}
-        shutil.rmtree(dest, ignore_errors=True)
-        shutil.move(Path(tmp) / top, dest)
-    (dest / STAMP).write_text(c.commit)
-    print(f"{name}: ready in {dest}")
+from studio.engine.catalogue import CIVITAI, CODE, ENTRIES, FREEFIELD_USES, Civitai
+from studio.engine.comic_dependencies import ModelDownload, valid
 
 
 def fetch_civitai(name: str, c: Civitai, models: Path) -> None:
@@ -89,7 +66,10 @@ def main() -> None:
     models = settings.models_dir
     for name in args.names:
         if name in CODE:
-            fetch_code(name, CODE[name], settings.data_dir / "vendor")
+            code = CODE[name]
+            print(f"{name}: {code.repo}@{code.commit[:8]}")
+            ModelDownload(models, name)._download()
+            print(f"{name}: ready in {settings.data_dir / 'vendor' / code.dir}")
             continue
         if name in CIVITAI:
             fetch_civitai(name, CIVITAI[name], models)

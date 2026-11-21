@@ -8,7 +8,7 @@ from pathlib import Path
 import torch
 from safetensors.torch import load_file
 
-from studio.engine.catalogue import CODE, ENTRIES, STAMP
+from studio.engine.catalogue import CODE, ENTRIES
 from studio.engine.comic_dependencies import valid
 
 NAME = "moge3-vitg"
@@ -26,11 +26,7 @@ def check(models, name=NAME):
     path, code = locations(models, name)
     if not valid(path, ENTRIES[name].sha256):
         raise ValueError(f"Missing pinned {name} checkpoint; open Models to recover")
-    stamp = code / STAMP
-    if (
-        not stamp.is_file()
-        or stamp.read_text(encoding="utf-8").strip() != CODE[CODE_NAME].commit
-    ):
+    if not CODE[CODE_NAME].installed(code):
         raise ValueError("Missing pinned MoGe 3 code; open Models to recover")
     return path, code
 

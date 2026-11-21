@@ -95,3 +95,13 @@ Angles job 88 produced artifact 81 from ferry parent 79. The passenger turns fro
 The browser uploaded the three verified Remove Background PNGs through the Upscale and Inpaint forms. Every RGBA byte survived the Upscale upload. Inpaint retained every red-channel value as a grayscale mask, including intermediate values. Each mask recorded its selected image as its parent. The image and mask pairs were 72/73, 74/75 and 76/77 in the scratch store. The managed files and parent receipts are in `upload-rgba-and-soft-mask`.
 
 The browser verifier now runs the lab's image contract on each downloaded result. For Inpaint it checks the source at the workflow's 1 MP size, requires an edit inside the grown brush mask and compares every protected RGB pixel. The run stores the output before validating it so a failed edit remains available for inspection. The autonomous lab retains the source and brush alongside its result.
+
+## Shots
+
+Browser jobs 90, 92 and 94 applied the close-up preset to the same three redraws. The florist's headscarf and apron remain visible. The astronomer's face fills the frame beside the telescope eyepiece. The ferry passenger keeps her profile, red shoulder and the map at the edge of the image. The uploaded parents 82, 84 and 86 matched the redraws pixel for pixel. Artifacts 83, 85 and 87 matched the downloaded PNGs byte for byte. The three comparisons are in `shots-browser-native/comparison.jpg`.
+
+Studio recorded all four sampling steps on each run. Sampling took 291.380, 243.478 and 233.642 seconds respectively. Total job times were 387.007, 313.225 and 296.224 seconds, with peaks of 1.40, 1.38 and 1.38 GiB reserved.
+
+## Installing the Depth Map and Upscale inference code
+
+The Windows Models screen opened an isolated store with a stale MoGe checkout and missing SeedVR2 code. Clicking Download on each row installed the pinned sources and changed both rows to installed. MoGe transferred 11,600,986 bytes and SeedVR2 transferred 4,864,981 bytes. Readback found the expected commit in each checkout, the MoGe model module and the SeedVR2 model configuration. The previous MoGe directory retained its local file. The screenshots and receipt for desktop instance `2ac77abd-a83b-4067-9d1c-fca2139aadd1` are in `artifacts/freefield/code-download/`.

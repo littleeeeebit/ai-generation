@@ -82,6 +82,44 @@ def test_catalogue_download_cancel_retry_and_publication(client, settings, monke
         freefield.qwen2509.paths(settings.models_dir, ["qwen2509-configs"])
 
 
+def test_pinned_code_download_preserves_previous_checkout_on_failure_and_repair(settings, monkeypatch):
+    import io
+    import zipfile
+    from studio.engine import catalogue, comic_dependencies as deps
+
+    name = "moge3-code"
+    code = catalogue.CODE[name]
+    dest = settings.data_dir / "vendor" / code.dir
+    dest.mkdir(parents=True)
+    (dest / catalogue.STAMP).write_bytes(b"wrong revision")
+    (dest / "local.txt").write_bytes(b"local changes")
+    expected = f"{code.repo.split('/')[-1]}-{code.commit}"
+    roots = iter(["wrong", expected])
+
+    def archive(url, timeout):
+        assert url == f"https://codeload.github.com/{code.repo}/zip/{code.commit}"
+        response = io.BytesIO()
+        with zipfile.ZipFile(response, "w") as zf:
+            zf.writestr(next(roots) + "/moge/model/v2.py", b"# pinned source")
+        response.headers = {"Content-Length": str(response.tell())}
+        response.seek(0)
+        return response
+
+    def row():
+        return next(r for r in catalogue.report(settings, {}, []) if r["name"] == name)
+
+    monkeypatch.setattr(deps.urllib.request, "urlopen", archive)
+    download = deps.ModelDownload(settings.models_dir, name)
+    assert row()["downloadable"] and not row()["present"]
+    with pytest.raises(ValueError, match="Invalid pinned file"):
+        download._download()
+    assert (dest / "local.txt").read_bytes() == b"local changes"
+    download._download()
+    assert row()["present"] and (dest / "moge/model/v2.py").is_file()
+    assert (next(dest.parent.glob(".moge3-previous-*")) / "local.txt").read_bytes() == b"local changes"
+    download._download()  # The verified revision is reusable with the network offline.
+
+
 def test_every_catalogue_image_model_maps_to_its_locked_bytes():
     inventory = json.loads((REPO_ROOT / "docs/lab/inventory.json").read_bytes())
     lock = json.loads((REPO_ROOT / "docs/lab/lock.json").read_bytes())

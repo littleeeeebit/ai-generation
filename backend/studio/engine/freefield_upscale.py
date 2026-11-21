@@ -11,7 +11,7 @@ from PIL import Image
 from safetensors import safe_open
 
 from studio.engine import timing, wan
-from studio.engine.catalogue import CODE, STAMP
+from studio.engine.catalogue import CODE
 from studio.engine.h3 import offload_all
 from studio.engine.lora import read_header
 from studio.engine.qwen21 import configure_offload
@@ -23,8 +23,7 @@ DIT, VAE = FILES = ("freefield-seedvr2_3b_int8_convrot", "freefield-seedvr2_ema_
 
 def code_path(folder):
     code = Path(folder).parent / "vendor" / "seedvr2"
-    stamp = code / STAMP
-    if not stamp.is_file() or stamp.read_text(encoding="utf-8").strip() != CODE["seedvr2-code"].commit:
+    if not CODE["seedvr2-code"].installed(code):
         raise ValueError("Missing pinned SeedVR2 architecture. Run python tools/fetch_models.py seedvr2-code")
     return code
 

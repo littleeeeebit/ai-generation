@@ -4,15 +4,18 @@ import asyncio
 import hashlib
 import json
 import os
+import tempfile
 import threading
+import urllib.request
 import uuid
+import zipfile
 from functools import lru_cache
 from pathlib import Path
 
 from huggingface_hub import hf_hub_download
 from tqdm.auto import tqdm
 
-from studio.engine.catalogue import COMIC_MOSS, ENTRIES
+from studio.engine.catalogue import CODE, COMIC_MOSS, ENTRIES, STAMP
 
 
 def _stamp(stat):
@@ -218,15 +221,65 @@ class ModelDownload(Installer):
             if self.cancelled.is_set():
                 self._update(status="cancelled")
             else:
-                status = getattr(getattr(exc, "response", None), "status_code", None)
+                status = getattr(getattr(exc, "response", None), "status_code", None) or getattr(exc, "code", None)
                 detail = f"HTTP {status}" if status else type(exc).__name__
                 if isinstance(exc, OSError) and exc.errno == 28:
                     detail = "Insufficient disk space"
                 elif isinstance(exc, ValueError) and str(exc).startswith("Invalid pinned file "):
                     detail = str(exc)
-                self._update(status="failed", error=f"{self.name}: {detail}. Check Hugging Face access, disk space and the pinned revision.")
+                host = "GitHub" if self.name in CODE else "Hugging Face"
+                self._update(status="failed", error=f"{self.name}: {detail}. Check {host} access, disk space and the pinned revision.")
+
+    def _download_code(self, code):
+        from huggingface_hub.utils import WeakFileLock
+
+        vendor = self.models.parent / "vendor"
+        dest = vendor / code.dir
+        vendor.mkdir(parents=True, exist_ok=True)
+        with WeakFileLock(vendor / f".{code.dir}.lock", timeout=60):
+            if code.installed(dest) or self.cancelled.is_set():
+                return
+            with tempfile.TemporaryDirectory(dir=vendor) as tmp:
+                stage = Path(tmp)
+                url = f"https://codeload.github.com/{code.repo}/zip/{code.commit}"
+                archive = stage / "source.zip"
+                with urllib.request.urlopen(url, timeout=60) as response, archive.open("wb") as out:
+                    total = response.headers.get("Content-Length")
+                    while chunk := response.read(1024**2):
+                        if self.cancelled.is_set():
+                            return
+                        out.write(chunk)
+                        self._update(downloaded=out.tell(), total=int(total) if total else None)
+                self._update(status="validating")
+                top = f"{code.repo.split('/')[-1]}-{code.commit}"
+                with zipfile.ZipFile(archive) as zf:
+                    for member in zf.infolist():
+                        if self.cancelled.is_set():
+                            return
+                        if not member.filename.startswith(top + "/"):
+                            raise ValueError("Invalid pinned file " + code.repo)
+                        zf.extract(member, stage)
+                tree = stage / top
+                (tree / STAMP).write_bytes(code.commit.encode("ascii"))
+                if self.cancelled.is_set():
+                    return
+                # Retain an existing checkout, including any operator changes, beside the new one.
+                previous = None
+                if dest.exists():
+                    previous = vendor / f".{code.dir}-previous-{uuid.uuid4().hex}"
+                    dest.rename(previous)
+                try:
+                    tree.rename(dest)
+                except OSError:
+                    if previous is not None:
+                        previous.rename(dest)
+                    raise
+                self._update(total=archive.stat().st_size)
 
     def _download(self):
+        if self.name in CODE:
+            self._download_code(CODE[self.name])
+            return
         entry = ENTRIES[self.name]
         written = 0
         owner = self

@@ -766,7 +766,7 @@ def create_app(
         return await asyncio.to_thread(catalogue.report, settings, engine.status(), local["local"]["models"])
 
     def freefield_download(name: str):
-        if name not in catalogue.FREEFIELD_USES:
+        if name not in catalogue.FREEFIELD_DOWNLOADS:
             raise HTTPException(404, "Unknown Freefield model")
         if name not in downloads:
             downloads[name] = comic_dependencies.ModelDownload(settings.models_dir, name)
