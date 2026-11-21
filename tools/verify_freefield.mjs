@@ -23,6 +23,7 @@ let overrides = {}
 if (caseId) {
   const trial = program.cases.find(c => c.id === caseId)
   assert.equal(program.workloads[trial?.workload]?.pipeline, 'freefield.' + entry, 'Lab case must belong to this workflow')
+  assert.ok(!trial.env, 'Run process-environment comparisons with tools/lab.py so the lab starts Studio with the selected allocator')
   overrides = trial.request ?? {}
 }
 const api = process.env.STUDIO_BENCHMARK_API
