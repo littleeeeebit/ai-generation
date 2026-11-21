@@ -94,6 +94,28 @@ def test_freefield_matte_and_photodump_contracts_inspect_decoded_pixels(tmp_path
     assert any("repeats" in p for p in lab.inspect("image", paths, batch))
 
 
+def test_upscale_trials_check_their_selected_dimensions_and_alpha(tmp_path):
+    source = tmp_path / "source.png"
+    output = tmp_path / "upscaled.png"
+    image = Image.effect_noise((16, 8), 60).convert("RGBA")
+    image.putalpha(image.getchannel("R"))
+    image.save(source)
+    manifest = lab.load_manifest(DOCS / "freefield.manifest.json")
+    configs = {t["config"]["request"]["scale"]: t["config"] for t in lab.trials(manifest)
+               if t["case"]["workload"] == "freefield-upscale"}
+    assert set(configs) == {2, 4}
+    for scale, cfg in configs.items():
+        size = tuple(n * scale for n in image.size)
+        rgb = image.convert("RGB").resize(size)
+        rgb.putalpha(image.getchannel("A").resize(size, Image.Resampling.LANCZOS))
+        rgb.save(output)
+        assert lab.inspect("image", [output], cfg["contract"], source) == []
+        rgb.putalpha(255)
+        rgb.save(output)
+        assert any("alpha" in p for p in lab.inspect("image", [output], cfg["contract"], source))
+        assert any(f"{scale}x" in p for p in lab.inspect("image", [source], cfg["contract"], source))
+
+
 def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
     import hashlib
 

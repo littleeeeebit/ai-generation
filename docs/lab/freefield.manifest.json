@@ -1613,7 +1613,9 @@
    },
    "contract": {
     "kind": "image",
-    "count": 1
+    "count": 1,
+    "scaled_alpha_from": "image",
+    "scale": 2
    },
    "requires": {
     "files": [
@@ -2857,6 +2859,9 @@
    "role": "candidate",
    "candidate": "upstream-resize-multiplier",
    "request": {
+    "scale": 4
+   },
+   "contract": {
     "scale": 4
    }
   },

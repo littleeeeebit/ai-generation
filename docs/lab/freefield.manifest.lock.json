@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "d7beeddd582570ab7ff8305a64f2e221afdc9090e4e90ca869622c3a06bf7e08",
- "frozen_at": "2026-11-21T00:10:36+00:00",
+ "manifest_sha256": "9a082d25fe97cfb4252f6c7a6cc4766fce196307606eec020963e262a49dc786",
+ "frozen_at": "2026-11-21T00:50:07+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
@@ -222,8 +222,8 @@
   "try-on-8-steps-e34229694601-r0": "e34229694601",
   "ugc-shot-default-741a6ba8cc1f-r0": "741a6ba8cc1f",
   "ugc-shot-8-steps-1107377253d4-r0": "1107377253d4",
-  "upscale-default-546a9757b531-r0": "546a9757b531",
-  "upscale-4x-f00fec9da15b-r0": "f00fec9da15b",
+  "upscale-default-582c2e6c44d2-r0": "582c2e6c44d2",
+  "upscale-4x-c87f4160d4cb-r0": "c87f4160d4cb",
   "victory-card-default-a2c524595d7b-r0": "a2c524595d7b",
   "victory-card-8-steps-952a2ea2547f-r0": "952a2ea2547f",
   "volcano-ad-still-default-0a98ec2f6b83-r0": "0a98ec2f6b83",

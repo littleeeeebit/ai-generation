@@ -607,6 +607,8 @@ def freefield_manifest() -> dict:
             contract.update(count=4, distinct_images=True)
         if name == "remove-bg":
             contract["foreground_alpha_from"] = "image"
+        if name == "upscale":
+            contract.update(scaled_alpha_from="image", scale=request["scale"])
         key = f"freefield-{name}"
         w = workloads[key] = {"pipeline": f"freefield.{name}", "request": request,
                               "contract": contract, "requires": requires}
@@ -644,7 +646,7 @@ def freefield_manifest() -> dict:
         elif name == "upscale":
             other = next(o["value"] for o in controls["scale"]["options"] if o["value"] != request["scale"])
             cases.append({"id": f"upscale-{other}x", "workload": key, "role": "candidate",
-                          "candidate": "upstream-resize-multiplier", "request": {"scale": other}})
+                          "candidate": "upstream-resize-multiplier", "request": {"scale": other}, "contract": {"scale": other}})
         elif edit and edit.get("engine") == "qwen2509":
             control = next(c for c in app["inputs"] if c["type"] == "select")
             field = control["id"]

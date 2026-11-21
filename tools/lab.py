@@ -146,7 +146,7 @@ def config(m: dict, case: dict) -> dict:
     """Everything that decides a trial's output; its hash names the trial."""
     w = m["workloads"][case["workload"]]
     return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
-            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"],
+            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": {**w["contract"], **case.get("contract", {})},
             **({"panorama": w["panorama"]} if "panorama" in w else {}),
             **({"image_fixture": w["image_fixture"]} if "image_fixture" in w else {}),
             **({"reference_fixtures": w["reference_fixtures"]} if "reference_fixtures" in w else {})}
@@ -578,6 +578,18 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                 if "min_green_fill" in contract:
                     if problem := green_fill_problem(im, source, contract["min_green_fill"]):
                         problems.append(f"{p.name}: {problem}")
+                if "scaled_alpha_from" in contract:
+                    if source is None:
+                        problems.append(f"{p.name}: missing upscale source")
+                    else:
+                        with Image.open(source) as original:
+                            expected = tuple(n * contract["scale"] for n in original.size)
+                            if size != expected:
+                                problems.append(f"{p.name}: expected {expected} at {contract['scale']}x")
+                            else:
+                                alpha = original.convert("RGBA").getchannel("A").resize(expected, Image.Resampling.LANCZOS)
+                                if im.mode != "RGBA" or im.getchannel("A").tobytes() != alpha.tobytes():
+                                    problems.append(f"{p.name}: source alpha changed during upscale")
                 if contract.get("continuous_wrap") and im.width > 1:
                     matte = Image.new("RGBA", size, (128, 128, 128, 255))
                     matte.alpha_composite(im.convert("RGBA"))
@@ -1412,7 +1424,8 @@ class Run:
         row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
         reference = None
         contract = cfg["contract"]
-        reference_field = contract.get("foreground_alpha_from") or ("source" if "min_green_fill" in contract else None)
+        reference_field = (contract.get("foreground_alpha_from") or contract.get("scaled_alpha_from")
+                           or ("source" if "min_green_fill" in contract else None))
         if reference_field:
             source_id = int(json.loads(job["request_json"])[reference_field])
             reference = self.dir / "outputs" / f"reference-{source_id}.png"
