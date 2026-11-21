@@ -319,15 +319,17 @@ def on_gpu(module):
     torch.cuda.empty_cache()
     tensors = list({id(t): t for t in (*module.parameters(), *module.buffers())}.values())
     cpu = [t.data for t in tensors]
-    for t in tensors:
-        t.data = t.data.to("cuda", non_blocking=True)
     try:
+        for t in tensors:
+            t.data = t.data.to("cuda", non_blocking=True)
         yield module
     finally:
-        torch.cuda.current_stream().synchronize()
-        for t, d in zip(tensors, cpu):
-            t.data = d
-        torch.cuda.empty_cache()
+        try:
+            torch.cuda.current_stream().synchronize()
+        finally:
+            for t, d in zip(tensors, cpu):
+                t.data = d
+            torch.cuda.empty_cache()
 
 
 @dataclass
