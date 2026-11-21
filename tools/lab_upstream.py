@@ -447,7 +447,7 @@ def freefield_owner(a: dict) -> dict:
     if a.get("modes"):
         result["modes"] = a["modes"]
     if a.get("presets"):
-        result["presets"] = [{"id": p["id"], "label": p["label"], "owner": owner} for p in a["presets"]]
+        result["presets"] = [{**p, "owner": owner} for p in a["presets"]]
     if owner == "video" and "impl-flux3-klein" in app_tasks(a):
         graph = read_json(tree("freefield") / "apps" / a["id"] / a["workflow"])
         # The still decode feeding the video graph is also the hand-off for its native port.

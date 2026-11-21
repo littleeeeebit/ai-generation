@@ -4413,6 +4413,48 @@
      {
       "id": "fast",
       "label": "Fast: 4 steps with the Lightning LoRAs (less motion, about 5x quicker)",
+      "sets": [
+       {
+        "node": "ff_lora_high",
+        "field": "strength_model",
+        "value": 1.0
+       },
+       {
+        "node": "ff_lora_low",
+        "field": "strength_model",
+        "value": 1.0
+       },
+       {
+        "node": "102",
+        "field": "steps",
+        "value": 4
+       },
+       {
+        "node": "102",
+        "field": "cfg",
+        "value": 1.0
+       },
+       {
+        "node": "102",
+        "field": "end_at_step",
+        "value": 2
+       },
+       {
+        "node": "103",
+        "field": "steps",
+        "value": 4
+       },
+       {
+        "node": "103",
+        "field": "cfg",
+        "value": 1.0
+       },
+       {
+        "node": "103",
+        "field": "start_at_step",
+        "value": 2
+       }
+      ],
       "owner": "video"
      }
     ],
@@ -8276,6 +8318,28 @@
      {
       "id": "fast",
       "label": "Fast: 6 steps with the lightx2v LoRA (about 6x quicker; the effect can come out weaker)",
+      "sets": [
+       {
+        "node": "ff_lora_fast",
+        "field": "strength_model",
+        "value": 1.0
+       },
+       {
+        "node": "3",
+        "field": "steps",
+        "value": 6
+       },
+       {
+        "node": "3",
+        "field": "cfg",
+        "value": 1.0
+       },
+       {
+        "node": "3",
+        "field": "sampler_name",
+        "value": "euler"
+       }
+      ],
       "owner": "video"
      }
     ],

@@ -1067,6 +1067,9 @@ def test_the_inventory_assigns_every_upstream_item_a_task_and_an_acceptance_case
     assert set(video) == {a["id"] for a in apps if a["owner"] == "video"}
     assert all(a["owner"] == "smoke" for a in inv["smoke"]["freefield"])
     assert all(p["owner"] == a["owner"] for a in apps for p in a.get("presets", []))
+    preset_steps = {a["id"]: [s["value"] for s in p["sets"] if s["field"] == "steps"]
+                    for a in apps for p in a.get("presets", [])}
+    assert preset_steps == {"camera-moves": [4, 4], "effects": [6]}
     stages = {a["id"]: a["prerequisite_image"] for a in apps if a.get("prerequisite_image")}
     assert set(stages) == {
         "bullet-time-splash", "bullet-time-white", "chameleon", "cinema-video", "cloud-surf",
