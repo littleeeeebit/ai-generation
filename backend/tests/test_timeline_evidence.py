@@ -93,6 +93,7 @@ def test_round_checks_timeline_packet_and_tests_for_affected_paths(packet, monke
     monkeypatch.setattr(subprocess, "check_output", git)
     monkeypatch.setattr(subprocess, "run", lambda args, **kw: calls.append(args))
     monkeypatch.setattr(verify_round, "check_world", lambda head: None)
+    monkeypatch.setattr(verify_round, "check_freefield", lambda head: None)
     monkeypatch.setattr(verify_round, "check_timeline", lambda head: calls.append(head), raising=False)
     verify_round.main()
     assert ("reviewed" in calls) is selected
