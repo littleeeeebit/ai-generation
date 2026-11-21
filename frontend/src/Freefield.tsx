@@ -112,8 +112,12 @@ function Workflow({ entry, draft, setDraft, pipelines, missing, onModels, onOpen
   const values = Object.fromEntries(entry.inputs.map(c => [c.id, draft.values[c.id] ?? c.default]))
   const styleModel = entry.reference_edit?.styles?.[String(values.style)]
   const missingModel = missing[name] ?? (styleModel && missing[styleModel]) ?? (values.expand === true && missing[name + '.expand'])
-  const patch = (key: string, value: unknown) => setDraft(d => d.id === entry.id
-    ? { ...d, values: { ...d.values, [key]: value } } : d)
+  const patch = (key: string, value: unknown) => setDraft(d => {
+    if (d.id !== entry.id) return d
+    const values = { ...d.values, [key]: value }
+    if (key === 'style' || key === 'expand') delete values.model_sha256
+    return { ...d, values }
+  })
   const jobId = draft.job
   const job = useQuery({
     queryKey: ['freefield-job', jobId], enabled: !!jobId,
@@ -185,7 +189,8 @@ function Workflow({ entry, draft, setDraft, pipelines, missing, onModels, onOpen
                   const file = e.target.files?.[0]
                   if (file) void perform(async () => {
                     if (c.limits?.max_mb && file.size > c.limits.max_mb * 1024 ** 2) throw Error(c.limits.max_mb + ' MB 이하 파일을 선택하세요.')
-                    const uploaded = await uploadFile(file, file.name, c.paint ? 'mask' : c.type === 'video' ? 'video' : 'image')
+                    const kind = c.paint ? 'red-mask' : c.type === 'video' ? 'video' : entry.id === 'upscale' ? 'rgba' : 'image'
+                    const uploaded = await uploadFile(file, file.name, kind, c.paint ? Number(values[c.paint]) || undefined : undefined)
                     if (mounted.current) set(uploaded.artifact.id)
                   })
                 }} />}

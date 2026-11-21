@@ -101,6 +101,8 @@ def first_detection(heads, size):
         detections.append(torch.cat([(midpoint - half)[:, None], (midpoint + half)[:, None], points[:, 2:] + centers[:, None]], 1))
         scores.append(logits[keep].sigmoid())
     boxes, scores = torch.cat(detections), torch.cat(scores)
+    valid = (boxes[:, 1] > boxes[:, 0]).all(dim=1)
+    boxes, scores = boxes[valid], scores[valid]
     if not len(scores):
         return None
     best = scores.argmax()
@@ -121,7 +123,7 @@ def mask(image, folder):
         heads = model.short(picture) if variant == "short" else model.full(picture)
         detection = first_detection(heads, size)
         if detection is not None:
-            break  # For one requested face the short detector wins every tie.
+            break  # The node caps each detector at one face before resolving ties in favor of short.
     if detection is None:
         raise ValueError("MediaPipe found no face in the target image")
     corners = (detection - .5) * side + origin
@@ -142,4 +144,6 @@ def mask(image, folder):
         ring.append(next(i for i in neighbors[ring[-1]] if i not in ring))
     output = Image.new("L", image.size)
     ImageDraw.Draw(output).polygon([tuple(p) for p in points[ring].tolist()], fill=255)
+    if output.getbbox() is None:
+        raise ValueError("MediaPipe face landmarks lie outside the target image")
     return torch.from_numpy(np.array(output)).float().div_(255)

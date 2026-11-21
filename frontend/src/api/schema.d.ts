@@ -1834,6 +1834,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/models/{name}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Model Download */
+        post: operations["start_model_download_models__name__download_post"];
+        /** Cancel Model Download */
+        delete: operations["cancel_model_download_models__name__download_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/models/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Downloads */
+        get: operations["model_downloads_models_downloads_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/models/{name}/unload": {
         parameters: {
             query?: never;
@@ -2152,7 +2187,7 @@ export interface components {
              * @default image
              * @enum {string}
              */
-            kind: "image" | "mask" | "control" | "video";
+            kind: "image" | "mask" | "control" | "video" | "rgba" | "red-mask";
             /** Parent */
             parent?: number | null;
         };
@@ -4045,6 +4080,20 @@ export interface components {
             /** Preview Artifact Id */
             preview_artifact_id?: number | null;
         };
+        /** ModelDownloadState */
+        ModelDownloadState: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "idle" | "downloading" | "validating" | "cancelling" | "cancelled" | "ready" | "failed";
+            /** Downloaded */
+            downloaded: number;
+            /** Total */
+            total: number | null;
+            /** Error */
+            error: string | null;
+        };
         /** ModelFile */
         ModelFile: {
             /** Path */
@@ -4081,6 +4130,11 @@ export interface components {
             resident: string | null;
             /** Fetch */
             fetch: string | null;
+            /**
+             * Downloadable
+             * @default false
+             */
+            downloadable: boolean;
         };
         /** PageCraft */
         PageCraft: {
@@ -9971,6 +10025,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelInfo"][];
+                };
+            };
+        };
+    };
+    start_model_download_models__name__download_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_model_download_models__name__download_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDownloadState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_downloads_models_downloads_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["ModelDownloadState"];
+                    };
                 };
             };
         };

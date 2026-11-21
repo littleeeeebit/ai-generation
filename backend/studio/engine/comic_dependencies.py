@@ -1,4 +1,4 @@
-"""Comic MOSS readiness and the single allowed, explicitly requested installation."""
+"""Pinned model readiness and user-requested model downloads."""
 
 import asyncio
 import hashlib
@@ -189,3 +189,77 @@ class Installer:
         dest.parent.mkdir(parents=True, exist_ok=True)
         got.replace(dest)
         self._update(downloaded=dest.stat().st_size, total=dest.stat().st_size)
+
+
+class ModelDownload(Installer):
+    """One user-requested catalogue entry, staged on the destination volume."""
+
+    def __init__(self, models: Path, name: str):
+        super().__init__(models)
+        self.name = name
+        self.cancelled = threading.Event()
+
+    def start(self):
+        if self.task is None or self.task.done():
+            self.cancelled.clear()
+        return super().start()
+
+    def cancel(self):
+        if self.task and not self.task.done():
+            self.cancelled.set()
+            self._update(status="cancelling")
+        return self.state()
+
+    async def _run(self):
+        try:
+            await asyncio.to_thread(self._download)
+            self._update(status="cancelled" if self.cancelled.is_set() else "ready")
+        except Exception as exc:
+            if self.cancelled.is_set():
+                self._update(status="cancelled")
+            else:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                detail = f"HTTP {status}" if status else type(exc).__name__
+                if isinstance(exc, OSError) and exc.errno == 28:
+                    detail = "Insufficient disk space"
+                elif isinstance(exc, ValueError) and str(exc).startswith("Invalid pinned file "):
+                    detail = str(exc)
+                self._update(status="failed", error=f"{self.name}: {detail}. Check Hugging Face access, disk space and the pinned revision.")
+
+    def _download(self):
+        entry = ENTRIES[self.name]
+        written = 0
+        owner = self
+
+        class Progress(tqdm):
+            def update(self, n=1):
+                if owner.cancelled.is_set():
+                    raise InterruptedError("Download cancelled")
+                self.received = getattr(self, "received", self.n) + n
+                progress = {"downloaded": written + self.received}
+                if len(entry.files) == 1 and self.total is not None:
+                    progress["total"] = self.total
+                owner._update(**progress)
+                return super().update(n)
+
+        for filename in entry.files:
+            dest = self.models / entry.dir / entry.saved(filename)
+            if self.cancelled.is_set():
+                return
+            if dest.is_file() and (valid(dest, entry.sha256) if entry.sha256 else dest.stat().st_size > 0):
+                written += dest.stat().st_size
+                continue
+            # Keep the Hub's resumable partial on the same volume, including directory junctions.
+            staging = dest.parent / ".studio-downloads" / self.name
+            cached = staging / filename
+            got = Path(hf_hub_download(entry.repo, filename, revision=entry.revision, local_dir=staging,
+                        force_download=cached.exists(), tqdm_class=Progress))
+            self._update(status="validating")
+            if not got.stat().st_size or (entry.sha256 and not valid(got, entry.sha256)):
+                raise ValueError(f"Invalid pinned file {filename}")
+            if self.cancelled.is_set():
+                return
+            got.replace(dest)
+            written += dest.stat().st_size
+            self._update(status="downloading", downloaded=written)
+        self._update(downloaded=written, total=written)

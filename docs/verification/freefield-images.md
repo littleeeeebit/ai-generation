@@ -4,6 +4,8 @@ Studio uses the 120 entries at `neuregex/freefield@f0c2358a46c7008ff8503d4324b6c
 
 Depth Map runs the pinned MoGe 2 ViT-L normal checkpoint with Microsoft's v2 model. Both the saved job and the output PNG identify the checkpoint hash and code revision. Remove Background uses the dedicated BiRefNet checkpoint. The two smoke entries draw a solid RGB image and invert an uploaded image. The dated checks below identify which workflows have run on the target.
 
+A browser check opened all 120 catalogue forms, compared their ordered input fields and named preset options with the inventory, opened all nine prerequisite still forms, and returned to their video entries. The video and audio forms kept their execution buttons disabled. The check recorded zero page errors in `artifacts/freefield/results/catalogue-navigation.json`.
+
 ## RTX 3080 run on 2026-11-20
 
 Run `freefield-stills-20261120` generated three 1024 × 1024 MOSS Base originals at 50 steps. Each redraw used its original as its parent, 30 Anima steps, strength 0.6, and the artist tag `@wagashi \(dagashiya\)`. The browser and desktop tests uploaded the same redraw bytes into separate scratch Studio stores. Each test opened the workflow, set the controls, submitted a job, opened its output in the gallery, and restored its request.
@@ -54,14 +56,32 @@ Browser jobs 55, 57 and 59 expanded the three 1024 × 1024 redraws to 1408 × 14
 
 ## Models, fixtures and interrupted jobs
 
-The catalogue now registers 70 image workflows and nine prerequisite still-image stages. The lab manifest includes a separate baseline for each and 68 experimental cases. Inpaint binds a brush mask for each redraw. Character (3 Photos) binds the redraw, its MOSS original and an alternate view of the same person. A missing view blocks only its case. Mixed Media accepts a video after the benchmark has checked its prompt, generation job, parent redraw and SHA-256.
+In a fresh Windows desktop store, the Models screen downloaded `flux3-config` from its pinned Hugging Face revision. The installed file was 1,505 bytes with SHA-256 `edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d`. During concurrent model loading, desktop startup exceeded the shell's 60-second wait. Reloading the WebView after the backend reported ready opened the app. A second clean installation showed the Qwen3-VL 4B configuration as 1.5 KiB, with 69 workflows in its expandable list. Both downloads reported zero WebView page errors. Screenshots and receipts are in `artifacts/freefield/download-check` and `download-check-2`. In the browser store, cancelling queued Create Image job 74 from its workflow form left it cancelled with zero artifacts.
+
+The catalogue registers 70 image workflows and nine prerequisite still-image stages. The lab manifest includes a baseline for each and 80 experimental cases. Each of the nine Krea Styles adapters has its own case and file requirement. The Create Image caption experiment requires the local prompt writer. Inpaint binds a brush mask for each redraw. Character (3 Photos) binds the redraw, its MOSS original and an alternate view of the same person. A missing view blocks only its case. Mixed Media accepts a video after the benchmark has checked its prompt, generation job, parent redraw and SHA-256.
 
 The Z-Image transformer, Krea transformer and encoder, and SeedVR2 transformer and VAE matched the native model parameter names and dimensions against the installed files. The Krea vintage-tarot and style-reference adapter targets also matched. MediaPipe found a 20,885-pixel face mask on the greenhouse redraw and reported no face on a blank image. These checks cover model loading and geometry. Image quality still requires per-workflow readback.
 
 The first Relight job, 61, was interrupted before any output when Windows had 1.7 GB of virtual memory available. The subsequent loader reads the active Qwen block's FP8 weights on demand. Job 63 and FLUX jobs 65, 67 and 69 exposed a separate Windows integrity-check bug. An open file handle reported a different change time from the pathname for the same unmodified file. The integrity check now uses the handle's change time consistently and compares the pathname's identity, size and modification time. It caches the digest only after checking that the file stayed stable throughout the read.
+
+Browser Relight job 71 opened and restored artifact 66 from greenhouse parent 64. The result shows a bright orange sunset through the greenhouse windows, a rim of light on the florist and a long floor shadow. The apron, face, poppies and pose remain recognizable. The 1024 × 1024 PNG has SHA-256 `e365e91e3ddbde1a60342e092b4f15b2681e85cbe10e70e6ad57a1c35830d2fc`. Studio recorded 2,290.798 s total, including 1,438.622 s of cold loading and file verification, with 1.40 GiB peak reserved VRAM. The four-step request completed while this revision's timing recorder counted zero denoising steps. The readback is in `relight-browser-blocks/greenhouse`.
 
 ## Brick Toy through the FLUX reference-edit workflow
 
 Browser jobs 31, 33 and 35 each restored their saved request after opening the result. All three used the pinned FLUX.3 Klein INT8 transformer, Qwen3-VL 4B INT8 text encoder and full FLUX.2 VAE. The run used seed 1, 16 Euler steps, a 1 MP reference, and the upstream Brick Toy prompt with empty extra direction.
 
 The 1024 × 1024 outputs show interlocking bricks. The florist retains the green apron, orange flowers and greenhouse, with a white table along the bottom edge. The astronomer holds a brick telescope over a white table. The passenger's red coat, map and dark shoulder bag are recognizable in the third model. That model stands on a white table in a room, with the ferry backdrop removed. The PNGs, submitted requests and side-by-side readback are in the benchmark run's `brick-toy-browser` directory.
+
+## Observatory relighting
+
+The observatory Relight run also completed. Job 76 produced artifact 69 from parent 67. The observatory dome, telescope, tripod and star charts retained their positions. The blue night sky changed to orange sunset light with matching highlights on the astronomer's face and sleeve. The PNG's SHA-256 is `aacc143cd561406133243310ae1cc0c71973e7eed81a48bc0016dc6fbbf20fce`.
+
+## Camera angle on the greenhouse portrait
+
+Angles job 73 used the four-step Lightning adapter and the camera adapter with the 45° left preset. The browser opened artifact 68 and restored the controls. The doorway moved to the left and the worktable changed perspective. The red hair, headscarf, apron and poppies remained recognizable. The input and output establish a change of viewpoint. The scene provides no calibrated measurement of its angle.
+
+Parent 65 and the greenhouse redraw had identical decoded RGBA pixels. Studio re-encoded the uploaded PNG with its own metadata. The downloaded result matched the saved comparison output at SHA-256 `a8340e8448dd1c58d3a466c35af56f63d2f33412c997e947955f9f0b32ec290d`. The warm run took 767.656 seconds with 1.38 GiB peak reserved VRAM. The comparison is in `angles-browser-native/greenhouse/readback.jpg`.
+
+## Transparency and painted inputs
+
+The browser uploaded the three verified Remove Background PNGs through the Upscale and Inpaint forms. Every RGBA byte survived the Upscale upload. Inpaint retained every red-channel value as a grayscale mask, including intermediate values. Each mask recorded its selected image as its parent. The image and mask pairs were 72/73, 74/75 and 76/77 in the scratch store. The managed files and parent receipts are in `upload-rgba-and-soft-mask`.

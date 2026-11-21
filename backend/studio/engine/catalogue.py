@@ -468,7 +468,11 @@ def specs(s: Settings) -> list[Spec]:
     convert = "python tools/convert_anima29b.py"
     wan_parts = ("wan22-high", "wan22-low", "wan22-umt5", "wan21-vae")
     return [
-        *(fetched(name, Path(ENTRIES[name].files[0]).name, "image")
+        *(fetched(name, {
+            "flux3-config": "Qwen3-VL 4B 설정", "flux3-tokenizer": "Qwen3-VL 4B 토크나이저",
+            "qwen2509-configs": "Qwen Image Edit 2509 설정과 토크나이저",
+            "krea2-vae-config": "Krea 2 VAE 설정", "z-image-configs": "Z-Image Turbo 설정과 토크나이저",
+        }.get(name, Path(ENTRIES[name].files[0]).name), "image")
           for name in FREEFIELD_USES if name not in FREEFIELD_SHARED.values() and name != "moss-configs"),
         *(fetched(name, title, "image", ("panorama.edit",), "qwen-image-2.1" if name == "qwen21-transformer" else None)
           for name, title in (("qwen21-transformer", "Qwen-Image 2.1 (INT8 ConvRot)"),
@@ -575,6 +579,7 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
             "residency": residency.get(spec.resident) if spec.resident else None,
             "resident": spec.resident,
             "fetch": None if present else spec.fetch,
+            "downloadable": spec.name in FREEFIELD_USES,
         })
     for tag in LOCAL_MODELS:  # in Ollama's own store; it loads and unloads them per call
         present = installed is not None and tag in installed

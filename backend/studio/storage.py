@@ -32,8 +32,8 @@ POSTER_SIDE = 512
 def read_upload(data: bytes, kind: str) -> Image.Image:
     """The trust boundary for a file from outside. Raises ValueError for anything that is not a
     PNG, JPEG or WebP within the side limits, or that Pillow refuses (its decompression-bomb
-    limit included). Returns RGB for an image, L binarised at 128 for a mask, EXIF rotation
-    applied; the original bytes are not kept."""
+    limit included). Applies EXIF rotation. Standard uploads use RGB or a binary mask.
+    Freefield can request RGBA pixels or continuous red-channel mask values."""
     try:
         im = Image.open(io.BytesIO(data))
         fmt = im.format
@@ -46,6 +46,10 @@ def read_upload(data: bytes, kind: str) -> Image.Image:
         raise ValueError(f"{im.width}×{im.height}: each side must be {lo}–{hi}")
     try:  # a truncated or corrupt body shows up here, on decode
         im = ImageOps.exif_transpose(im)
+        if kind == "rgba":
+            return im.convert("RGBA")
+        if kind == "red-mask":
+            return im.convert("RGB").getchannel("R")
         if kind == "mask":
             return im.convert("L").point(lambda v: 255 if v >= 128 else 0)
         return im.convert("RGB")

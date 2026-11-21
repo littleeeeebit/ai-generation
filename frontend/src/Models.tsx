@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronRight, Copy } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, modelsQuery, type ModelInfo } from './api'
+import type { components } from './api/schema'
 import { Button } from './components/ui/button'
 
 const FAMILIES: [string, string][] = [
@@ -18,13 +19,29 @@ const USE: Record<string, string> = {
 }
 const uses = (pipelines: string[]) => [...new Set(pipelines.map((p) => USE[p] ?? p))].join(', ')
 
-const gb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`)
+function fileSize(bytes: number) {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GiB`
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MiB`
+  return bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} KiB` : `${bytes} B`
+}
 
 /** Every model the program uses: present or not, where, how big, and what is loaded now. */
 export function Models() {
   const { data: models = [] } = useQuery({ ...modelsQuery, refetchInterval: 5000 })
+  const transfers = useQuery({
+    queryKey: ['model-downloads'],
+    queryFn: async () => (await api.GET('/models/downloads')).data ?? {},
+    refetchInterval: q => Object.values(q.state.data ?? {}).some(d => activeDownload(d.status)) ? 750 : 5000,
+  })
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
+  async function download(name: string, cancel: boolean) {
+    setError(null)
+    const params = { params: { path: { name } } }
+    const res = cancel ? await api.DELETE('/models/{name}/download', params) : await api.POST('/models/{name}/download', params)
+    if (res.error) setError(errorText(res.error.detail))
+    await qc.invalidateQueries({ queryKey: ['model-downloads'] })
+  }
   async function unload(name: string) {
     setError(null)
     const { error: err } = await api.POST('/models/{name}/unload', { params: { path: { name } } })
@@ -43,7 +60,8 @@ export function Models() {
             <section key={family} className="space-y-2">
               <h2 className="text-xs font-medium text-muted-foreground">{label}</h2>
               <ul className="grid items-start gap-2 xl:grid-cols-2">
-                {rows.map((m) => <Row key={m.name} model={m} onUnload={() => void unload(m.resident!)} />)}
+                {rows.map((m) => <Row key={m.name} model={m} onUnload={() => void unload(m.resident!)}
+                  transfer={transfers.data?.[m.name]} onDownload={cancel => void download(m.name, cancel)} />)}
               </ul>
             </section>
           )
@@ -53,7 +71,12 @@ export function Models() {
   )
 }
 
-function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void }) {
+type Transfer = components['schemas']['ModelDownloadState']
+const activeDownload = (s: string) => ['downloading', 'validating', 'cancelling'].includes(s)
+
+function Row({ model: m, onUnload, transfer, onDownload }: {
+  model: ModelInfo; onUnload: () => void; transfer?: Transfer; onDownload: (cancel: boolean) => void
+}) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     await navigator.clipboard.writeText(m.fetch!)
@@ -61,6 +84,8 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
     setTimeout(() => setCopied(false), 1500)
   }
   const loaded = m.residency === 'gpu' || m.residency === 'ram'
+  const workflows = m.pipelines.filter(p => p.startsWith('freefield.')).map(p => p.slice('freefield.'.length))
+  const otherUses = uses(m.pipelines.filter(p => !p.startsWith('freefield.')))
   return (
     <li className="space-y-2 rounded-[10px] border bg-card p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -70,17 +95,28 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
         />
         <h3 className="min-w-0 text-sm font-medium break-words">{m.title}</h3>
         <span className="text-xs font-medium text-muted-foreground tabular-nums">
-          {m.present ? (m.size > 0 ? gb(m.size) : '설치됨') : '없음'}
+          {m.present ? (m.size > 0 ? fileSize(m.size) : '설치됨') : '없음'}
         </span>
         {m.location === 'ollama' && <span className="rounded-[4px] bg-muted px-1.5 py-0.5 text-xs font-medium">Ollama</span>}
         {m.residency && <span className="text-xs font-medium text-muted-foreground">{RESIDENCY[m.residency]}</span>}
         <span className="ml-auto flex gap-2">
+          {!m.present && m.downloadable && <Button size="sm" variant="secondary"
+            disabled={transfer?.status === 'cancelling'} onClick={() => onDownload(activeDownload(transfer?.status ?? ''))}>
+            {activeDownload(transfer?.status ?? '') ? '다운로드 취소' : '다운로드'}
+          </Button>}
           {loaded && <Button size="sm" variant="secondary" onClick={onUnload}>내리기</Button>}
         </span>
       </div>
-      {m.pipelines.length > 0 && (
-        <p className="text-xs font-medium text-muted-foreground">필요한 곳: {uses(m.pipelines)}</p>
-      )}
+      {transfer && <p role={transfer.error ? 'alert' : 'status'} className="text-xs text-muted-foreground">
+        {transfer.error ?? ({ downloading: `받는 중 · ${fileSize(transfer.downloaded)}${transfer.total ? ' / ' + fileSize(transfer.total) : ''}`,
+          validating: '파일 검증 중', cancelling: '취소 중', cancelled: '다운로드 취소됨',
+          ready: '설치 완료', failed: '다운로드 실패', idle: '' })[transfer.status]}
+      </p>}
+      {otherUses && <p className="text-xs font-medium text-muted-foreground">필요한 곳: {otherUses}</p>}
+      {workflows.length > 0 && <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-medium">Freefield 워크플로 {workflows.length}개</summary>
+        <p className="mt-1 break-words">{workflows.join(', ')}</p>
+      </details>}
       {m.fetch && (
         <div className="flex items-center gap-2">
           <code className="min-w-0 flex-1 rounded-[6px] bg-muted px-2 py-1.5 font-mono text-xs break-all">{m.fetch}</code>
@@ -103,7 +139,7 @@ function Row({ model: m, onUnload }: { model: ModelInfo; onUnload: () => void })
             {m.files.map((f) => (
               <li key={f.path} className="flex gap-3 text-xs">
                 <span className={`min-w-0 flex-1 font-mono break-all ${f.present ? '' : 'text-destructive'}`}>{f.path}</span>
-                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">{f.present ? gb(f.size) : '없음'}</span>
+                <span className="shrink-0 font-medium text-muted-foreground tabular-nums">{f.present ? fileSize(f.size) : '없음'}</span>
               </li>
             ))}
           </ul>

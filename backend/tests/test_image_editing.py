@@ -65,6 +65,17 @@ def test_upload_becomes_a_gallery_artifact(client, settings, fmt):
     assert client.get(f"/jobs/{art['job_id']}").json()["status"] == "done"
 
 
+def test_freefield_uploads_keep_source_alpha_and_soft_red_mask(client):
+    image = Image.new("RGBA", (64, 64), (63, 210, 100, 17))
+    image.putpixel((1, 0), (234, 0, 50, 0))
+    source = upload(client, encoded(image), kind="rgba").json()["artifact"]
+    mask = upload(client, encoded(image), kind="red-mask", parent=str(source["id"])).json()["artifact"]
+    assert source["kind"] == "image" and mask["kind"] == "mask"
+    for item, expected in [(source, image), (mask, image.getchannel("R"))]:
+        with Image.open(io.BytesIO(client.get(f"/artifacts/{item['id']}/file").content)) as saved:
+            assert saved.mode == expected.mode and saved.tobytes() == expected.tobytes()
+
+
 def test_jpeg_exif_rotation_is_applied(client):
     exif = Image.Exif()
     exif[0x0112] = 6  # rotate 90° clockwise to display

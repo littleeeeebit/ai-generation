@@ -128,7 +128,8 @@ class ReferenceEditRequest(Request):
         controls = {c["id"]: c for c in self.workflow["inputs"]}
         for field in self.workflow["reference_edit"]["references"]:
             control = controls[field]
-            ref = artifact(info, getattr(self, field), control["type"], field)
+            kinds = ("image", "mask") if control.get("paint") else control["type"]
+            ref = artifact(info, getattr(self, field), kinds, field)
             if not ref.path.is_file():
                 raise ValueError(f"{field}: source file is missing")
             limit = control.get("limits", {}).get("max_mb")
@@ -148,8 +149,17 @@ class ReferenceEditRequest(Request):
         edit = self.workflow["reference_edit"]
         folder = Path(info.context["models_dir"])
         self._models_dir = folder
-        if self.model_sha256 != self.__class__.model_fields["model_sha256"].get_default(call_default_factory=True):
+        pinned = self.__class__.model_fields["model_sha256"].get_default(call_default_factory=True)
+        used = dict(pinned)
+        if styles := edit.get("styles"):
+            for name in set(styles.values()) - {styles[self.style]}:
+                used.pop(name)
+        if self.workflow["id"] == "create-image" and not self.expand:
+            used.pop(freefield_text.FLUX_WRITER)
+        # Older requests stored the complete catalogue of optional adapters.
+        if self.model_sha256 != used and self.model_sha256 != pinned:
             raise ValueError("Saved model identity differs from the pinned workflow")
+        self.model_sha256 = used
         if edit.get("engine") == "qwen2509":
             qwen2509.paths(folder, (*qwen2509.BASE, edit["adapter"]))
         elif edit.get("engine") == "z-image":

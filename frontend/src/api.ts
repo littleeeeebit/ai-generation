@@ -165,7 +165,7 @@ export async function awaitJob(submit: () => Promise<number>): Promise<number> {
 export type Uploaded = components['schemas']['Uploaded']
 
 /** POST /uploads. Multipart, so plain fetch; the backend's message comes back as the error. */
-export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask' | 'control' | 'video', parent?: number): Promise<Uploaded> {
+export async function uploadFile(file: Blob, name: string, kind: 'image' | 'mask' | 'control' | 'video' | 'rgba' | 'red-mask', parent?: number): Promise<Uploaded> {
   const form = new FormData()
   form.append('file', file, name)
   form.append('kind', kind)

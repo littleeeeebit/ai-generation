@@ -1,5 +1,7 @@
 import hashlib
 import json
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +13,59 @@ from studio.pipelines import freefield
 from studio.pipelines.base import ArtifactRef, Cancelled, RunContext
 from studio.engine.catalogue import ENTRIES, FREEFIELD_SHARED, FREEFIELD_USES
 from studio.settings import REPO_ROOT
+
+
+def test_catalogue_download_cancel_retry_and_publication(client, settings, monkeypatch):
+    from dataclasses import replace
+    from studio.engine import comic_dependencies as deps
+
+    name = "freefield-birefnet"
+    body = b"verified public checkpoint"
+    entry = replace(ENTRIES[name], sha256=hashlib.sha256(body).hexdigest())
+    monkeypatch.setitem(ENTRIES, name, entry)
+    dest = settings.models_dir / entry.dir / entry.saved(entry.files[0])
+    started, resume = threading.Event(), threading.Event()
+    calls = []
+
+    def fetch(repo, filename, *, revision, local_dir, **kwargs):
+        assert (repo, revision) == (entry.repo, entry.revision)
+        calls.append(filename)
+        target = local_dir / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body)
+        with kwargs["tqdm_class"](total=len(body), disable=True) as progress:
+            progress.update(2)
+            progress.update(3)
+        started.set()
+        assert resume.wait(10)
+        return target
+
+    def wait_for(status):
+        end = time.monotonic() + 10
+        while time.monotonic() < end:
+            transfer = client.get("/models/downloads").json()[name]
+            if transfer["status"] == status:
+                return transfer
+            time.sleep(.02)
+        pytest.fail(f"download did not reach {status}")
+
+    monkeypatch.setattr(deps, "hf_hub_download", fetch)
+    route = f"/models/{name}/download"
+    assert client.post("/models/unlisted/download").status_code == 404
+    assert client.post(route).json()["status"] == "downloading"
+    try:
+        assert started.wait(10)
+        partial = client.get("/models/downloads").json()[name]
+        assert (partial["downloaded"], partial["total"]) == (5, len(body))
+        assert client.post(route).is_success
+        assert client.delete(route).json()["status"] == "cancelling"
+    finally:
+        resume.set()
+    wait_for("cancelled")
+    assert not dest.exists() and len(calls) == 1
+    assert client.post(route).is_success
+    assert wait_for("ready")["downloaded"] == len(body)
+    assert dest.read_bytes() == body and len(calls) == 2
 
 
 def test_every_catalogue_image_model_maps_to_its_locked_bytes():
@@ -26,6 +81,13 @@ def test_every_catalogue_image_model_maps_to_its_locked_bytes():
             assert ENTRIES[name].sha256 == pinned[app, model["file"]]
     assert "freefield.styles" not in FREEFIELD_USES["freefield-krea2_darkbrush"]
     assert "freefield.styles" in FREEFIELD_USES["freefield-krea2_turbo_int8_convrot"]
+
+
+def test_face_detector_skips_a_collapsed_proposal_before_selecting_the_target():
+    points = torch.zeros(2, 16)
+    points[1, 2:4] = 64
+    result = freefield.freefield_face.first_detection([(1, torch.tensor([2., 1.]), points)], 128)
+    assert torch.allclose(result[:2], torch.tensor([[.25, .25], [.75, .75]]))
 
 
 def test_smoke_color_and_invert_keep_size_rgb_and_source_id(tmp_path):
@@ -100,8 +162,19 @@ def test_reference_edits_bind_all_pinned_acceptance_prompts_and_ordered_parents(
         for i, field in enumerate(app["reference_edit"]["references"], 1):
             values[field] = i
         req = pipeline.Request.model_validate(values, context=context)
+        if app["id"] == "inpaint":
+            refs = {values["image"]: context["artifacts"](values["image"]), values["mask"]: ArtifactRef("mask", path, 32, 16)}
+            painted = pipeline.Request.model_validate(values, context={**context, "artifacts": refs.get})
+            assert [ref.kind for ref in painted._sources] == ["image", "mask"]
         prompts[app["id"]] = req.prompts()
         assert pipeline.Request.model_validate(req.model_dump(), context=context).prompts() == req.prompts()
+        if app["id"] in ("styles", "create-image"):
+            old = pipeline.Request.model_fields["model_sha256"].get_default()
+            assert req.model_sha256.keys() < old.keys()
+            restored = pipeline.Request.model_validate({**values, "model_sha256": old}, context=context)
+            assert restored.model_sha256 == req.model_sha256
+            with pytest.raises(ValidationError, match="Saved model identity"):
+                pipeline.Request.model_validate({**values, "model_sha256": {}}, context=context)
         if app["id"] == "photodump":
             assert len(set(req.prompts())) == 4 and req.output_size() == [832, 1248]
         if app["id"] == "moodboard":
