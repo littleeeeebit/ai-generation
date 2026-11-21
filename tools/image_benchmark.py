@@ -81,7 +81,7 @@ def read_set(folder, recipes):
                 "job": record["job"],
                 "artifact": record["artifact"],
                 "seed": record["seed"],
-                "sha256": hashlib.sha256(filename.read_bytes()).hexdigest(),
+                "sha256": lab.file_sha256(filename),
             }
         rows.append({"name": name, **stages})
     if len(pixels) != 6:
@@ -125,7 +125,7 @@ def video_sources(folder, rows, recipes):
         name = row["name"]
         record = jobs[name + "-i2va.h3"]
         path = folder / f"{name}-i2v.mp4"
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = lab.file_sha256(path)
         meta = read_meta(path)
         if (digest != record["sha256"] or meta["pipeline"] != "i2va.h3"
                 or meta["request"]["seed"] != record["seed"]
@@ -252,7 +252,7 @@ def expand_lab(manifest, folder, rows):
                 path = inputs / f"{row['name']}-{size[0]}x{size[1]}.png"
                 ImageOps.fit(im.convert("RGB"), size, method=Image.Resampling.LANCZOS).save(path)
             fixtures[cache_key] = {"path": path.relative_to(ROOT).as_posix(),
-                                   "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+                                   "sha256": lab.file_sha256(path)}
         return fixtures[cache_key]
 
     for key, workload in manifest["workloads"].items():
@@ -317,7 +317,7 @@ def expand_lab(manifest, folder, rows):
                     path = inputs / filename
                     shutil.copyfile(source_path, path)
                     w.setdefault("reference_fixtures", {})[field] = {
-                        "path": path.relative_to(ROOT).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+                        "path": path.relative_to(ROOT).as_posix(), "sha256": lab.file_sha256(path)}
     for case in manifest["cases"]:
         for suffix, key in variants[case["workload"]]:
             expanded["cases"].append(
@@ -361,7 +361,7 @@ def apply_all(folder, rows, command, case, side=None, studio_env=None):
         ]
         if "video" in row:
             env["STUDIO_BENCHMARK_VIDEO"] = str(folder / row["video"]["file"])
-        input_digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        input_digest = lab.file_sha256(image)
         try:
             outcome = {"exit": subprocess.run(args, cwd=ROOT, env=env).returncode}
         except OSError as error:

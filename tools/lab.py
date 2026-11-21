@@ -188,18 +188,18 @@ def model_files(m: dict, case: dict) -> list[str]:
     return requirements(m, case)["requires"].get("files", [])
 
 
-def file_sha256(path: Path, cache: dict) -> str:
-    """A file's sha256, cached by path, size and modification time (a model is hashed once)."""
-    st = path.stat()
-    key, stamp = str(path.resolve()), [st.st_size, st.st_mtime_ns]
-    if (hit := cache.get(key)) and hit["stamp"] == stamp:
-        return hit["sha256"]
-    h = hashlib.sha256()
+def file_sha256(path: Path, cache: dict | None = None) -> str:
+    """Hash the file in bounded memory, optionally caching model identities across trials."""
+    if cache is not None:
+        st = path.stat()
+        key, stamp = str(path.resolve()), [st.st_size, st.st_mtime_ns]
+        if (hit := cache.get(key)) and hit["stamp"] == stamp:
+            return hit["sha256"]
     with path.open("rb") as f:
-        while chunk := f.read(1 << 24):
-            h.update(chunk)
-    cache[key] = {"stamp": stamp, "sha256": h.hexdigest()}
-    return cache[key]["sha256"]
+        result = hashlib.file_digest(f, "sha256").hexdigest()
+    if cache is not None:
+        cache[key] = {"stamp": stamp, "sha256": result}
+    return result
 
 
 def model_identity(models_dir: Path, rel: str, cache: dict) -> str | None:

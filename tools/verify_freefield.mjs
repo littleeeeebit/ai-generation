@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from '../frontend/node_modules/playwright/index.mjs'
@@ -79,7 +80,9 @@ try {
     await page.waitForFunction(([field, id]) => Number(document.getElementById('ff-' + field)?.value) === id, [input.id, id])
     parents.push(id)
     inputFiles[input.id] = file
-    sources[input.id] = { artifact: id, sha256: createHash('sha256').update(await fs.readFile(file)).digest('hex') }
+    const hash = createHash('sha256')
+    for await (const chunk of createReadStream(file)) hash.update(chunk)
+    sources[input.id] = { artifact: id, sha256: hash.digest('hex') }
   }
   if (workflow.reference_edit) {
     if (workflow.inputs.some(c => c.id === 'seed')) await page.locator('#ff-seed').fill(String(overrides.seed ?? 1))
