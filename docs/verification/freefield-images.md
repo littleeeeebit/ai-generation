@@ -226,6 +226,7 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 | Comic Book | 357, 359, 361 | All three became single inked panels with halftone textures and a caption box in the upper left. The telescope, map and flowers remain recognizable. The generated caption lettering is largely illegible. |
 | Commercial Faces | 363, 365, 367 | The sportswear preset produced tightly framed photographic portraits against a dark concrete background, with black athletic shirts and rim lighting. The headscarf and ponytail carry over, but likeness is weak across the illustration-to-photo conversion. |
 | Edit | 369, 371, 373 | The instruction to replace the background with a beach worked in all three scenes. The florist keeps her worktable, the astronomer keeps her telescope and lamp, and the passenger keeps her raised map and bag. |
+| Edit Text | 381, 383, 385 | The plain redraws have no visible “OPEN” sign. Their outputs retain the original compositions. Jobs 375, 377 and 379 below check the requested replacement against legible text. |
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
 
@@ -240,3 +241,13 @@ The production queue then ran both cinema workflows on one thread in a fresh bac
 ### Edit Text with a legible target
 
 Each 1024 × 1024 redraw received the same dark, cream-bordered sign at pixel bounds (225, 805) to (799, 970), with “OPEN” in 107 px Arial Bold. Browser jobs 375, 377 and 379 replaced the lettering with a legible “CLOSED” in all three scenes. The same color, border and position remained visible after the edit. The model also changed pixels outside the sign. Mean absolute change there ranged from 3.65 to 5.97 levels per RGB channel on the 0–255 scale. The `edit-text-printed-sign` case stores the source and parent digest alongside each output.
+
+### Mixed Media prerequisite
+
+The browser uploaded the three walking clips from `panorama-women-walking-20261120`, selected the Anime still stage, opened the result and restored its video parent. All 124 decoded frames of each managed upload matched the corresponding H3 source. The benchmark also verified the original file digest, submitted motion prompt, seed and redraw parent.
+
+| Scene | H3 job / Anima parent | Uploaded clip / still job | Source SHA-256 | First-frame readback |
+| --- | --- | --- | --- | --- |
+| Platform | 43 / 24 | 375 / 387 | `40114dc42260f3c8fb5fcbc193d9503595803cfc2be924d48ec84baa02645d4f` | The woman in the mustard coat keeps her stride beside the bench. The redrawn profile has a visible eye and sharper contours. |
+| Promenade | 44 / 25 | 377 / 389 | `35053f1b3e0c7dd1864278b65c051e6e582804749aa2ea9eaf5f2b56bb4f1675` | The woman in teal keeps her forward step, long braid and position against the waterfront railing. |
+| Arcade | 45 / 26 | 379 / 391 | `637a64613f262a8322e877b7a5396761488650579b54197c78be1d0ea5411759` | The side view retains the brown boots, hanging bag and green shutter, with cleaner lines in the clothing and pavement. |
