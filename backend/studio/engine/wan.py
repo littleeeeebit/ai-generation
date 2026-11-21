@@ -93,10 +93,12 @@ def fill(
     contiguous: bool = True,
     read_backend: str | None = None,
     decoded: dict | None = None,
+    stream_blocks: str | None = None,
 ) -> "Arena | None":
     """Fill an empty (meta) model from a safetensors file. `names`: model key -> file key.
 
     `decoded` supplies model keys unpacked by the caller from another storage format.
+    `stream_blocks` names a block list whose INT8 projections are read only during its blocks' forwards.
     Every nn.Linear in `names` that the file stores quantized becomes a QuantLinear first. Plain tensors are cast
     to `dtype` (bf16), or float32 when a name component is in `keep_fp32`. A key the model lacks,
     or a model key the file lacks, fails the load with the list. Returns the Arena that holds the
@@ -124,6 +126,22 @@ def fill(
             parts = [_listed("keys missing", want - have)] if want - have else []
             parts += [_listed("keys left over", have - want)] if have - want else []
             raise WanLoadError(f"{path.name}: " + "; ".join(parts))
+
+        if stream_blocks:
+            for index, block in enumerate(model.get_submodule(stream_blocks)):
+                weights = []
+                for name, layer in block.named_modules():
+                    if not isinstance(layer, quant.QuantLinear) or layer.format != quant.INT8:
+                        continue
+                    key = f"{stream_blocks}.{index}.{name}.weight"
+                    source = f.get_slice(names[key])
+                    if source.get_dtype() != "I8" or tuple(source.get_shape()) != layer.weight.shape:
+                        raise WanLoadError(f"{path.name}: incompatible INT8 projection {names[key]}")
+                    have.remove(key)
+                    layer.weight = None
+                    weights.append((layer, names[key]))
+                if weights:
+                    quant.stream_projections(block, path, weights)
 
         targets = {}  # file key -> dtype in RAM; a tied weight is one file key under two model keys
         for key in have:

@@ -37,21 +37,6 @@ def paths(folder, names, verify=False):
     return result
 
 
-def stream_projections(block, path, weights):
-    # Keep only the active block's FP8 weights in memory. Replacing a parameter retains its LoRA terms.
-    forward = block.forward
-    def streamed(*args, **kwargs):
-        try:
-            with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
-                for layer, key in weights:
-                    layer.weight = nn.Parameter(source.get_tensor(key).to("cuda"), requires_grad=False)
-            return forward(*args, **kwargs)
-        finally:
-            for layer, _ in weights:
-                layer.weight = None
-    block.forward = streamed
-
-
 def load_fp8(model, path, encoder=False, stream_blocks=False):
     """Preserve original FP8 linear weights and scalar scales. Ampere computes in BF16."""
     with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
@@ -96,7 +81,7 @@ def load_fp8(model, path, encoder=False, stream_blocks=False):
             state[name] = tensor if isinstance(parent, quant.QuantLinear) and name.endswith(".weight") else tensor.to(torch.bfloat16)
         model.load_state_dict(state, strict=True, assign=True)
         for block, weights in streamed.items():
-            stream_projections(model.get_submodule(block), path, weights)
+            quant.stream_projections(model.get_submodule(block), path, weights)
     return model.eval().requires_grad_(False)
 
 

@@ -15,6 +15,32 @@ from studio.engine.catalogue import ENTRIES, FREEFIELD_SHARED, FREEFIELD_USES
 from studio.settings import REPO_ROOT
 
 
+def test_flux_encoder_reads_block_weights_on_demand_and_releases_on_failure(tmp_path, monkeypatch):
+    from safetensors.torch import save_file
+    from studio.engine import quant, wan
+
+    monkeypatch.setattr(quant, "INT8_MATMUL", False)
+    weight = torch.tensor([[3, -2], [1, 4]], dtype=torch.int8)
+    scale = torch.tensor([[0.5], [0.25]])
+    prefix = "layers.0.0."
+    state = {prefix + "weight": weight, prefix + "weight_scale": scale,
+             prefix + "comfy_quant": torch.tensor(list(b'{"format":"int8_tensorwise"}'), dtype=torch.uint8)}
+    path = tmp_path / "encoder.safetensors"
+    save_file(state, path)
+    with torch.device("meta"):
+        model = torch.nn.Module()
+        model.layers = torch.nn.ModuleList([torch.nn.Sequential(torch.nn.Linear(2, 2, bias=False))])
+    wan.fill(model, path, {key: key for key in state}, contiguous=False, stream_blocks="layers")
+    block = model.layers[0]
+    assert block[0].weight is None
+    with pytest.raises(RuntimeError):
+        block(torch.ones(1, 3))
+    assert block[0].weight is None
+    x = torch.tensor([[1., -2.]])
+    assert torch.equal(block(x), x @ (weight * scale).T)
+    assert block[0].weight is None
+
+
 def test_catalogue_download_cancel_retry_and_publication(client, settings, monkeypatch):
     from dataclasses import replace
     from studio.engine import comic_dependencies as deps

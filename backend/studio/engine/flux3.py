@@ -83,7 +83,8 @@ def text_encoder(files):
     names, other = moss.encoder_names(header)
     if other:
         raise ValueError(f"Unknown FLUX encoder tensors: {other[:5]}")
-    wan.fill(model, path, {k: v for k, v in names.items() if not k.startswith("embed_tokens.")}, contiguous=False)
+    wan.fill(model, path, {k: v for k, v in names.items() if not k.startswith("embed_tokens.")},
+             contiguous=False, stream_blocks="layers")
     with safe_open(str(path), framework="pt", device="cpu", backend="pread") as f:
         prefix = moss.TEXT + "embed_tokens."
         meta = {k: f.get_tensor(k) for k in header if k.startswith(prefix) and k.endswith(quant.QUANT_SUFFIXES)}
