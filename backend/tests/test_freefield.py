@@ -135,6 +135,26 @@ def test_every_catalogue_image_model_maps_to_its_locked_bytes():
     assert "freefield.styles" in FREEFIELD_USES["freefield-krea2_turbo_int8_convrot"]
 
 
+def test_z_image_mixed_encoder_unpacks_nvfp4_and_loads_plain_weights(tmp_path):
+    from safetensors.torch import save_file
+    from torch import nn
+
+    with torch.device("meta"):
+        model = nn.ModuleDict({"packed": nn.Linear(64, 128, bias=False), "plain": nn.Linear(2, 1, bias=False)})
+    path = tmp_path / "mixed.safetensors"
+    save_file({
+        "model.packed.comfy_quant": torch.tensor(list(b'{"format":"nvfp4"}'), dtype=torch.uint8),
+        "model.packed.weight": torch.full((128, 32), 0x21, dtype=torch.uint8),
+        "model.packed.weight_scale": torch.ones(128, 4).to(torch.float8_e4m3fn),
+        "model.packed.weight_scale_2": torch.tensor(2.),
+        "model.plain.weight": torch.tensor([[3., 4.]]),
+    }, str(path))
+    freefield.freefield_z.load_text(model, path)
+    expected = torch.tensor([2., 1.], dtype=torch.bfloat16).repeat(128, 32)
+    assert torch.equal(model["packed"].weight, expected)
+    assert model["plain"].weight.tolist() == [[3., 4.]]
+
+
 def test_face_detector_skips_a_collapsed_proposal_before_selecting_the_target():
     points = torch.zeros(2, 16)
     points[1, 2:4] = 64

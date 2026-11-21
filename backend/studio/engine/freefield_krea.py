@@ -202,8 +202,10 @@ class Models:
             args.update(pixel_values=data.pixel_values, image_grid_thw=data.image_grid_thw)
         ids = self.tokens(prompt, EDIT if image else DESCRIBE)
         args["mm_token_type_ids"] = (ids == 151655).int()
-        states = self.text.model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False,
-                                 output_hidden_states=True, **args).hidden_states
+        # Qwen3-VL looks up tokens before calling the block-offloaded language model.
+        with wan.on_gpu(self.text.get_input_embeddings()):
+            states = self.text.model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False,
+                                     output_hidden_states=True, **args).hidden_states
         user = (ids[0] == 151644).nonzero()[1].item() + 3
         return torch.stack([states[i][:, user:] for i in range(2, 36, 3)], dim=2)
 

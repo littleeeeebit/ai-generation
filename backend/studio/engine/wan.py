@@ -92,10 +92,12 @@ def fill(
     dtype=None,
     contiguous: bool = True,
     read_backend: str | None = None,
+    decoded: dict | None = None,
 ) -> "Arena | None":
     """Fill an empty (meta) model from a safetensors file. `names`: model key -> file key.
 
-    Every nn.Linear the file stores quantized becomes a QuantLinear first. Plain tensors are cast
+    `decoded` supplies model keys unpacked by the caller from another storage format.
+    Every nn.Linear in `names` that the file stores quantized becomes a QuantLinear first. Plain tensors are cast
     to `dtype` (bf16), or float32 when a name component is in `keep_fp32`. A key the model lacks,
     or a model key the file lacks, fails the load with the list. Returns the Arena that holds the
     model's tensors. Non-streamed offloading uses independent allocations so replacing one
@@ -104,6 +106,7 @@ def fill(
     from safetensors import safe_open
 
     dtype = dtype or torch.bfloat16
+    decoded = decoded or {}
     backend = read_backend or ("mmap" if contiguous else "pread")
     with safe_open(str(path), framework="pt", device="cpu", backend=backend) as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
@@ -115,7 +118,7 @@ def fill(
         if missing_layers:
             raise WanLoadError(f"{path.name}: {_listed('quantized layers match no Linear', missing_layers)}")
 
-        want = set(model.state_dict())
+        want = set(model.state_dict()).difference(decoded)
         have = {k for k in names if not k.endswith(quant.QUANT_SUFFIXES)}
         if want != have:
             parts = [_listed("keys missing", want - have)] if want - have else []
@@ -139,7 +142,7 @@ def fill(
                 raise WanLoadError(f"{path.name}: {k} is {t.dtype}, its comfy_quant says {target}")
             # A positional read already owns just this tensor's bytes.
             read[k] = arena.take(k).copy_(t) if arena else t.to(target)
-    model.load_state_dict({key: read[names[key]] for key in have}, strict=True, assign=True)
+    model.load_state_dict(decoded | {key: read[names[key]] for key in have}, strict=True, assign=True)
     for name in replaced:
         model.get_submodule(name).scale = quant.layer_scale(small, f"{name}.")
     return arena

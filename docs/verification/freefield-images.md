@@ -119,3 +119,11 @@ The Windows Models screen opened an isolated store with a stale MoGe checkout an
 Browser jobs 108, 110 and 112 used the dedicated Next Scene adapter and the preset asking the camera to pull back. The greenhouse result shows the full watering can, worktable and roof around the florist. The observatory result reveals the astronomer's shoes, the tripod and the rest of her desk. The ferry result keeps the red coat, folded map, shoulder bag and harbor. Its framing changes little and the passenger now faces the opposite direction. These are individual stills.
 
 The browser opened artifacts 101, 103 and 105 and restored the selected instructions. The source pixels matched the three redraws and the saved output bytes matched the managed artifacts. All three jobs completed four steps with 1.32 GiB peak reserved. The run retained the comparisons in `whats-next-browser-native/`.
+
+## Failures during the first Upscale, Z-Image and Styles runs
+
+Upscale jobs 114, 118 and 122 used the original redraws at 2×. Jobs 116, 120 and 124 used the three verified cutouts at 4×. All six failed inside SeedVR2's tiled VAE encoder before producing an artifact. The standalone loader normally sets an optional logger on the codec. Studio now initializes it when constructing the same codec.
+
+Z-Image jobs 125–127 failed loading the pinned Qwen encoder and produced zero artifacts. Its file contains 177 FP8 and 12 NVFP4 projection tags. Studio now decodes the packed projections using their original per-block and per-tensor scales before offloading the encoder. The full encoder loaded on the CPU, including the 1024 × 2560 key projection in layer 5.
+
+Krea Styles job 128 completed prompt enhancement but failed during conditioning, with zero artifacts. Qwen3-VL looked up CUDA token IDs in the CPU embedding table before its language-model offload hook ran. The Studio loader now makes that table available during multimodal prompt encoding.

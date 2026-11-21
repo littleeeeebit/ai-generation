@@ -1,8 +1,11 @@
 """Z-Image Turbo with Freefield's INT8 transformer, mixed FP8 encoder and RES sampler."""
 
+import json
+
 import numpy as np
 import torch
 from PIL import Image
+from safetensors import safe_open
 from safetensors.torch import load_file
 from torch import nn
 
@@ -60,6 +63,27 @@ def transformer(model, path):
     return model
 
 
+def load_text(model, path):
+    from comfy_kitchen import dequantize_nvfp4
+
+    names = {k.removeprefix("model."): k for k in read_header(path)[0] if k != "lm_head.weight"}
+    decoded = {}
+    # The mixed checkpoint stores twelve attention projections as NVFP4. Unpack them on CPU for Ampere.
+    with safe_open(str(path), framework="pt", device="cpu", backend="pread") as f:
+        for key in list(names):
+            if not key.endswith(".weight_scale_2"):
+                continue
+            prefix = key.removesuffix("weight_scale_2")
+            config = json.loads(bytes(f.get_tensor(names.pop(prefix + "comfy_quant")).tolist()))
+            if config != {"format": "nvfp4"}:
+                raise ValueError(f"Unexpected Z-Image packed projection {prefix}: {config}")
+            decoded[prefix + "weight"] = dequantize_nvfp4(
+                f.get_tensor(names.pop(prefix + "weight")), f.get_tensor(names.pop(key)),
+                f.get_tensor(names.pop(prefix + "weight_scale")), torch.bfloat16,
+            )
+    wan.fill(model, path, names, contiguous=False, decoded=decoded)
+
+
 class Models:
     def __init__(self, folder):
         from accelerate import init_empty_weights
@@ -76,8 +100,7 @@ class Models:
             text = Qwen3Model(text_config)
             vae = AutoencoderKL.from_config(AutoencoderKL.load_config(config / "vae"))
         transformer(dit, files[DIT])
-        names = {k.removeprefix("model."): k for k in read_header(files[TEXT])[0] if k != "lm_head.weight"}
-        wan.fill(text, files[TEXT], names, contiguous=False)
+        load_text(text, files[TEXT])
         stream = dict(offload_type="block_level", num_blocks_per_group=1, use_stream=True, low_cpu_mem_usage=True)
         self.dit = configure_offload(dit, **stream)
         self.text = configure_offload(text, **stream)

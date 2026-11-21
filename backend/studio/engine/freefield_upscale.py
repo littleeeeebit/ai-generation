@@ -58,6 +58,7 @@ class Models:
             self.text = f.get_tensor("positive_conditioning").to(torch.bfloat16)
         with safe_open(str(files[VAE]), framework="pt", device="cpu", backend="pread") as f:
             vae.load_state_dict({k: f.get_tensor(k) for k in f.keys()}, assign=True, strict=True)
+        vae.debug = None  # The standalone loader supplies this optional logger to tiled encode and decode.
         self.vae = vae.eval().requires_grad_(False).to(torch.float16)
         dit._group_offload_block_modules = ["blocks"]
         self.dit = configure_offload(dit, offload_type="block_level", num_blocks_per_group=1,
