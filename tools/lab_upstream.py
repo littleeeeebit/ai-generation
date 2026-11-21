@@ -641,6 +641,19 @@ def freefield_manifest() -> dict:
                           "candidate": "upstream-prompt-rewriting", "request": {field: True}})
             if caption_files:
                 cases[-1]["requires"] = {"files": caption_files}
+            if name == "moss-image":
+                layout = {
+                    "summary": {"caption": "An ivory harbor poster with a title and two separate flat-color illustrations."},
+                    "items": [
+                        {"label": "text", "caption": "Large black uppercase title", "text": "TIDE TABLE",
+                         "bbox": [-460, -410, -280, 410]},
+                        {"label": "object", "caption": "An orange lighthouse", "bbox": [-200, -448, 370, -40]},
+                        {"label": "object", "caption": "A blue passenger ferry", "bbox": [-160, 50, 360, 450]},
+                    ],
+                    "bbox_coord_space": "abs_centralized", "bbox_format": "yxyx",
+                }
+                cases.append({"id": "moss-image-layout", "workload": key, "role": "candidate",
+                              "candidate": "upstream-layout-json", "request": {"rewrite": False, "prompt": json.dumps(layout)}})
         elif edit and edit.get("engine") == "krea2":
             enhance = not controls["enhance"]["default"]
             cases.append({"id": f"{name}-enhancement-toggle", "workload": key, "role": "candidate",

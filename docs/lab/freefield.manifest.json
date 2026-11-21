@@ -2421,6 +2421,16 @@
    }
   },
   {
+   "id": "moss-image-layout",
+   "workload": "freefield-moss-image",
+   "role": "candidate",
+   "candidate": "upstream-layout-json",
+   "request": {
+    "rewrite": false,
+    "prompt": "{\"summary\": {\"caption\": \"An ivory harbor poster with a title and two separate flat-color illustrations.\"}, \"items\": [{\"label\": \"text\", \"caption\": \"Large black uppercase title\", \"text\": \"TIDE TABLE\", \"bbox\": [-460, -410, -280, 410]}, {\"label\": \"object\", \"caption\": \"An orange lighthouse\", \"bbox\": [-200, -448, 370, -40]}, {\"label\": \"object\", \"caption\": \"A blue passenger ferry\", \"bbox\": [-160, 50, 360, 450]}], \"bbox_coord_space\": \"abs_centralized\", \"bbox_format\": \"yxyx\"}"
+   }
+  },
+  {
    "id": "mural-default",
    "workload": "freefield-mural",
    "role": "baseline"

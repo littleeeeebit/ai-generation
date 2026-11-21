@@ -1,6 +1,6 @@
 {
- "manifest_sha256": "96db424dc12302971040c8c5e07286430915f5a799fc5b47dcc75953c1d908dd",
- "frozen_at": "2026-11-21T01:33:43+00:00",
+ "manifest_sha256": "4b36892038fb2dd02590fc69bdc25d70f4ef2ed643fb94a874cf147a40a669f1",
+ "frozen_at": "2026-11-21T04:05:22+00:00",
  "identity": {
   "models": {
    "depth/moge2/geometry_estimation/moge_2_vitl_normal_fp16.safetensors": "sha256:cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
@@ -169,6 +169,7 @@
   "morph-still-alternate-effect-3f9a74640ca3-r0": "3f9a74640ca3",
   "moss-image-default-edc188ca40e1-r0": "edc188ca40e1",
   "moss-image-caption-32637c5630a8-r0": "32637c5630a8",
+  "moss-image-layout-2bab24501bbc-r0": "2bab24501bbc",
   "mural-default-aaaef19875e0-r0": "aaaef19875e0",
   "mural-8-steps-311f3c6f154c-r0": "311f3c6f154c",
   "outfit-shot-default-4574f5b9df33-r0": "4574f5b9df33",
