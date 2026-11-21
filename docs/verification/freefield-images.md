@@ -135,3 +135,11 @@ The next Upscale and Z-Image attempts reached denoising, then failed when a tran
 Upscale jobs 147, 149 and 151 produced 2048 × 2048 images from the three 1024 × 1024 redraws at 2×. The poppy petals, telescope fittings, map and harbor remain recognizable. The outputs have stronger color and finer edge contrast. All three differ from a Lanczos enlargement of the same input. Total job times were 36.343, 10.369 and 10.262 seconds. Peak reserved memory was 2.60 GiB or less. The comparisons are in `upscale-browser-native-121103/`.
 
 Z-Image jobs 158–160 used the three original scene descriptions as text prompts. Each produced a new 1024 × 1024 image in eight steps. The florist ties orange poppies beside a blue watering can. The astronomer looks into a blue telescope beside a lit lamp. The ferry passenger holds an unfolded map in front of a sunlit harbor. The three jobs took 41.164, 11.990 and 13.477 seconds with 3.06 GiB peak reserved. The PNGs and restored request receipts are in `z-image-browser-native-121255/`.
+
+## 4× transparent cutouts and Krea Styles
+
+At 4×, SeedVR2 exceeded both the 5.8 and 8 GiB allocation limits while applying rotary embeddings to all attention heads together. Applying the same rotation to groups of heads gave identical values for all four query and key tensors in a focused comparison. Browser jobs 171, 173 and 175 then produced 4096 × 4096 RGBA cutouts. They took 68.988, 49.429 and 56.984 seconds with 7.69, 7.95 and 7.93 GiB peak reserved.
+
+Every alpha pixel of artifacts 137, 139 and 141 matched the corresponding Lanczos-enlarged source matte. Viewed against gray, the ribbon ends among the poppies, the telescope fittings and the ferry passenger's hair and map retain their silhouettes. The originals and upscales appear side by side in `upscale-4x-matte-rotary/foreground-comparison.jpg`.
+
+Krea Styles jobs 167–169 used the three scene descriptions, prompt enhancement and the vintage tarot adapter. Artifacts 133–135 show engraved outlines and printed shading on the florist with orange poppies, the astronomer with a star chart and blue telescope, and the ferry passenger with a red coat and map. Each is a text-to-image request. The runs took 275.679, 146.913 and 148.335 seconds and peaked at 3.19, 3.09 and 3.09 GiB reserved. The restored requests and three images are in `styles-browser-native-121544/`.
