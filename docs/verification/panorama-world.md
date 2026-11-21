@@ -136,8 +136,16 @@ Chromium reopened all three scenes and recorded 75 API observations and nine cam
 
 The Windows editor recorded 89 API observations and twelve comparisons. For all three 1888 × 1056 views, the two renderers agreed on every coverage pixel. The completion filled the missing regions in all three views. It kept one woman in the platform and promenade scenes and drew a second overlapping woman in the arcade. The archive retains both hosts' comparison sheets and the 102-case offline report. A separate browser execution reopened rollback revision 7 and displayed both returned sticker lenses, 90° at curve 1 and 210° at curve 0.4.
 
-Review archive SHA-256 `e853f4b86dc86eba4ee8cc3d990605a0823bc3434f83e6c12daa0ddd71ce2a52`.
+The archived `world-timeline-r1-20261120` results have SHA-256 `e853f4b86dc86eba4ee8cc3d990605a0823bc3434f83e6c12daa0ddd71ce2a52`.
 
-`python tools/verify_world_packet.py HEAD` reads the checksum from the candidate commit and verifies the archive, source revisions, measured controls and output identities. The archive is at `results/panorama-world/world-timeline-r1-20261120/world-timeline-r1-20261120.zip` under the local `artifacts/review` directory or a mounted `WIKI_VERIFICATION_ARTIFACTS` root. A linked worktree can read the main worktree’s local copy. An owner with the file elsewhere can pass `--packet <archive>`.
+## World checks on the Freefield branch
+
+Run `world-freefield-925004a` measured `925004a62d17bda305c0ff78213a9c80893613b3`. MOSS jobs 666–668 made the platform, promenade and arcade originals. Anima jobs 669, 671 and 672 redrew them at 30 steps and strength 0.6. The lab passed all nine render, reconstruction and AnyAngle cases, with 5.90 GiB peak device use. The reconstructions retain all three subjects. The lab's wide AnyAngle camera leaves the platform figure partially visible, the promenade view inverted and the arcade subject largely obscured.
+
+Chromium recorded 79 API observations across nine camera comparisons. Windows desktop recorded 87 across twelve. The largest coverage disagreement with the reference renderer was one pixel. The translated browser captures had 19.7%, 19.5% and 30.0% missing coverage. Each completed view shows one woman. The desktop wide captures had 53.0%, 83.4% and 57.9% missing coverage. In the promenade completion the woman remains small within a visible rectangular patch. Revision 7 of the rollback fixture also reopened with both sticker lenses intact, 90° at curve 1 and 210° at curve 0.4.
+
+Review archive SHA-256 `81addad552834e71cfdbbfaecf24e2a52af78791d546bd5692d077d21919fbcc`.
+
+`python tools/verify_world_packet.py HEAD` reads the checksum from the candidate commit and verifies the archive, source revisions, measured controls and output identities. The archive is at `results/panorama-world/world-freefield-925004a/world-freefield-925004a.zip` under the local `artifacts/review` directory or a mounted `WIKI_VERIFICATION_ARTIFACTS` root. A linked worktree can read the main worktree’s local copy. An owner with the file elsewhere can pass `--packet <archive>`.
 
 To repeat the lab run, use `python tools/lab.py --manifest docs/lab/panorama-world.manifest.json run --run <new-run-id> --scenes docs/lab/video-character-scenes.json`. Set `STUDIO_WORLD_COHORT` to that run ID and `STUDIO_WORLD_SCENES` to the same recipe file. With the verification environment set by the owner, run `python -I tools/verify_dialogue_local.py --world browser` and then `python -I tools/verify_dialogue_local.py --world desktop`.
