@@ -149,3 +149,9 @@ Krea Styles jobs 167–169 used the three scene descriptions, prompt enhancement
 The three browser requests used the same lighthouse prompt, seed 1, eight steps and disabled enhancement. Only the style reference changed. With the greenhouse reference, job 177 produced an orange-and-white tower among olive rocks under gray clouds. With the observatory, job 179 produced an ochre tower under deep blue clouds. With the ferry, job 181 produced a coral tower surrounded by turquoise water. All three show waves breaking against the cliff. The ferry result has a bright sky despite the requested storm.
 
 The uploaded style references 142, 144 and 146 matched the redraws pixel for pixel. The PNGs matched artifacts 143, 145 and 147 byte for byte. All three used 3.81 GiB peak reserved. The comparison and restored requests are in `style-reference-browser-native/`. A separate loader check attached each of the nine Styles adapters to its 264 named projections and confirmed all hooks were removed after each selection.
+
+## Draft MOSS Image
+
+Jobs 182–184 used the pinned W4A8 encoder, MOSS SFT, ER-SDE sampler and 25 steps. With prompt rewriting disabled, each request used its scene description and no image parent. Artifact 148 shows the florist tying a ribbon around the poppies, with the watering can beside her. Artifact 149 shows the astronomer looking through a brass-mounted telescope, with a red lamp and chart on the desk. Artifact 150 shows the passenger studying an unfolded map while the island and shoreline pass behind the rail. The three 1024 × 1024 PNGs and restored requests are in `moss-image-browser-native/`.
+
+The jobs took 222.490, 222.083 and 314.100 seconds at 3.85 GiB peak reserved. Each job reloaded the prompt encoder and image model. Loading accounted for 126.538, 97.397 and 193.654 seconds respectively.
