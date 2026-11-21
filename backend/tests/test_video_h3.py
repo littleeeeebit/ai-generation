@@ -206,6 +206,66 @@ def test_loader_maps_every_key_once_and_runs(tiny):
     assert torch.isfinite(video).all() and torch.isfinite(audio).all()
 
 
+def test_unpinned_h3_defers_projection_reads_and_matches_resident_outputs(tmp_path, monkeypatch):
+    import diffusers.hooks
+    import safetensors
+    from unittest.mock import Mock
+
+    path = h3_checkpoint(tmp_path)
+    monkeypatch.setenv("STUDIO_H3_PIN_ARENA", "0")
+    resident = h3.load_transformer(path, TINY, offload=False)
+    monkeypatch.setattr(diffusers.hooks, "apply_group_offloading", lambda *args, **kwargs: None)
+    open_checkpoint = safetensors.safe_open
+    reads = []
+
+    @contextlib.contextmanager
+    def observe(*args, **kwargs):
+        assert kwargs["backend"] == "pread"
+        with open_checkpoint(*args, **kwargs) as source:
+            observed = Mock(wraps=source)
+            yield observed
+            reads.extend(call.args[0] for call in observed.get_tensor.call_args_list)
+
+    monkeypatch.setattr(safetensors, "safe_open", observe)
+    streamed = h3.load_transformer(path, TINY)
+    projections = {h3.to_file(name + ".weight") for name, layer in resident.named_modules()
+                   if name.startswith("transformer_blocks.") and isinstance(layer, quant.QuantLinear)}
+    assert projections and projections.isdisjoint(reads)
+    reads.clear()
+    torch.manual_seed(42)
+    expected = tiny_forward(resident)
+    torch.manual_seed(42)
+    actual = tiny_forward(streamed)
+    assert sorted(reads) == sorted(projections)
+    for before, after in zip(expected, actual, strict=True):
+        assert torch.equal(before, after)
+
+
+def test_sharded_video_vae_matches_diffusers_precision_and_rejects_incomplete_index(tmp_path):
+    from diffusers import AutoencoderKLMiniMaxH3
+
+    original = AutoencoderKLMiniMaxH3(
+        block_out_channels=(8,), spatial_downsample_factors=(1,), temporal_downsample_factors=(1,),
+        norm_num_groups=4, decoder_num_layers=1, decoder_num_attention_heads=1, decoder_attention_head_dim=16,
+    )
+    original.save_pretrained(tmp_path, max_shard_size="8KB")
+    expected = AutoencoderKLMiniMaxH3.from_pretrained(tmp_path, torch_dtype=torch.float16)
+    actual = h3.load_video_vae(tmp_path)
+    for values in ("named_parameters", "named_buffers"):
+        reference = dict(getattr(expected, values)())
+        observed = dict(getattr(actual, values)())
+        assert observed.keys() == reference.keys()
+        for key, value in reference.items():
+            torch.testing.assert_close(observed[key], value, rtol=0, atol=0)
+
+    index = tmp_path / "diffusion_pytorch_model.safetensors.index.json"
+    manifest = json.loads(index.read_bytes())
+    del manifest["weight_map"]["quant_conv.bias"]
+    index.write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises((RuntimeError, h3.H3LoadError), match="index|quant_conv.bias"):
+        h3.load_video_vae(tmp_path)
+
+
 def test_in_place_blocks_compute_diffusers_math(tiny):
     """The run-by-run in-place blocks and norm_out (the phase 9 memory fix) against diffusers'
     own block forward and the index_select norm_out they replaced."""
