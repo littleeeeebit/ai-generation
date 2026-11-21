@@ -189,3 +189,15 @@ After the interrupted session, Studio finished two queued collar checks. Artifac
 Browser jobs 243, 245 and 247 each returned four distinct 832 × 1248 portraits from one redraw. The browser opened all 12 at their saved dimensions and restored each job's controls. The four compositions show a rooftop at dusk, a station platform, a mirror selfie and a rain-lit street. The florist retains her apron and scarf in all four. The astronomer's mustard sweater changes to white in the mirror. The passenger retains her ponytail across the set, while her red coat and likeness vary. The comparison and individual receipts are in `photodump-memory-recovery/`.
 
 These runs used the resident FLUX text encoder and completed 64 sampling steps per job. Total times were 240.2, 221.5 and 200.6 seconds. Studio reported 2.52 GiB peak reserved GPU memory on each run. The greenhouse pixels matched all four images from earlier job 222.
+
+### FLUX encoder memory on the RTX 3080
+
+Jobs 249, 251 and 253 repeated the same three Photodump requests with the encoder's 252 INT8 projections read from the pinned checkpoint one block at a time. These projections occupy 3.38 GiB. The browser opened all four results from each job, restored the controls and verified the source hash. All 12 decoded RGB images matched the resident-encoder results pixel for pixel.
+
+| Scene | Peak backend working set, resident → streamed | Peak backend private bytes, resident → streamed | Four prompt encodes, resident → streamed | Whole job, resident → streamed |
+| --- | ---: | ---: | ---: | ---: |
+| Greenhouse | 13.59 → 8.39 GiB | 18.17 → 13.69 GiB | 7.2 → 21.3 s | 240.2 → 256.0 s |
+| Observatory | 13.95 → 9.28 GiB | 18.46 → 13.68 GiB | 6.4 → 21.3 s | 221.5 → 322.0 s |
+| Ferry | 13.61 → 10.16 GiB | 18.19 → 14.67 GiB | 4.3 → 31.7 s | 200.6 → 284.3 s |
+
+The scratch monitor sampled the backend and Windows memory every half second during each job. Available physical RAM reached a minimum of 17.26 GiB in the three streamed jobs. PyTorch's peak reserved GPU memory ranged from 2.52 to 2.54 GiB. The streamed greenhouse job included a 4.6-second cold load. Sampling and VAE times also varied between runs, so the prompt-encode column isolates the most relevant time cost. The comparison is in `artifacts/freefield/results/photodump-encoder-comparison.json`.
