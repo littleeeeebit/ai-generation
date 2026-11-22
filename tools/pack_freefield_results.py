@@ -11,19 +11,12 @@ from verify_freefield_packet import ARCHIVE, REPO, historical_memory, verify_bro
 
 
 def pack_memory(run, destination):
-    from image_benchmark import run_folder
     from measure_freefield_memory import pack
 
     destination = Path(destination)
     with tempfile.TemporaryDirectory(dir=destination.parent) as scratch:
         staged = Path(scratch) / "packet.zip"
         pack(run, staged)
-        with zipfile.ZipFile(staged, "a", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
-            for role in ("before", "after"):
-                folder = run_folder(run) / role
-                if (folder / "observer.csv").is_file():
-                    for name in ("observer.csv", "observer.py"):
-                        archive.write(folder / name, role + "/" + name)
         # Publish only a complete packet, keeping any existing evidence at this path.
         os.link(staged, destination)
 

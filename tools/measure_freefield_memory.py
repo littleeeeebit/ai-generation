@@ -1,6 +1,7 @@
 """Measure production Studio checkouts with one fresh three-scene image benchmark."""
 import csv
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -98,23 +99,32 @@ def run_job(entry):
                                      initial=initial, final=final))
 
 
-def sample(process, identity, stream, stop):
+def sample(process, identity, destination, ready, stop):
     from psutil import _psutil_windows
+    from psutil._pswindows import pinfo_map
+
+    # Read working set and private bytes from the Windows process table. Buffer the
+    # trace so a filesystem stall cannot interrupt sampling during a model change.
+    stream = io.StringIO(newline="")
     writer = csv.writer(stream)
     writer.writerow(["head", "instance", "pid", "time_ns", "rss", "private", "available", "commit_available"])
     while True:
         last = stop.is_set()
-        memory = process.memory_info()
+        memory = _psutil_windows.proc_info(process.pid)
         _, available, _, commit = _psutil_windows.virtual_mem()
         writer.writerow([identity["head"], identity["instance"], process.pid, time.time_ns(),
-                         memory.rss, memory.private, available, commit])
-        stream.flush()
+                         memory[pinfo_map["wset"]], memory[pinfo_map["mem_private"]], available, commit])
         if min(available, commit) < 10 * 2**30:
             process.terminate()
             raise RuntimeError("Windows headroom fell below 10 GiB")
+        ready.set()
         if last:
-            return
+            break
         stop.wait(.1)
+    body = stream.getvalue().encode("utf-8")
+    with destination.open("xb") as file:
+        file.write(body)
+    return hashlib.sha256(body).hexdigest()
 
 
 def measure(repo, role, run):
@@ -143,14 +153,16 @@ def measure(repo, role, run):
         folder_out.mkdir()
         gpu = subprocess.check_output(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
                                        "--format=csv,noheader"], text=True).strip()
-        write(folder_out / "host.json", dict(identity=identity, run=run, bundle=runtime.env["PANORAMA_BUNDLE"],
+        measured_host = dict(identity=identity, run=run, bundle=runtime.env["PANORAMA_BUNDLE"],
               platform=platform.platform(), python=platform.python_version(), gpu=gpu, allocator=ALLOCATOR,
-              host=platform.node(), driver_head=driver, entries=ENTRIES, working_set_limit=limit))
+              host=platform.node(), driver_head=driver, entries=ENTRIES, working_set_limit=limit)
         env = dict(runtime.env, FREEFIELD_MEASURED_PROCESS=json.dumps(identity), STUDIO_BENCHMARK_DATA=str(root / "data"))
-        stop = threading.Event()
-        with (folder_out / "samples.csv").open("x", newline="", encoding="utf-8") as stream, ThreadPoolExecutor(1) as pool:
-            sampler = pool.submit(sample, process, identity, stream, stop)
+        ready, stop = threading.Event(), threading.Event()
+        with ThreadPoolExecutor(1) as pool:
+            sampler = pool.submit(sample, process, identity, folder_out / "samples.csv", ready, stop)
             try:
+                if not ready.wait(timeout=30):
+                    raise RuntimeError("Collector did not start before the first job")
                 for entry in ENTRIES:
                     case = role + "-" + entry
                     command = [sys.executable, str(Path(__file__).resolve()), "--job", entry]
@@ -161,10 +173,11 @@ def measure(repo, role, run):
                         sampler.result()
             finally:
                 stop.set()
-                sampler.result()
+                trace_digest = sampler.result()
         assert process.is_running() and checkout(repo) == (head, tree)
         assert working_set_limit(process.pid) == limit
         git(shared.REPO, "diff", "--exit-code", driver, "--", *DRIVER)
+        write(folder_out / "host.json", dict(measured_host, samples_sha256=trace_digest))
     print(f"{role}: {head}, {len(ENTRIES)*3} jobs on {instance}", flush=True)
 
 
@@ -174,7 +187,11 @@ def pack(run, destination):
         names = ["scenes.json", "jobs.json", "sources.json"]
         names.extend(s[stage]["file"] for s in scenes for stage in ("moss", "anima"))
         for role in ("before", "after"):
-            names.extend(f"{role}/{name}" for name in ("host.json", "samples.csv"))
+            host = (folder / role / "host.json").read_bytes()
+            trace = (folder / role / "samples.csv").read_bytes()
+            assert hashlib.sha256(trace).hexdigest() == json.loads(host)["samples_sha256"], "Collector bytes changed since measurement"
+            archive.writestr(role + "/host.json", host)
+            archive.writestr(role + "/samples.csv", trace)
             for entry in ENTRIES:
                 for scene in scenes:
                     prefix = f"{role}-{entry}/{scene['name']}/"

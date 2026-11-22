@@ -221,7 +221,7 @@ def memory_packet(packet, monkeypatch, request):
         host = dict(identity=identity, driver_head=head, platform="Windows", python="3", host="host", run="series",
                     bundle="b"*64, gpu="RTX 3080, 10240 MiB", allocator=ALLOCATOR, entries=entries,
                     working_set_limit=18*2**30)
-        files[role + "/host.json"] = json.dumps(host).encode()
+
         trace = ["head,instance,pid,time_ns,rss,private,available,commit_available"]
         health = dict(model=None, loads={}, moves={})
         for index in range(3 * len(entries)):
@@ -259,9 +259,18 @@ def memory_packet(packet, monkeypatch, request):
                 rss, private = (9, 10) if role == "before" else (8, 9)
                 trace.append(f"{measured},{role},1,{t*10**8},{rss},{private},{12*2**30},{20*2**30}")
         files[role+"/samples.csv"] = "\n".join(trace).encode()
+        host["samples_sha256"] = hashlib.sha256(files[role+"/samples.csv"]).hexdigest()
+        files[role+"/host.json"] = json.dumps(host).encode()
     class Archive:
         read = files.__getitem__
     return files, lambda: packet.memory_results(Archive(), head, {digest})
+
+
+def bind_fixture_trace(files, role):
+    path = role + "/host.json"
+    host = json.loads(files[path])
+    host["samples_sha256"] = hashlib.sha256(files[role + "/samples.csv"]).hexdigest()
+    files[path] = json.dumps(host).encode()
 
 
 @pytest.mark.parametrize("memory_packet", ["one-stack"], indirect=True)
@@ -322,57 +331,55 @@ def test_memory_comparison_requires_the_same_resident_limit_on_each_backend(memo
         verify()
 
 
-@pytest.mark.parametrize("change", ["complete", "absent", "interrupted", "starts-late", "different-pid", "collector-reserve"])
-def test_a_second_process_trace_must_independently_cover_the_whole_run(memory_packet, change):
+@pytest.mark.parametrize("role", ["before", "after"])
+@pytest.mark.parametrize("extra_trace", [False, True])
+def test_only_the_driver_collector_can_establish_continuity(memory_packet, role, extra_trace):
     files, verify = memory_packet
-    path = "after/samples.csv"
-    lines = files[path].splitlines()
-    # Keep the collector's actual readings on both sides of a six-second gap.
-    files[path] = b"\n".join(lines[:4000] + lines[4060:])
-    other = lines.copy()
-    if change == "interrupted":
-        other = other[:8000] + other[8060:]
-    elif change == "starts-late":
-        other = [other[0], *other[150:]]
-    elif change == "different-pid":
-        columns = other[-1].split(b",")
-        columns[2] = b"2"
-        other[-1] = b",".join(columns)
-    elif change == "collector-reserve":
-        files[path] = files[path].replace(str(12*2**30).encode(), str(9*2**30).encode(), 1)
-    if change != "absent":
-        files["after/observer.csv"] = b"\n".join(other)
-    if change == "complete":
-        result = verify()["after"]
-        assert result["trace"] == "observer.csv" and result["samples"] == result["collector_samples"] + 60
-    else:
-        with pytest.raises(AssertionError):
-            verify()
+    path = role + "/samples.csv"
+    original = files[path]
+    expected = verify()[role]
+    if extra_trace:
+        files[role + "/observer.csv"] = original
+    rows = original.splitlines()
+    files[path] = b"\n".join(rows[:4000] + rows[4060:])
+    bind_fixture_trace(files, role)
+    with pytest.raises(AssertionError, match="Interrupted sampler"):
+        verify()
+    files[path] = original
+    bind_fixture_trace(files, role)
+    if extra_trace:
+        files[role + "/observer.csv"] = original.replace(str(12*2**30).encode(), str(11*2**30).encode())
+    assert verify()[role] == expected
 
 
-def test_memory_packer_retains_both_traces_and_the_observer_source(packet, tmp_path, monkeypatch):
+@pytest.mark.parametrize("role", ["before", "after"])
+def test_packing_and_verification_require_the_recorded_collector_bytes(memory_packet, tmp_path, role, monkeypatch):
     import image_benchmark
-    import measure_freefield_memory
     from pack_freefield_results import pack_memory
 
-    def pack(run, destination):
-        with zipfile.ZipFile(destination, "x") as archive:
-            archive.writestr("after/samples.csv", b"collector")
-    monkeypatch.setattr(measure_freefield_memory, "pack", pack)
-    monkeypatch.setattr(image_benchmark, "run_folder", lambda run: tmp_path)
-    role = tmp_path / "after"
-    role.mkdir()
-    (role / "observer.csv").write_bytes(b"observer")
-    target = tmp_path / "result.zip"
-    with pytest.raises(FileNotFoundError):
-        pack_memory("trial", target)
-    assert not target.exists()
-    (role / "observer.py").write_bytes(b"# observer source")
+    files, verify = memory_packet
+    for path, body in files.items():
+        dest = tmp_path / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(body)
+    monkeypatch.setattr(image_benchmark, "prepare", lambda run: (tmp_path, []))
+    sidecar = role + "/observer.csv"
+    (tmp_path / sidecar).write_bytes(files[role + "/samples.csv"])
+    target = tmp_path / "original.zip"
     pack_memory("trial", target)
     with zipfile.ZipFile(target) as archive:
-        assert archive.read("after/samples.csv") == b"collector"
-        assert archive.read("after/observer.csv") == b"observer"
-        assert archive.read("after/observer.py") == b"# observer source"
+        assert sidecar not in archive.namelist()
+        assert archive.read(role + "/samples.csv") == files[role + "/samples.csv"]
+
+    path = role + "/samples.csv"
+    # The edited trace has the same rows, times and memory values.
+    files[path] += b"\n"
+    (tmp_path / path).write_bytes(files[path])
+    with pytest.raises(AssertionError, match="Collector bytes changed"):
+        verify()
+    with pytest.raises(AssertionError, match="Collector bytes changed"):
+        pack_memory("trial", tmp_path / "changed.zip")
+    assert not (tmp_path / "changed.zip").exists()
 
 
 @pytest.mark.parametrize("role", ["before", "after"])
@@ -392,6 +399,7 @@ def test_headroom_floor_includes_the_interval_between_engine_jobs(memory_packet,
     else:
         pytest.fail("Missing inter-job sample in fixture")
     files[path] = "\n".join(lines).encode()
+    bind_fixture_trace(files, role)
     with pytest.raises(AssertionError):
         verify()
 
@@ -411,6 +419,7 @@ def test_each_performance_measurement_requires_its_own_build_and_process(memory_
         values[rows[0].split(",").index(field)] = "0"
         rows[-1] = ",".join(values)
         files[path] = "\n".join(rows).encode()
+        bind_fixture_trace(files, role)
     else:
         path = (role + "/host.json" if record == "host" else
                 f"{role}-{'chameleon-still' if record == 'pair' else 'figure-3d'}/ferry/window.json")
@@ -465,6 +474,7 @@ def test_bound_memory_comparison_requires_comparable_jobs_and_continuous_headroo
             files[prefix + "output.png"] = buf.getvalue()
             job["sha256"] = hashlib.sha256(buf.getvalue()).hexdigest()
         files[prefix + "receipt.json"] = json.dumps(job).encode()
+    bind_fixture_trace(files, "after")
     with pytest.raises(AssertionError):
         verify()
 

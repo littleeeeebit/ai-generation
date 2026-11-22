@@ -163,7 +163,7 @@ First isolate memory_results() from the outer ZIP checksum using the existing in
 
 ## Result
 
-pending — the fix records what it observed here, with the tests and the commit.
+At research revision `d05d22a`, `test_only_the_driver_collector_can_establish_continuity` returned two passes and two failures. A copied sidecar allowed an interrupted collector on either role. I then evaluated the raw `dc5381b` packet under the collector-only continuity rule before adding the run receipt requirement. Its 66,193 baseline readings had a maximum gap of 4.5962731 seconds. Its 38,769 candidate readings failed at 7.500693 seconds.
 
 ## Unresolved limits
 

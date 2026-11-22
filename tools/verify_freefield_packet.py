@@ -289,15 +289,11 @@ def memory_results(archive, candidate, locked_hashes):
         assert "RTX 3080" in host["gpu"] and "10240 MiB" in host["gpu"] and host["allocator"] == ALLOCATOR
         assert host["working_set_limit"] == WORKING_SET_BYTES, "Different backend working-set limit"
         assert re.fullmatch("[0-9a-f]{64}", host["bundle"])
-        collector = process_samples(archive.read(role + "/samples.csv"), identity)
-        try:
-            observer = archive.read(role + "/observer.csv")
-        except KeyError:
-            observer = None
-        # A second observer must independently cover the entire run, including every job boundary.
-        samples = collector if observer is None else process_samples(observer, identity)
+        trace = archive.read(role + "/samples.csv")
+        samples = process_samples(trace, identity)
         gap = max(b[0]-a[0] for a, b in zip(samples, samples[1:]))
-        assert gap <= 5_000_000_000, "Interrupted sampler"
+        assert gap <= 5_000_000_000, f"Interrupted sampler ({role}): {gap / 1e9:.9f}s"
+        assert hashlib.sha256(trace).hexdigest() == host["samples_sha256"], "Collector bytes changed since measurement"
         jobs, paired_end, paired_peak, paired_private = set(), [], [], []
         measured_groups, trials = set(), {}
         previous = {"model": None, "loads": {}, "moves": {}}
@@ -343,9 +339,7 @@ def memory_results(archive, candidate, locked_hashes):
             trials[entry] = dict(groups=groups, first_job_headroom=headroom, scenes=records)
         require_engine_coverage(measured_groups)
         summary[role] = dict(**host, trials=trials, loads=previous["loads"], moves=previous["moves"],
-                             trace="samples.csv" if observer is None else "observer.csv", maximum_gap_ns=gap,
-                             collector_samples=len(collector), collector_maximum_gap_ns=max(
-                                 b[0]-a[0] for a, b in zip(collector, collector[1:])),
+                             trace="samples.csv", maximum_gap_ns=gap,
                              jobs=len(jobs), samples=len(samples), end_rss=paired_end, peak_rss=paired_peak,
                              peak_private=paired_private, min_available=min(s[3] for s in samples),
                              min_commit_available=min(s[4] for s in samples), max_rss=max(s[1] for s in samples),
@@ -405,7 +399,7 @@ def check(candidate):
         assert (len(identities), total) == (237, 246)
         assert historical_memory(archive) == catalog["historical_memory"]
     print(f"Retained {len(entries)} workflows, {len(identities)} app jobs and {total} PNGs")
-    performance = review_artifact(REPO, Path("results/freefield/memory-r3.zip"))
+    performance = review_artifact(REPO, Path("results/freefield/memory-r4.zip"))
     with performance.open("rb") as stream:
         assert hashlib.file_digest(stream, "sha256").hexdigest() == catalog["performance"]["archive_sha256"]
     with zipfile.ZipFile(performance) as archive:
