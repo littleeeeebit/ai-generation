@@ -131,7 +131,8 @@ def measure(repo, role, run):
     with live_host(host, "browser", root, {"PYTORCH_CUDA_ALLOC_CONF": ALLOCATOR,
                    "PYTHONPYCACHEPREFIX": str(root / "pycache")}) as (runtime, process, _):
         api = runtime.env["STUDIO_BENCHMARK_API"]
-        with urlopen(api + "/comic-dependencies", timeout=30) as response:
+        # This first identity lookup can hash installed checkpoints in a fresh scratch store.
+        with urlopen(api + "/comic-dependencies", timeout=600) as response:
             instance = json.load(response)["instance_id"]
         actual = Path(process.environ()["PYTHONPATH"]).resolve()
         assert actual == repo / "backend" and checkout(actual.parent) == (head, tree)

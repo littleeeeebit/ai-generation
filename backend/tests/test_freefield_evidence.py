@@ -192,7 +192,8 @@ def test_historical_memory_requires_same_images_and_sustained_headroom(packet, c
 
 
 @pytest.fixture
-def memory_packet(packet, monkeypatch):
+def memory_packet(packet, monkeypatch, request):
+    from PIL.PngImagePlugin import PngInfo
     import image_benchmark
     from measure_freefield_memory import ALLOCATOR, BASELINE, ENTRIES, implementation
 
@@ -205,23 +206,52 @@ def memory_packet(packet, monkeypatch):
     for scene in scenes:
         for stage in ("moss", "anima"):
             files[f"{scene['name']}-{stage}.png"] = b"input"
-    image = io.BytesIO()
-    Image.new("RGB", (2, 2)).save(image, format="PNG")
-    output = image.getvalue()
-    digest = hashlib.sha256(output).hexdigest()
-    for role, measured, entries in (("before", BASELINE, ENTRIES[:1]), ("after", head, ENTRIES)):
+    digest = "b"*64
+    groups = {"angles": ["freefield-qwen2509"], "depth-map": ["moge2-vitl"], "styles": ["freefield-krea2"],
+              "remove-bg": ["freefield-birefnet"], "upscale": ["freefield-upscale"], "z-image": ["freefield-z-image"],
+              "moss-image": ["freefield-qwen3.5_9b_w4a8_gptq", "freefield-moss-sft"],
+              "create-image": ["freefield-qwen3.5_9b_flux3_prompt_upsampler_w4a8", "flux3-klein"]}
+    entries = ENTRIES
+    if getattr(request, "param", None) == "one-stack":
+        entries = ("chameleon-still", "brick-toy", "color-grade", "game-styles", "giallo", "headshot",
+                   "comic-book", "burning-sunset", "cafe-60s", "billboard", "figure-3d")
+    for role, measured in (("before", BASELINE), ("after", head)):
         identity = dict(head=measured, implementation=implementation(ROOT, measured), pid=1, created=1, instance=role)
         host = dict(identity=identity, driver_head=head, platform="Windows", python="3", host="host", run="series",
-                    bundle="b"*64, gpu="RTX 3080, 10240 MiB", allocator=ALLOCATOR)
+                    bundle="b"*64, gpu="RTX 3080, 10240 MiB", allocator=ALLOCATOR, entries=entries,
+                    working_set_limit=18*2**30)
         files[role + "/host.json"] = json.dumps(host).encode()
         trace = ["head,instance,pid,time_ns,rss,private,available,commit_available"]
+        health = dict(model=None, loads={}, moves={})
         for index in range(3 * len(entries)):
             entry, scene = entries[index // 3], scenes[index % 3]
             prefix = f"{role}-{entry}/{scene['name']}/"
             start = 10 + index * 400
             window = dict(identity=identity, job=index+1, start=(start+1)*10**8, end=(start+398)*10**8)
-            receipt = dict(instance=role, entry=entry, job=index+1, timings={"total": 1}, sha256=digest,
-                           request={"image": 1, "model_sha256": digest}, sources={"image": dict(artifact=1, **scene["anima"])})
+            window["initial"] = json.loads(json.dumps(health))
+            for group in groups.get(entry, ["flux3-klein"]):
+                if health["model"] != group:
+                    health["loads"][group] = health["loads"].get(group, 0) + 1
+                    health["model"] = group
+            window["final"] = health
+            params, sources = {"model_sha256": digest}, {}
+            if entry in ("styles", "z-image", "moss-image", "create-image"):
+                params["prompt"] = recipes[index % 3]["prompt"]
+                if entry == "create-image":
+                    params["expand"] = True
+            else:
+                params["image"] = 1
+                sources["image"] = dict(artifact=1, **scene["anima"])
+            info = PngInfo()
+            info.add_text("studio", json.dumps({"pipeline": "freefield." + entry, "request": params}))
+            im = Image.new("RGB", (2, 2))
+            if entry == "remove-bg":
+                im.putalpha(Image.frombytes("L", (2, 2), bytes([0, 40, 90, 255])))
+            image = io.BytesIO()
+            im.save(image, format="PNG", pnginfo=info)
+            output = image.getvalue()
+            receipt = dict(instance=role, entry=entry, job=index+1, timings={"total": 1},
+                           sha256=hashlib.sha256(output).hexdigest(), request=params, sources=sources)
             files.update({prefix+"window.json": json.dumps(window).encode(), prefix+"receipt.json": json.dumps(receipt).encode(),
                           prefix+"output.png": output})
             for t in range(start, start+400):
@@ -231,6 +261,85 @@ def memory_packet(packet, monkeypatch):
     class Archive:
         read = files.__getitem__
     return files, lambda: packet.memory_results(Archive(), head, {digest})
+
+
+@pytest.mark.parametrize("memory_packet", ["one-stack"], indirect=True)
+def test_many_workflows_on_one_engine_cannot_satisfy_representative_coverage(memory_packet):
+    _, verify = memory_packet
+    with pytest.raises(AssertionError, match="Unmeasured native engine groups"):
+        verify()
+
+
+@pytest.mark.parametrize("role,change", [("before", "first-workflow"), ("after", "first-workflow"), ("after", "reordered")])
+def test_performance_comparison_requires_the_same_sustained_sequence_on_both_builds(memory_packet, role, change):
+    files, verify = memory_packet
+    path = role + "/host.json"
+    host = json.loads(files[path])
+    entries = host["entries"]
+    host["entries"] = entries[:1] if change == "first-workflow" else [entries[0], *reversed(entries[1:])]
+    files[path] = json.dumps(host).encode()
+    with pytest.raises(AssertionError):
+        verify()
+
+
+@pytest.mark.parametrize("missing", ["flux3-klein", "freefield-qwen2509", "moge2-vitl", "freefield-krea2",
+    "freefield-birefnet", "freefield-upscale", "freefield-z-image", "freefield-moss-sft",
+    "freefield-qwen3.5_9b_w4a8_gptq", "freefield-qwen3.5_9b_flux3_prompt_upsampler_w4a8"])
+def test_each_native_lifetime_requires_registry_evidence(packet, missing):
+    groups = set(packet.REGISTRY_GROUP.values()) | set(packet.WRITERS.values())
+    with pytest.raises(AssertionError, match="Unmeasured native engine groups"):
+        packet.require_engine_coverage(groups - {missing})
+
+
+@pytest.mark.parametrize("role,change", [("before", "no-load"), ("after", "different-model"),
+                                         ("before", "reset"), ("after", "missing-window")])
+def test_engine_switches_require_contiguous_observed_registry_transitions(memory_packet, role, change):
+    files, verify = memory_packet
+    path = role + "-angles/greenhouse/window.json"
+    window = json.loads(files[path])
+    if change == "no-load":
+        window["final"]["loads"] = window["initial"]["loads"]
+    elif change == "different-model":
+        window["final"]["model"] = window["initial"]["model"]
+    elif change == "reset":
+        window["initial"]["loads"] = {}
+    else:
+        del window["initial"]
+    files[path] = json.dumps(window).encode()
+    with pytest.raises((AssertionError, KeyError)):
+        verify()
+
+
+@pytest.mark.parametrize("role", ["before", "after"])
+def test_memory_comparison_requires_the_same_resident_limit_on_each_backend(memory_packet, role):
+    files, verify = memory_packet
+    path = role + "/host.json"
+    host = json.loads(files[path])
+    host["working_set_limit"] //= 2
+    files[path] = json.dumps(host).encode()
+    with pytest.raises(AssertionError, match="working-set limit"):
+        verify()
+
+
+@pytest.mark.parametrize("role", ["before", "after"])
+def test_headroom_floor_includes_the_interval_between_engine_jobs(memory_packet, role):
+    files, verify = memory_packet
+    start = json.loads(files[role + "-chameleon-still/ferry/window.json"])["end"]
+    end = json.loads(files[role + "-angles/greenhouse/window.json"])["start"]
+    path = role + "/samples.csv"
+    lines = files[path].decode().splitlines()
+    columns = lines[0].split(",")
+    for i, line in enumerate(lines[1:], 1):
+        sample = line.split(",")
+        if start < int(sample[columns.index("time_ns")]) < end:
+            sample[columns.index("commit_available")] = str(9 * 2**30)
+            lines[i] = ",".join(sample)
+            break
+    else:
+        pytest.fail("Missing inter-job sample in fixture")
+    files[path] = "\n".join(lines).encode()
+    with pytest.raises(AssertionError):
+        verify()
 
 
 @pytest.mark.parametrize("role,record,field", [
@@ -262,7 +371,7 @@ def test_each_performance_measurement_requires_its_own_build_and_process(memory_
 def test_bound_memory_comparison_requires_comparable_jobs_and_continuous_headroom(memory_packet, change):
     files, verify = memory_packet
     summary = verify()
-    assert (summary["before"]["jobs"], summary["after"]["jobs"]) == (3, 33)
+    assert (summary["before"]["jobs"], summary["after"]["jobs"]) == (33, 33)
     prefix = "after-chameleon-still/observatory/"
     if change in ("coverage", "sample-count"):
         rows = files["after/samples.csv"].splitlines()
@@ -289,8 +398,16 @@ def test_bound_memory_comparison_requires_comparable_jobs_and_continuous_headroo
             window["job"] = 1
             files[prefix + "window.json"] = json.dumps(window).encode()
         else:
+            from PIL.PngImagePlugin import PngInfo
+            # Change only a pixel in a post-transition matte. Preserve its metadata and alpha extrema.
+            prefix = "after-remove-bg/observatory/"
+            job = json.loads(files[prefix + "receipt.json"])
+            im = Image.open(io.BytesIO(files[prefix + "output.png"]))
+            info = PngInfo()
+            info.add_text("studio", im.info["studio"])
+            im.putpixel((1, 0), (0, 0, 0, 120))
             buf = io.BytesIO()
-            Image.new("RGB", (2, 2), "white").save(buf, format="PNG")
+            im.save(buf, format="PNG", pnginfo=info)
             files[prefix + "output.png"] = buf.getvalue()
             job["sha256"] = hashlib.sha256(buf.getvalue()).hexdigest()
         files[prefix + "receipt.json"] = json.dumps(job).encode()

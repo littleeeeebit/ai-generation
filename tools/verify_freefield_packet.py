@@ -184,9 +184,66 @@ def verify_memory_build(host, role, candidate):
         git("diff", "--quiet", measured, candidate, "--", *INPUTS)
 
 
+REGISTRY_GROUP = {"flux3": "flux3-klein", "qwen2509": "freefield-qwen2509", "seedvr2": "freefield-upscale",
+                  "krea2": "freefield-krea2", "z-image": "freefield-z-image", "moss": "freefield-moss-sft",
+                  "remove-bg": "freefield-birefnet", "depth-map": "moge2-vitl"}
+WRITERS = {"moss": "freefield-qwen3.5_9b_w4a8_gptq", "flux3": "freefield-qwen3.5_9b_flux3_prompt_upsampler_w4a8"}
+
+
+def registry_transition(previous, window, stack, request):
+    initial, final = window["initial"], window["final"]
+    assert initial == previous, "Registry state changed between measured jobs"
+    terminal = REGISTRY_GROUP[stack]
+    groups = [terminal]
+    if stack == "moss" or (stack == "flux3" and request.get("expand")):
+        groups.insert(0, WRITERS[stack])
+    assert final["model"] == terminal
+    activated = set()
+    for counter in ("loads", "moves"):
+        before, after = initial[counter], final[counter]
+        for group in before.keys() | after.keys():
+            delta = after.get(group, 0) - before.get(group, 0)
+            assert delta >= 0, "Registry counter reset during the run"
+            if delta:
+                activated.add(group)
+    required = set(groups)
+    if initial["model"] == groups[0]:
+        required.discard(groups[0])
+    assert required <= activated <= set(groups), "Registry did not activate the requested native stack"
+    assert final["loads"].get(terminal, 0) > 0
+    return groups
+
+
+def require_engine_coverage(groups):
+    missing = (set(REGISTRY_GROUP.values()) | set(WRITERS.values())) - groups
+    assert not missing, f"Unmeasured native engine groups: {sorted(missing)}"
+
+
+def paired_output(job, body, scene, recipe, workflow, locked_hashes):
+    request = job["request"].copy()
+    pins = request["model_sha256"]
+    assert pins and (set(pins.values()) if isinstance(pins, dict) else {pins}) <= locked_hashes
+    assert hashlib.sha256(body).hexdigest() == job["sha256"]
+    with Image.open(io.BytesIO(body)) as im:
+        assert im.format == "PNG" and json.loads(im.info["studio"]) == {"pipeline": "freefield." + job["entry"],
+                                                                       "request": job["request"]}
+        if job["entry"] == "remove-bg":
+            assert im.mode == "RGBA" and im.getchannel("A").getextrema() == (0, 255)
+        pixels = (im.size, im.mode, hashlib.sha256(im.tobytes()).hexdigest())
+    references = [c["id"] for c in workflow["inputs"] if c["type"] == "image"]
+    assert set(job["sources"]) == set(references)
+    for field in references:
+        source = job["sources"][field]
+        assert request[field] == source["artifact"] and source["sha256"] == scene["anima"]["sha256"]
+        request[field] = source["sha256"]
+    if not references:
+        assert request["prompt"] == recipe["prompt"]
+    return request, pixels
+
+
 def memory_results(archive, candidate, locked_hashes):
     from image_benchmark import read_set
-    from measure_freefield_memory import ALLOCATOR, ENTRIES
+    from measure_freefield_memory import ALLOCATOR, WORKING_SET_BYTES
     def read(name):
         return json.loads(archive.read(name))
 
@@ -199,9 +256,13 @@ def memory_results(archive, candidate, locked_hashes):
         scenes = read_set(inputs, recipes)
     assert scenes == read("sources.json")
 
+    apps = json.loads(git("show", candidate + ":docs/lab/inventory.json"))["freefield"]["apps"]
+    workflows = {w["id"]: w for app in apps for w in (app, (app.get("prerequisite_image") or {}).get("workflow")) if w}
     pairs, summary = {}, {}
-    for role, entries in (("before", ENTRIES[:1]), ("after", ENTRIES)):
+    for role in ("before", "after"):
         host = read(role + "/host.json")
+        entries = host["entries"]
+        assert len(entries) == len(set(entries)) and len(entries)*len(scenes) >= 33 and entries[0] == "chameleon-still"
         verify_memory_build(host, role, candidate)
         identity = host["identity"]
         measured = identity["head"]
@@ -210,9 +271,10 @@ def memory_results(archive, candidate, locked_hashes):
         else:
             assert identity["implementation"] != baseline_host["identity"]["implementation"]
             assert identity["instance"] != baseline_host["identity"]["instance"]
-            for key in ("run", "gpu", "platform", "python", "host", "bundle", "allocator", "driver_head"):
+            for key in ("run", "gpu", "platform", "python", "host", "bundle", "allocator", "driver_head", "entries"):
                 assert host[key] == baseline_host[key], f"Different comparison conditions: {key}"
         assert "RTX 3080" in host["gpu"] and "10240 MiB" in host["gpu"] and host["allocator"] == ALLOCATOR
+        assert host["working_set_limit"] == WORKING_SET_BYTES, "Different backend working-set limit"
         assert re.fullmatch("[0-9a-f]{64}", host["bundle"])
         reader = csv.DictReader(io.StringIO(archive.read(role + "/samples.csv").decode()))
         samples = []
@@ -224,43 +286,52 @@ def memory_results(archive, candidate, locked_hashes):
                 assert 0 < sample[0] - samples[-1][0] <= 5_000_000_000, "Interrupted sampler"
             samples.append(sample)
         assert samples and samples[0][0] >= int(identity["created"] * 1e9)
-        if role == "after":
-            assert len(samples) >= 12_391, "Incomplete sustained headroom trace"
+        assert len(samples) >= 12_391, "Incomplete sustained headroom trace"
         jobs, paired_end, paired_peak, paired_private = set(), [], [], []
-        pair_observations = []
+        measured_groups, trials = set(), {}
+        previous = {"model": None, "loads": {}, "moves": {}}
         last = samples[0][0]
         for entry in entries:
-            for scene in scenes:
+            workflow = workflows[entry]
+            edit = workflow.get("reference_edit")
+            stack = edit.get("engine", "flux3") if edit else entry
+            records = []
+            boundary = last
+            for scene, recipe in zip(scenes, recipes, strict=True):
                 prefix = f"{role}-{entry}/{scene['name']}/"
                 window, job = read(prefix + "window.json"), read(prefix + "receipt.json")
                 assert window["identity"] == identity and job["instance"] == identity["instance"]
                 assert job["entry"] == entry and job["job"] == window["job"] > 0 and job["job"] not in jobs
                 jobs.add(job["job"])
                 assert last <= window["start"] < window["end"] <= samples[-1][0]
+                if not records:
+                    switch = [s for s in samples if boundary <= s[0] <= window["end"]]
+                    assert switch and switch[0][0] <= window["start"], "Missing headroom at engine boundary"
+                    headroom = dict(samples=len(switch), min_available=min(s[3] for s in switch),
+                                    min_commit_available=min(s[4] for s in switch))
                 last = window["end"]
                 trial = [s for s in samples if window["start"] <= s[0] <= last]
                 assert len(trial) >= 2 and job["timings"]["total"] > 0
                 assert last - window["start"] >= job["timings"]["total"] * 1e9, "Trace does not cover job duration"
-                source = job["sources"]["image"]
-                request = job["request"].copy()
-                assert request.pop("image") == source["artifact"] and source["sha256"] == scene["anima"]["sha256"]
-                pins = request["model_sha256"]
-                assert pins and (set(pins.values()) if isinstance(pins, dict) else {pins}) <= locked_hashes
-                body = archive.read(prefix + "output.png")
-                assert hashlib.sha256(body).hexdigest() == job["sha256"]
-                if entry == ENTRIES[0]:
-                    with Image.open(io.BytesIO(body)) as im:
-                        result = (request, im.size, hashlib.sha256(im.convert("RGB").tobytes()).hexdigest())
-                    if role == "before":
-                        pairs[scene["name"]] = result
-                    else:
-                        assert pairs[scene["name"]] == result, "Different request or decoded pixels"
+                groups = registry_transition(previous, window, stack, job["request"])
+                previous = window["final"]
+                measured_groups.update(groups)
+                result = paired_output(job, archive.read(prefix + "output.png"), scene, recipe, workflow, locked_hashes)
+                key = entry, scene["name"]
+                if role == "before":
+                    pairs[key] = result
+                else:
+                    assert pairs[key] == result, f"Different request or decoded pixels for {key}"
+                peak = max(s[2] for s in trial)
+                records.append(dict(job=job["job"], seconds=job["timings"]["total"], peak_private=peak,
+                                    peak_rss=max(s[1] for s in trial), end_rss=trial[-1][1], pixels=result[1][2]))
+                if entry == "chameleon-still":
                     paired_end.append(trial[-1][1])
                     paired_peak.append(max(s[1] for s in trial))
-                    paired_private.append(max(s[2] for s in trial))
-                    pair_observations.append(dict(scene=scene["name"], job=job["job"], input=source["sha256"],
-                                                  rgb_sha256=result[2], seconds=job["timings"]["total"]))
-        summary[role] = dict(**host, pairs=pair_observations, job_ids=sorted(jobs),
+                    paired_private.append(peak)
+            trials[entry] = dict(groups=groups, first_job_headroom=headroom, scenes=records)
+        require_engine_coverage(measured_groups)
+        summary[role] = dict(**host, trials=trials, loads=previous["loads"], moves=previous["moves"],
                              jobs=len(jobs), samples=len(samples), end_rss=paired_end, peak_rss=paired_peak,
                              peak_private=paired_private, min_available=min(s[3] for s in samples),
                              min_commit_available=min(s[4] for s in samples), max_rss=max(s[1] for s in samples),
@@ -320,12 +391,14 @@ def check(candidate):
         assert (len(identities), total) == (237, 246)
         assert historical_memory(archive) == catalog["historical_memory"]
     print(f"Retained {len(entries)} workflows, {len(identities)} app jobs and {total} PNGs")
-    performance = review_artifact(REPO, Path("results/freefield/memory-r2.zip"))
+    performance = review_artifact(REPO, Path("results/freefield/memory-r3.zip"))
     with performance.open("rb") as stream:
         assert hashlib.file_digest(stream, "sha256").hexdigest() == catalog["performance"]["archive_sha256"]
     with zipfile.ZipFile(performance) as archive:
         observed = memory_results(archive, head, locked_hashes)
     assert observed == catalog["performance"]["measurements"]
+    print(f"{observed['after']['jobs']} matched before/after requests and decoded PNGs across "
+          f"{len(REGISTRY_GROUP)} native stacks and {len(WRITERS)} prompt writers")
     for role, run in observed.items():
         peaks = [round(value / 2**30, 3) for value in run["peak_private"]]
         print(f"{role} {run['identity']['head']}: {run['jobs']} jobs, {run['samples']} samples, "
