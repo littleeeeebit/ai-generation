@@ -1,0 +1,504 @@
+{
+  "original_owner": "55f413e4b43c3e936f9b818d6d7988f7bd7ff45c",
+  "validated_runtime": "6809de9ec308335f11f3d77b828fa3becc28e709",
+  "prior_evidence": "The original owner inspected three app jobs per workflow over the implementation run. The individual legacy receipts identify the backend instance, job, saved request and output bytes. They do not record an individual Git build. The accepted owner report is docs/verification/freefield-images.md at original_owner.",
+  "reuse": "Generation arithmetic and saved request formats are unchanged in this repair. The four config bundles on the target matched every frozen member hash. The browser on validated_runtime opened all forms and completed three identical model-backed Z-Image requests on one backend. Each later candidate must present its own browser receipt, three PNGs and post-gallery memory readings and have equivalent retained runtime inputs.",
+  "archive": "results/freefield/catalogue-images-r1.zip",
+  "archive_sha256": "551e791918721e6bd0d92bb0fe92ba3415f862026834f8dba4e7f82a3c099e23",
+  "artifact_root": "WIKI_VERIFICATION_ARTIFACTS or artifacts/review in the main worktree",
+  "owner_command": "python -I tools/verify_freefield_host.py",
+  "upstream": "neuregex/freefield@f0c2358a46c7008ff8503d4324b6cc8bc7657e75",
+  "current_execution": {
+    "environment": "DESKTOP-HTM3VOH-local-isolated",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB",
+    "python": "3.12.14",
+    "chromium": "149.0.7827.55",
+    "bundle": "2f66becdee2f2c66238cc4d31c2e9e60843e9a38c08050443cf4dcca972df202",
+    "instance": "56ff8e11-fa75-4618-b8f3-21acaf94bb77",
+    "forms": 120,
+    "stages": 9,
+    "config_files": {
+      "qwen2509-configs": 7,
+      "z-image-configs": 5,
+      "krea2-vae-config": 1,
+      "moss-configs": 7
+    },
+    "job": 1,
+    "pipeline": "z-image",
+    "size": [
+      1024,
+      1024
+    ],
+    "sha256": "22b20f0ceb557a267a5f08395a2e97b4636959b3f5659211d78aa10a896327de"
+  },
+  "memory": {
+    "before_rss_gib": [
+      8.3357,
+      9.2158,
+      9.2297
+    ],
+    "after_rss_gib": [
+      8.3352,
+      8.3386,
+      8.3393
+    ],
+    "equal_images": 3,
+    "sustained_jobs": 33,
+    "samples": 12391,
+    "minimum_available_gib": 18.229,
+    "minimum_commit_gib": 47.183
+  },
+  "jobs": {
+    "ai-influencer": [
+      278,
+      279,
+      280
+    ],
+    "ai-influencer-photo": [
+      37,
+      39,
+      41
+    ],
+    "angles": [
+      73,
+      79,
+      88
+    ],
+    "billboard": [
+      49,
+      51,
+      53
+    ],
+    "breakdown": [
+      282,
+      284,
+      286
+    ],
+    "brick-toy": [
+      31,
+      33,
+      35
+    ],
+    "bullet-time-splash-still": [
+      288,
+      290,
+      292
+    ],
+    "bullet-time-white-still": [
+      294,
+      296,
+      298
+    ],
+    "burning-sunset": [
+      300,
+      302,
+      304
+    ],
+    "cafe-60s": [
+      306,
+      308,
+      310
+    ],
+    "chameleon-still": [
+      312,
+      314,
+      316
+    ],
+    "character": [
+      318,
+      320,
+      322
+    ],
+    "character-3": [
+      269,
+      273,
+      277
+    ],
+    "character-swap": [
+      331,
+      334,
+      337
+    ],
+    "cinema-studio": [
+      338,
+      339,
+      340
+    ],
+    "cinema-video-still": [
+      341,
+      342,
+      343
+    ],
+    "cloud-surf-still": [
+      345,
+      347,
+      349
+    ],
+    "color-grade": [
+      351,
+      353,
+      355
+    ],
+    "comic-book": [
+      357,
+      359,
+      361
+    ],
+    "commercial-faces": [
+      363,
+      365,
+      367
+    ],
+    "create-image": [
+      189,
+      190,
+      191
+    ],
+    "depth-map": [
+      13,
+      15,
+      17
+    ],
+    "edit": [
+      369,
+      371,
+      373
+    ],
+    "edit-text": [
+      381,
+      383,
+      385
+    ],
+    "expand-image": [
+      55,
+      57,
+      59
+    ],
+    "face-swap": [
+      197,
+      204,
+      209
+    ],
+    "fashion-factory": [
+      412,
+      415,
+      418
+    ],
+    "figure-3d": [
+      438,
+      440,
+      442
+    ],
+    "fridge-ad": [
+      444,
+      446,
+      448
+    ],
+    "game-styles": [
+      489,
+      491,
+      493
+    ],
+    "giallo": [
+      495,
+      497,
+      499
+    ],
+    "giant-product": [
+      501,
+      503,
+      505
+    ],
+    "glitter-sticker": [
+      507,
+      509,
+      511
+    ],
+    "graffiti-ad": [
+      513,
+      515,
+      517
+    ],
+    "headshot": [
+      519,
+      521,
+      523
+    ],
+    "image-effects": [
+      525,
+      527,
+      529
+    ],
+    "inpaint": [
+      214,
+      217,
+      220
+    ],
+    "j-magazine": [
+      531,
+      533,
+      535
+    ],
+    "j-poster": [
+      537,
+      539,
+      541
+    ],
+    "japanese-show": [
+      543,
+      545,
+      547
+    ],
+    "macro-product": [
+      549,
+      551,
+      553
+    ],
+    "macro-scene": [
+      555,
+      557,
+      559
+    ],
+    "mascot": [
+      561,
+      563,
+      565
+    ],
+    "meme": [
+      566,
+      567,
+      568
+    ],
+    "micro-beasts": [
+      570,
+      572,
+      574
+    ],
+    "mixed-media-still": [
+      387,
+      389,
+      391
+    ],
+    "moodboard": [
+      257,
+      261,
+      265
+    ],
+    "morph-still": [
+      393,
+      395,
+      397
+    ],
+    "moss-image": [
+      182,
+      183,
+      184
+    ],
+    "mural": [
+      576,
+      578,
+      580
+    ],
+    "outfit-shot": [
+      481,
+      484,
+      487
+    ],
+    "outfit-swap": [
+      421,
+      424,
+      427
+    ],
+    "outfit-vending": [
+      582,
+      584,
+      586
+    ],
+    "packshot": [
+      588,
+      590,
+      592
+    ],
+    "paint-app": [
+      594,
+      596,
+      598
+    ],
+    "photodump": [
+      249,
+      251,
+      253
+    ],
+    "pixel-game": [
+      600,
+      602,
+      604
+    ],
+    "plushie": [
+      606,
+      608,
+      610
+    ],
+    "poster": [
+      612,
+      614,
+      616
+    ],
+    "product-shot": [
+      618,
+      620,
+      622
+    ],
+    "relight": [
+      71,
+      76,
+      80
+    ],
+    "remove-bg": [
+      25,
+      27,
+      29
+    ],
+    "renaissance": [
+      624,
+      626,
+      628
+    ],
+    "render-3d": [
+      630,
+      632,
+      634
+    ],
+    "roller-coaster-still": [
+      399,
+      401,
+      403
+    ],
+    "shots": [
+      90,
+      92,
+      94
+    ],
+    "sketch-to-real": [
+      636,
+      638,
+      640
+    ],
+    "skin-enhancer": [
+      642,
+      644,
+      646
+    ],
+    "style-reference": [
+      177,
+      179,
+      181
+    ],
+    "style-snap": [
+      648,
+      650,
+      652
+    ],
+    "styles": [
+      167,
+      168,
+      169
+    ],
+    "try-on": [
+      430,
+      433,
+      436
+    ],
+    "ugc-shot": [
+      654,
+      656,
+      658
+    ],
+    "upscale": [
+      147,
+      149,
+      151
+    ],
+    "victory-card": [
+      660,
+      662,
+      664
+    ],
+    "volcano-ad-still": [
+      405,
+      407,
+      409
+    ],
+    "whats-next": [
+      108,
+      110,
+      112
+    ],
+    "z-image": [
+      158,
+      159,
+      160
+    ],
+    "zooms": [
+      96,
+      98,
+      100
+    ]
+  },
+  "reused_runtime_changes": {
+    "backend/studio/engine/catalogue.py": "Binds each config and tokenizer to the hash of its previously pinned revision.",
+    "backend/studio/engine/comic_dependencies.py": "Verifies installed and staged bundle members before the readiness result and publication.",
+    "backend/studio/engine/moss.py": "Checks config bytes before constructing the same MOSS model.",
+    "backend/studio/engine/qwen2509.py": "Checks pinned config bytes at preflight and loading before the original inference path.",
+    "tools/fetch_models.py": "Uses the verified installer for config bundle repair.",
+    "tools/verify_freefield.mjs": "Compares the resolved scratch model directories across a Windows junction. Job submission and gallery inspection are unchanged."
+  },
+  "repeat_memory": [
+    {
+      "job": 1,
+      "sha256": "22b20f0ceb557a267a5f08395a2e97b4636959b3f5659211d78aa10a896327de",
+      "rss_gib": 15.4147,
+      "private_gib": 16.9921,
+      "available_gib": 12.8979,
+      "commit_available_gib": 46.7199
+    },
+    {
+      "job": 2,
+      "sha256": "22b20f0ceb557a267a5f08395a2e97b4636959b3f5659211d78aa10a896327de",
+      "rss_gib": 15.4185,
+      "private_gib": 16.9927,
+      "available_gib": 13.5774,
+      "commit_available_gib": 47.3269
+    },
+    {
+      "job": 3,
+      "sha256": "22b20f0ceb557a267a5f08395a2e97b4636959b3f5659211d78aa10a896327de",
+      "rss_gib": 15.503,
+      "private_gib": 17.1004,
+      "available_gib": 13.4673,
+      "commit_available_gib": 47.0731
+    }
+  ],
+  "controls": {
+    "running_cancellation": {
+      "instance": "0dcc78de-6d2e-482c-a965-be558b27feb5",
+      "job": 201,
+      "progress": 0.0625,
+      "artifacts": 0
+    },
+    "desktop_repair": {
+      "instance": "d9cef1ad-8cce-49d2-a7a7-650e9011cea2",
+      "bytes": 1505,
+      "sha256": "edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d"
+    }
+  },
+  "validation_headroom": {
+    "samples": 547,
+    "minimum_physical_gib": 11.891,
+    "minimum_commit_gib": 44.164,
+    "owner": "isolated Windows process monitor",
+    "interval_seconds": 1,
+    "sha256": "a95c071742c4bce99269d05fbaeac6eefbde77bc2cfcbeddaf02b05ef0696f74"
+  }
+}

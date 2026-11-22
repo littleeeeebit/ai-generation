@@ -132,6 +132,16 @@ The two desktop runs used the same 12 GiB Windows working-set ceiling on the iso
 
 The desktop app reopened and played the 960 × 544 promenade render. The source file hash, decoded camera guide, prompt and seed 1234 matched the archived native run. All 124 decoded RGB frames and all decoded stereo PCM samples matched. The new MP4 has SHA-256 `f638294a2d7decab986923da279a6cd516e106dbc3db36cda85a537da3d3cc44`. Its container bytes differ from the historical file. The comparison sheet shows the woman in teal moving from a tilted side view to a frontal view. Chromium also verified cancellation, restart, identical-request retry and detached playback. For each of the three walking sources, the two strip settings produced the same 124 distinct frames.
 
-Review archive SHA-256 `cc85d0ad00b6f61e734277a737489ced41253fc4d79dab40e43d2db14c65273e`.
+Historical archive SHA-256 `cc85d0ad00b6f61e734277a737489ced41253fc4d79dab40e43d2db14c65273e`.
 
-From the repository root, `python tools/verify_timeline_packet.py HEAD` verifies `results/panorama-timeline/timeline-freefield-36eaf6a/timeline-freefield-36eaf6a.zip` under `artifacts/review` or the mounted verification artifact root. A linked checkout can use the main worktree's copy. Use `--packet <archive>` for an explicit local copy.
+## Candidate host measurements
+
+Commit `0b535b7ace8a117236f336e66c00ce37f85577e3` ran the browser and native editor on Windows 11 build 26200 with Python 3.12.14 and the 10 GiB RTX 3080. The browser recorded 86 successful API responses and the native app recorded 69. The native check waits for the original video upload and verifies its dimensions before it evaluates the CrossView submission. Two earlier attempts exhausted the default 60-second response wait while the upload was still running.
+
+Desktop job 11 used the same promenade footage, MoGe camera guide pixels, seed and models as the earlier owner. Its 960 × 544 video played in the app. The teal-clad woman walks toward the camera as the view turns from a tilted side angle to a frontal shot. All 124 decoded RGB frames and the stereo PCM matched the reference. The new MP4 SHA-256 is `e203c73c67a82bc1cd8d135e81ed5dad45a99070b8a860fb2d15948eb537135b`. The guide and output containers had different bytes from the historical files.
+
+The isolated backend had a 16 GiB working-set ceiling during preparation and a 12 GiB ceiling for CrossView. The 10 GiB system reserve stayed active. Across 2,811 samples the minimum free physical memory was 15.09 GiB and the minimum commit headroom was 34.38 GiB. The job took 1,557.63 seconds and peaked at 6.72 GiB reserved VRAM. The 704-weight comparison and before-and-after loader memory figures above remain measurements from the earlier owner. In this run, both strip settings produced the same 124 distinct frames for each of the three original walking clips.
+
+Review archive SHA-256 `94a5346d3a184beb73c97e4781e8ef985244fb181a007db913d9d69922c6c332`.
+
+From the repository root, `python tools/verify_timeline_packet.py HEAD` verifies `results/panorama-timeline/timeline-freefield-0b535b7/timeline-freefield-0b535b7.zip` under `artifacts/review` or the mounted verification artifact root. A linked checkout can use the main worktree's copy. Use `--packet <archive>` for an explicit local copy.

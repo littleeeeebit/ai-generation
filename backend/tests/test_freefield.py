@@ -153,6 +153,22 @@ def test_each_bundle_member_must_match_before_load_readiness_and_repair(name, cl
         freefield.qwen2509.paths(settings.models_dir, [name])
 
 
+def test_standalone_moss_loader_and_comic_readiness_check_the_config_pins(settings, comic_moss_models):
+    from studio.engine import comic_dependencies, moss
+
+    entry = ENTRIES["moss-configs"]
+    folder = settings.models_dir / entry.dir
+    for name in entry.files:
+        member = folder / name
+        original = member.read_bytes()
+        member.write_bytes(original.upper())
+        state = next(row for row in comic_dependencies.dependencies(settings.models_dir) if row["name"] == "moss-configs")
+        assert not state["ready"]
+        with pytest.raises(ValueError, match="Invalid pinned MOSS configuration"):
+            moss.load(folder, "base")
+        member.write_bytes(original)
+
+
 def test_pinned_code_download_preserves_previous_checkout_on_failure_and_repair(settings, monkeypatch):
     import io
     import zipfile
