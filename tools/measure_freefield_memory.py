@@ -22,8 +22,9 @@ from verify_world_host import live_host
 
 
 BASELINE = "31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f"
-ENTRIES = ("chameleon-still", "brick-toy", "color-grade", "game-styles", "giallo",
-           "headshot", "comic-book", "burning-sunset", "cafe-60s", "billboard", "figure-3d")
+ENTRIES = ("chameleon-still", "angles", "brick-toy", "depth-map", "styles", "remove-bg",
+           "upscale", "z-image", "create-image", "moss-image", "figure-3d")
+CASES = {"create-image": "create-image-caption", "styles": "styles-enhancement-toggle", "z-image": "z-image-4-steps"}
 INPUTS = ("backend/studio", "backend/pyproject.toml", "frontend", "requirements.txt", "docs/lab/inventory.json",
           "docs/lab/freefield.manifest.json", "docs/lab/freefield.manifest.lock.json")
 ALLOCATOR = "expandable_segments:True,per_process_memory_fraction:0.58"
@@ -50,13 +51,21 @@ def write(path, data):
 
 
 def run_job(entry):
+    def registry():
+        with urlopen(os.environ["STUDIO_BENCHMARK_API"] + "/health", timeout=30) as response:
+            health = json.load(response)
+        return {key: health[key] for key in ("model", "loads", "moves")}
+
     started = time.time_ns()
+    initial = registry()
     subprocess.run([str(shared.NODE), "tools/verify_freefield.mjs", entry], check=True)
     dest = Path(os.environ["STUDIO_BENCHMARK_OUTPUT"])
     receipt = json.loads((dest / "receipt.json").read_bytes())
     identity = json.loads(os.environ["FREEFIELD_MEASURED_PROCESS"])
     assert receipt["instance"] == identity["instance"]
-    write(dest / "window.json", dict(identity=identity, start=started, end=time.time_ns(), job=receipt["job"]))
+    final = registry()
+    write(dest / "window.json", dict(identity=identity, start=started, end=time.time_ns(), job=receipt["job"],
+                                     initial=initial, final=final))
 
 
 def sample(process, identity, stream, stop):
@@ -104,17 +113,17 @@ def measure(repo, role, run):
                                        "--format=csv,noheader"], text=True).strip()
         write(folder_out / "host.json", dict(identity=identity, run=run, bundle=runtime.env["PANORAMA_BUNDLE"],
               platform=platform.platform(), python=platform.python_version(), gpu=gpu, allocator=ALLOCATOR,
-              host=platform.node(), driver_head=driver))
+              host=platform.node(), driver_head=driver, entries=ENTRIES))
         env = dict(runtime.env, FREEFIELD_MEASURED_PROCESS=json.dumps(identity), STUDIO_BENCHMARK_DATA=str(root / "data"))
-        entries = ENTRIES[:1] if role == "before" else ENTRIES
         stop = threading.Event()
         with (folder_out / "samples.csv").open("x", newline="", encoding="utf-8") as stream, ThreadPoolExecutor(1) as pool:
             sampler = pool.submit(sample, process, identity, stream, stop)
             try:
-                for entry in entries:
+                for entry in ENTRIES:
                     case = role + "-" + entry
                     command = [sys.executable, str(Path(__file__).resolve()), "--job", entry]
-                    if not image_benchmark.apply_all(folder, scenes, command, case, studio_env=env):
+                    if not image_benchmark.apply_all(folder, scenes, command, case,
+                            studio_env=dict(env, STUDIO_FREEFIELD_CASE=CASES.get(entry, entry + "-default"))):
                         raise RuntimeError(f"Incomplete browser benchmark: {case}")
                     if sampler.done():
                         sampler.result()
@@ -123,7 +132,7 @@ def measure(repo, role, run):
                 sampler.result()
         assert process.is_running() and checkout(repo) == (head, tree)
         git(shared.REPO, "diff", "--exit-code", driver, "--", *DRIVER)
-    print(f"{role}: {head}, {len(entries)*3} jobs on {instance}", flush=True)
+    print(f"{role}: {head}, {len(ENTRIES)*3} jobs on {instance}", flush=True)
 
 
 def pack(run, destination):
@@ -131,9 +140,9 @@ def pack(run, destination):
     with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
         names = ["scenes.json", "jobs.json", "sources.json"]
         names.extend(s[stage]["file"] for s in scenes for stage in ("moss", "anima"))
-        for role, entries in (("before", ENTRIES[:1]), ("after", ENTRIES)):
+        for role in ("before", "after"):
             names.extend(f"{role}/{name}" for name in ("host.json", "samples.csv"))
-            for entry in entries:
+            for entry in ENTRIES:
                 for scene in scenes:
                     prefix = f"{role}-{entry}/{scene['name']}/"
                     names.extend(prefix + name for name in ("window.json", "receipt.json", "output.png"))
