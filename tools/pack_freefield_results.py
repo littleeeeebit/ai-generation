@@ -6,7 +6,7 @@ import os
 import zipfile
 from pathlib import Path
 
-from verify_freefield_packet import ARCHIVE, REPO, memory_results, verify_browser, verify_sample, verify_series
+from verify_freefield_packet import ARCHIVE, REPO, historical_memory, verify_browser, verify_sample, verify_series
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -55,7 +55,7 @@ def main():
             for sample in workflow["samples"]:
                 verify_sample(archive, entry + "/" + sample["scene"], entry, sample, index["upstream"].split("@")[1],
                               4 if entry == "photodump" else 1, locked_hashes)
-        print(memory_results(archive))
+        print(historical_memory(archive))
     with dest.open("rb") as f:
         print(ARCHIVE, hashlib.file_digest(f, "sha256").hexdigest())
 

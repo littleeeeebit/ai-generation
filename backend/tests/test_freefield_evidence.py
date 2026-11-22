@@ -22,6 +22,8 @@ def packet(monkeypatch):
     ("backend/studio/engine/catalogue.py", True), ("backend/studio/jobs/queue.py", True),
     ("docs/lab/inventory.json", True), ("docs/lab/freefield.manifest.lock.json", True),
     ("docs/verification/freefield-executions.json", True), ("tools/fetch_models.py", True),
+    ("tools/measure_freefield_memory.py", True), ("docs/lab/character-scenes.json", True),
+    ("tools/verify_world_host.py", True), ("tools/verify_dialogue_local.py", True),
     ("tools/verify_round.py", True), ("docs/knowledge/manga-craft.md", False),
 ])
 def test_round_requires_freefield_packet_and_tests_for_affected_paths(packet, monkeypatch, path, required):
@@ -157,7 +159,7 @@ def test_retained_controls_require_running_cancellation_and_pinned_download(pack
 
 
 @pytest.mark.parametrize("changed", ["after-rss", "source", "output", "headroom", "samples"])
-def test_memory_comparison_requires_same_images_and_sustained_headroom(packet, changed):
+def test_historical_memory_requires_same_images_and_sustained_headroom(packet, changed):
     def measure(mutation):
         files = {}
         for label, jobs, csv_name in [("before", [312, 314, 316], "encoder"), ("after", [324, 326, 328], "worker")]:
@@ -182,8 +184,142 @@ def test_memory_comparison_requires_same_images_and_sustained_headroom(packet, c
         files["performance/clothing-memory.csv"] = ("available_gib,commit_available_gib\n" +
                                                     reading * (1 if mutation == "samples" else 12391)).encode()
         from types import SimpleNamespace
-        return packet.memory_results(SimpleNamespace(read=files.__getitem__))
+        return packet.historical_memory(SimpleNamespace(read=files.__getitem__))
 
     assert measure(None)["equal_images"] == 3
     with pytest.raises(AssertionError):
         measure(changed)
+
+
+@pytest.fixture
+def memory_packet(packet, monkeypatch):
+    import image_benchmark
+    from measure_freefield_memory import ALLOCATOR, BASELINE, ENTRIES, implementation
+
+    head = packet.git("rev-parse", "HEAD").decode().strip()
+    recipes = json.loads(packet.git("show", head + ":docs/lab/character-scenes.json"))
+    scenes = [dict(name=r["name"], anima={"sha256": str(i) * 64}) for i, r in enumerate(recipes, 1)]
+    # Source lineage has its own PNG-based tests. Here the inputs to the comparison are already verified.
+    monkeypatch.setattr(image_benchmark, "read_set", lambda folder, recipes: scenes)
+    files = {"scenes.json": json.dumps(recipes).encode(), "sources.json": json.dumps(scenes).encode(), "jobs.json": b"{}"}
+    for scene in scenes:
+        for stage in ("moss", "anima"):
+            files[f"{scene['name']}-{stage}.png"] = b"input"
+    image = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(image, format="PNG")
+    output = image.getvalue()
+    digest = hashlib.sha256(output).hexdigest()
+    for role, measured, entries in (("before", BASELINE, ENTRIES[:1]), ("after", head, ENTRIES)):
+        identity = dict(head=measured, implementation=implementation(ROOT, measured), pid=1, created=1, instance=role)
+        host = dict(identity=identity, driver_head=head, platform="Windows", python="3", host="host", run="series",
+                    bundle="b"*64, gpu="RTX 3080, 10240 MiB", allocator=ALLOCATOR)
+        files[role + "/host.json"] = json.dumps(host).encode()
+        trace = ["head,instance,pid,time_ns,rss,private,available,commit_available"]
+        for index in range(3 * len(entries)):
+            entry, scene = entries[index // 3], scenes[index % 3]
+            prefix = f"{role}-{entry}/{scene['name']}/"
+            start = 10 + index * 400
+            window = dict(identity=identity, job=index+1, start=(start+1)*10**8, end=(start+398)*10**8)
+            receipt = dict(instance=role, entry=entry, job=index+1, timings={"total": 1}, sha256=digest,
+                           request={"image": 1, "model_sha256": digest}, sources={"image": dict(artifact=1, **scene["anima"])})
+            files.update({prefix+"window.json": json.dumps(window).encode(), prefix+"receipt.json": json.dumps(receipt).encode(),
+                          prefix+"output.png": output})
+            for t in range(start, start+400):
+                rss, private = (9, 10) if role == "before" else (8, 9)
+                trace.append(f"{measured},{role},1,{t*10**8},{rss},{private},{12*2**30},{20*2**30}")
+        files[role+"/samples.csv"] = "\n".join(trace).encode()
+    class Archive:
+        read = files.__getitem__
+    return files, lambda: packet.memory_results(Archive(), head, {digest})
+
+
+@pytest.mark.parametrize("role,record,field", [
+    ("before", "host", "head"), ("after", "host", "implementation"),
+    ("before", "pair", "head"), ("after", "pair", "head"),
+    ("after", "sustained", "head"), ("after", "sustained", "instance"),
+    ("before", "samples", "head"), ("after", "samples", "head"), ("after", "samples", "pid"),
+])
+def test_each_performance_measurement_requires_its_own_build_and_process(memory_packet, role, record, field):
+    files, verify = memory_packet
+    if record == "samples":
+        path = role + "/samples.csv"
+        rows = files[path].decode().splitlines()
+        values = rows[-1].split(",")
+        values[rows[0].split(",").index(field)] = "0"
+        rows[-1] = ",".join(values)
+        files[path] = "\n".join(rows).encode()
+    else:
+        path = (role + "/host.json" if record == "host" else
+                f"{role}-{'chameleon-still' if record == 'pair' else 'figure-3d'}/ferry/window.json")
+        row = json.loads(files[path])
+        del row["identity"][field]
+        files[path] = json.dumps(row).encode()
+    with pytest.raises((KeyError, AssertionError)):
+        verify()
+
+
+@pytest.mark.parametrize("change", ["coverage", "sample-count", "reserve", "duplicate-job", "source", "output", "rss", "private"])
+def test_bound_memory_comparison_requires_comparable_jobs_and_continuous_headroom(memory_packet, change):
+    files, verify = memory_packet
+    summary = verify()
+    assert (summary["before"]["jobs"], summary["after"]["jobs"]) == (3, 33)
+    prefix = "after-chameleon-still/observatory/"
+    if change in ("coverage", "sample-count"):
+        rows = files["after/samples.csv"].splitlines()
+        retained = rows[:-5] if change == "coverage" else [rows[0], *rows[1:-1:2], rows[-1]]
+        files["after/samples.csv"] = b"\n".join(retained)
+    elif change in ("reserve", "rss", "private"):
+        path = "after/samples.csv"
+        lines = files[path].decode().splitlines()
+        # Change the observation itself. Both series still belong to their original processes.
+        key, value = {"reserve": ("available", "1"), "rss": ("rss", "9"), "private": ("private", "10")}[change]
+        column = lines[0].split(",").index(key)
+        for i, row in enumerate(lines[1:], 1):
+            cells = row.split(",")
+            cells[column] = value
+            lines[i] = ",".join(cells)
+        files[path] = "\n".join(lines).encode()
+    else:
+        job = json.loads(files[prefix + "receipt.json"])
+        if change == "source":
+            job["sources"]["image"]["sha256"] = "f" * 64
+        elif change == "duplicate-job":
+            job["job"] = 1
+            window = json.loads(files[prefix + "window.json"])
+            window["job"] = 1
+            files[prefix + "window.json"] = json.dumps(window).encode()
+        else:
+            buf = io.BytesIO()
+            Image.new("RGB", (2, 2), "white").save(buf, format="PNG")
+            files[prefix + "output.png"] = buf.getvalue()
+            job["sha256"] = hashlib.sha256(buf.getvalue()).hexdigest()
+        files[prefix + "receipt.json"] = json.dumps(job).encode()
+    with pytest.raises(AssertionError):
+        verify()
+
+
+@pytest.mark.parametrize("path,reusable", [
+    ("backend/studio/jobs/queue.py", False), ("backend/studio/engine/flux3.py", False),
+    ("frontend/src/Freefield.tsx", False), ("tools/measure_freefield_memory.py", False),
+    ("docs/verification/freefield-images.md", True),
+])
+def test_measured_build_reuse_requires_unchanged_app_and_collector(packet, tmp_path, monkeypatch, path, reusable):
+    from measure_freefield_memory import implementation
+    monkeypatch.setattr(packet, "REPO", tmp_path)
+    packet.git("init", "-q")
+    target = tmp_path / path
+    target.parent.mkdir(parents=True)
+    target.write_text("one", encoding="utf-8")
+    packet.git("add", ".")
+    commit = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qam")
+    packet.git(*commit, "Measured")
+    measured = packet.git("rev-parse", "HEAD").decode().strip()
+    host = dict(driver_head=measured, identity=dict(head=measured, implementation=implementation(tmp_path, measured),
+                                                   instance="one", pid=1, created=1))
+    target.write_text("two", encoding="utf-8")
+    packet.git(*commit, "Candidate")
+    if reusable:
+        packet.verify_memory_build(host, "after", "HEAD")
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            packet.verify_memory_build(host, "after", "HEAD")

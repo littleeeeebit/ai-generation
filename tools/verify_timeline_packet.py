@@ -9,7 +9,7 @@ import tempfile
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from verify_world_packet import review_files
+from verify_world_packet import FREEFIELD_ONLY, review_files
 
 REPO = Path(__file__).resolve().parents[1]
 RUN = "timeline-freefield-0b535b7"
@@ -21,7 +21,7 @@ TESTS = ["backend/tests/test_panorama_timeline.py", "backend/tests/test_timeline
          "tests/acceptance/test_panorama_timeline_hosts.py"]
 INPUTS = ["backend", "frontend", "tools", "assets", "docs/lab", "requirements.txt", "verification.json", ".gitattributes"]
 # Editors and lab jobs use the runtime and fixtures. Pytest modules run separately on the candidate.
-INPUTS += [":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
+INPUTS += [*FREEFIELD_ONLY, ":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
            ":(exclude,glob)backend/tests/test_*.py", ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"]
 DIGEST = re.compile("[0-9a-f]{64}")
 

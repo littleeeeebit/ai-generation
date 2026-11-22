@@ -10,7 +10,25 @@ On Windows 11 build 26200, commit `6809de9ec308335f11f3d77b828fa3becc28e709` ope
 
 Build `befb7d88627cd94125ae432274d974dc71828030` repeated the browser run on Windows 11 build 26200, Python 3.12.14 and Chromium 149.0.7827.55 on the 10 GiB RTX 3080. All 129 forms opened without a page error. Jobs 1–3 generated, downloaded and restored the same red bicycle. All three PNGs had SHA-256 `22b20f0ceb557a267a5f08395a2e97b4636959b3f5659211d78aa10a896327de`. After each gallery visit the backend used 15.42, 15.62 and 15.49 GiB of resident memory. Across 671 samples the lowest free physical memory was 29.37 GiB and the lowest commit headroom was 43.05 GiB.
 
-The archive contains the 237 original requests and 246 PNGs. It also retains the original desktop download repair, the cancellation at 6.25% progress, the three paired memory comparisons, the 33-job worker run and the 12,391 headroom samples. The verifier checks them against the pinned inventory and archive checksum. The execution catalogue names each runtime change since the original owner and the reason the observations remain applicable.
+The archive contains the 237 original requests and 246 PNGs, the desktop download repair and the cancellation at 6.25% progress. Its three paired memory comparisons, 33-job worker run and 12,391 headroom samples are historical owner observations. Their records lack a measured Git revision. The round checks their archive integrity and requires a separate build-bound performance comparison for R9.
+
+The performance owner starts one scratch Studio process per checkout. It reads the backend import path from the process listening on the app port, records that checkout's clean Git revision and implementation digest, and checks them again after the jobs. The browser receipts identify the backend instance. The job windows record the same instance, build, process ID and creation time. A continuous trace records resident memory, private bytes, free physical memory and Windows commit headroom from the first request through the last gallery visit.
+
+Run `freefield-r2-memory-20261122` compared the resident encoder and default worker pool at `31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f` with the streamed encoder and persistent worker at `7f76fba6db71de0b88085f37da39596063f2e0cd`. Windows 11 build 26200 used Python 3.12.14, an RTX 3080 with 10,240 MiB and driver 610.88. Both builds used the same browser bundle and allocator settings. The three input pairs came from MOSS jobs 835–837 and Anima redraws 838–840. The first Chameleon job started cold in each backend. The other two reused that process.
+
+| Scene | Baseline peak private GiB | Candidate peak private GiB | Browser output on both builds |
+| --- | ---: | ---: | --- |
+| Greenhouse | 18.568 | 15.126 | Red-and-white chameleon on the florist's scarf |
+| Observatory | 18.659 | 16.919 | Chameleon perched on the telescope |
+| Ferry | 19.754 | 17.009 | Chameleon on the passenger's shoulder |
+
+Each PNG matched its partner byte for byte. The largest paired private-memory peak fell by 2.745 GiB. Post-gallery resident memory was 13.750, 13.790 and 13.794 GiB on the baseline and 10.334, 10.334 and 10.361 GiB on the candidate. These jobs measure the two optimizations together.
+
+The baseline trace contains 3,850 samples across 423.304 seconds. The candidate completed 33 generation jobs across 11 image workflows on one backend. Its 34,960 samples span 4,032.891 seconds, including the cold job and every transition between workflows. The backend peaked at 10.758 GiB resident. Windows retained at least 26.614 GiB of free physical memory and 39.577 GiB of commit headroom. The catalogue records both process identities, sampled builds, peak and post-gallery measurements, per-scene input and output hashes, job IDs and the archive checksum. [Execution catalogue](freefield-executions.json)
+
+The live candidate process used the `ai-generation` interpreter with PyTorch 2.14.0+cu130 and CUDA 13.0. The shared launcher takes the host name in `WIKI_VERIFICATION_ENVIRONMENT`, the run description in `WIKI_VERIFICATION_SCOPE`, `playwright-chromium` in `WIKI_VERIFICATION_BROWSER` and the review mount in `WIKI_VERIFICATION_ARTIFACTS`. The performance owner obtains the measured head from the checkout.
+
+To reproduce the comparison, use a clean worktree at `31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f` with the installed frontend dependencies, the candidate checkout and the same isolated verification environment as the browser owner. Run `python tools/measure_freefield_memory.py before <baseline-worktree> <new-run-id>`, then `python tools/measure_freefield_memory.py after . <same-run-id>`. The image benchmark creates three originals and three redraws once. Both checkouts receive identical redraw bytes and Chameleon controls. The candidate continues through ten more image workflows in the same process. Use `--pack <run-id> <new-zip-path>` with the same tool to retain the input lineage, both hosts, job windows, traces, requests and PNGs.
 
 The verification host uses `python -I tools/verify_freefield_host.py` for a candidate's new browser receipt, three gallery PNGs and memory readings under `results/freefield/<commit>/`. The RTX 3080 target has 10 GiB of video memory. Measurements here ran serially with a 10 GiB free system memory and commit reserve. The retained owner archive was assembled with `python tools/pack_freefield_results.py 6809de9ec308335f11f3d77b828fa3becc28e709`. Its location is `results/freefield/catalogue-images-r1.zip` under the mounted verification artifacts or the main worktree's `artifacts/review`. SHA-256 is `551e791918721e6bd0d92bb0fe92ba3415f862026834f8dba4e7f82a3c099e23`. The round calls `python tools/verify_freefield_packet.py HEAD` and the affected tests. Missing data, changed runtime inputs or a candidate browser receipt from another build fail the check.
 
@@ -286,7 +304,9 @@ Each row gives the scratch browser job IDs in greenhouse, observatory and ferry 
 
 For Moodboard and Character (3 Photos), all 18 managed parent images matched the expected pixels and slot order. The nine output PNGs from those two workflows and AI Influencer matched the files served by Studio. Both Bullet Time stages restored the upstream fixed seed `563228241303057`.
 
-### Memory between consecutive jobs
+### Historical worker measurements
+
+The owner used an instrumented scratch server for these runs. The following numbers describe that server. The records contain no Git identity for its loaded implementation.
 
 Chameleon jobs 312, 314 and 316 ran serially on two threads from the default executor in a fresh scratch backend. Its working set after generation reached 8.336, 9.216 and 9.230 GiB. Garbage collection at the end of job 314 did not change its working set to four decimal places. Releasing PyTorch's pinned host cache returned 0.141 GiB. The next three Character jobs used two threads, including one new inference thread, and finished at 9.219, 10.098 and 10.170 GiB.
 

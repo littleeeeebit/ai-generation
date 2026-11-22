@@ -32,7 +32,7 @@
     ],
     "sha256": "22b20f0ceb557a267a5f08395a2e97b4636959b3f5659211d78aa10a896327de"
   },
-  "memory": {
+  "historical_memory": {
     "before_rss_gib": [
       8.3357,
       9.2158,
@@ -500,5 +500,173 @@
     "owner": "isolated Windows process monitor",
     "interval_seconds": 1,
     "sha256": "a95c071742c4bce99269d05fbaeac6eefbde77bc2cfcbeddaf02b05ef0696f74"
+  },
+  "performance": {
+    "archive": "results/freefield/memory-r2.zip",
+    "archive_sha256": "b48d86502ee0fbe4bdf547b0eb4bca7332f5cff04e69e695d6174d2be6d9b424",
+    "measurements": {
+      "before": {
+        "identity": {
+          "head": "31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f",
+          "implementation": "a822d911fafd1825378df10df3ff3f4f7a86d0fd5005a4b969ee40869b8d9df6",
+          "pid": 30360,
+          "created": 1795325425.5214012,
+          "instance": "67023714-18e7-473b-91df-1912351bb1f0"
+        },
+        "run": "freefield-r2-memory-20261122",
+        "bundle": "2f66becdee2f2c66238cc4d31c2e9e60843e9a38c08050443cf4dcca972df202",
+        "platform": "Windows-11-10.0.26200-SP0",
+        "python": "3.12.14",
+        "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB, 610.88",
+        "allocator": "expandable_segments:True,per_process_memory_fraction:0.58",
+        "host": "DESKTOP-HTM3VOH",
+        "driver_head": "7f76fba6db71de0b88085f37da39596063f2e0cd",
+        "pairs": [
+          {
+            "scene": "greenhouse",
+            "job": 2,
+            "input": "6759a5688032c189dd374c9b974e247451f1d4909dee1c09d917922e504a3004",
+            "rgb_sha256": "bbcea3f66a1f629cf02324dfd58ce2d9bb9647dc99dd83860024233b3f3a9fe5",
+            "seconds": 147.838
+          },
+          {
+            "scene": "observatory",
+            "job": 4,
+            "input": "9b2b504c9026f8948c5bfd5d1d9c289bc319fab375dc6b721f4901881257be44",
+            "rgb_sha256": "c3bd8537b8a123decbec3f52a045a36127402b66123cc0d46f2f213f661de969",
+            "seconds": 79.523
+          },
+          {
+            "scene": "ferry",
+            "job": 6,
+            "input": "16a88a21e84534f63999c904a4be9802023c1c926400d3b98e69c2c949e4d610",
+            "rgb_sha256": "086518a7bc180a3f17c3afae8f43fa1229326a629d0c6ebd87408029fa1eb5c0",
+            "seconds": 85.097
+          }
+        ],
+        "job_ids": [
+          2,
+          4,
+          6
+        ],
+        "jobs": 3,
+        "samples": 3850,
+        "end_rss": [
+          14764302336,
+          14807150592,
+          14811127808
+        ],
+        "peak_rss": [
+          15010226176,
+          15051034624,
+          15910793216
+        ],
+        "peak_private": [
+          19936808960,
+          20034797568,
+          21210345472
+        ],
+        "min_available": 29759680512,
+        "min_commit_available": 43595583488,
+        "max_rss": 15910793216,
+        "elapsed_seconds": 423.304
+      },
+      "after": {
+        "identity": {
+          "head": "7f76fba6db71de0b88085f37da39596063f2e0cd",
+          "implementation": "eb32832d6e514a1052ddb6aea70ca46b6dba561ee0b7de073016ba7ca4026bf0",
+          "pid": 18924,
+          "created": 1795325944.6071308,
+          "instance": "e20fdd24-b7fa-4b25-8ae0-430ed7cf6587"
+        },
+        "run": "freefield-r2-memory-20261122",
+        "bundle": "2f66becdee2f2c66238cc4d31c2e9e60843e9a38c08050443cf4dcca972df202",
+        "platform": "Windows-11-10.0.26200-SP0",
+        "python": "3.12.14",
+        "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB, 610.88",
+        "allocator": "expandable_segments:True,per_process_memory_fraction:0.58",
+        "host": "DESKTOP-HTM3VOH",
+        "driver_head": "7f76fba6db71de0b88085f37da39596063f2e0cd",
+        "pairs": [
+          {
+            "scene": "greenhouse",
+            "job": 2,
+            "input": "6759a5688032c189dd374c9b974e247451f1d4909dee1c09d917922e504a3004",
+            "rgb_sha256": "bbcea3f66a1f629cf02324dfd58ce2d9bb9647dc99dd83860024233b3f3a9fe5",
+            "seconds": 78.95
+          },
+          {
+            "scene": "observatory",
+            "job": 4,
+            "input": "9b2b504c9026f8948c5bfd5d1d9c289bc319fab375dc6b721f4901881257be44",
+            "rgb_sha256": "c3bd8537b8a123decbec3f52a045a36127402b66123cc0d46f2f213f661de969",
+            "seconds": 105.851
+          },
+          {
+            "scene": "ferry",
+            "job": 6,
+            "input": "16a88a21e84534f63999c904a4be9802023c1c926400d3b98e69c2c949e4d610",
+            "rgb_sha256": "086518a7bc180a3f17c3afae8f43fa1229326a629d0c6ebd87408029fa1eb5c0",
+            "seconds": 139.763
+          }
+        ],
+        "job_ids": [
+          2,
+          4,
+          6,
+          8,
+          10,
+          12,
+          14,
+          16,
+          18,
+          20,
+          22,
+          24,
+          26,
+          28,
+          30,
+          32,
+          34,
+          36,
+          38,
+          40,
+          42,
+          44,
+          46,
+          48,
+          50,
+          52,
+          54,
+          56,
+          58,
+          60,
+          62,
+          64,
+          66
+        ],
+        "jobs": 33,
+        "samples": 34960,
+        "end_rss": [
+          11096481792,
+          11095797760,
+          11125059584
+        ],
+        "peak_rss": [
+          11313463296,
+          11335315456,
+          11348430848
+        ],
+        "peak_private": [
+          16241786880,
+          18166337536,
+          18263687168
+        ],
+        "min_available": 28576575488,
+        "min_commit_available": 42495074304,
+        "max_rss": 11551735808,
+        "elapsed_seconds": 4032.891
+      }
+    }
   }
 }
