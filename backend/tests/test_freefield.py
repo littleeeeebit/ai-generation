@@ -9,6 +9,7 @@ import pytest
 import torch
 from PIL import Image
 from pydantic import ValidationError
+from conftest import PATIENCE, deadline
 from studio.pipelines import freefield
 from studio.pipelines.base import ArtifactRef, Cancelled, RunContext
 from studio.engine.catalogue import ENTRIES, FREEFIELD_SHARED, FREEFIELD_USES
@@ -63,11 +64,11 @@ def test_catalogue_download_cancel_retry_and_publication(client, settings, monke
             progress.update(2)
             progress.update(3)
         started.set()
-        assert resume.wait(10)
+        assert resume.wait(PATIENCE)
         return target
 
     def wait_for(status):
-        end = time.monotonic() + 10
+        end = deadline()
         while time.monotonic() < end:
             transfer = client.get("/models/downloads").json()[name]
             if transfer["status"] == status:
@@ -80,7 +81,7 @@ def test_catalogue_download_cancel_retry_and_publication(client, settings, monke
     assert client.post("/models/unlisted/download").status_code == 404
     assert client.post(route).json()["status"] == "downloading"
     try:
-        assert started.wait(10)
+        assert started.wait(PATIENCE)
         partial = client.get("/models/downloads").json()[name]
         assert (partial["downloaded"], partial["total"]) == (5, len(body))
         assert client.post(route).is_success
