@@ -28,6 +28,7 @@ CASES = {"create-image": "create-image-caption", "styles": "styles-enhancement-t
 INPUTS = ("backend/studio", "backend/pyproject.toml", "frontend", "requirements.txt", "docs/lab/inventory.json",
           "docs/lab/freefield.manifest.json", "docs/lab/freefield.manifest.lock.json")
 ALLOCATOR = "expandable_segments:True,per_process_memory_fraction:0.58"
+WORKING_SET_BYTES = 18 * 2**30
 DRIVER = ("tools/measure_freefield_memory.py", "tools/verify_freefield.mjs", "tools/verify_world_host.py",
           "tools/verify_dialogue_local.py", "tools/image_benchmark.py", "tools/lab.py", "tools/generate_benchmark_scenes.mjs")
 
@@ -48,6 +49,35 @@ def checkout(repo):
 
 def write(path, data):
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def working_set_limit(pid, *, install=False):
+    """Set or read the Windows hard maximum for this scratch backend alone."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    size = ctypes.c_size_t
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.SetProcessWorkingSetSizeEx.argtypes = [wintypes.HANDLE, size, size, wintypes.DWORD]
+    kernel.GetProcessWorkingSetSizeEx.argtypes = [wintypes.HANDLE, ctypes.POINTER(size),
+                                                  ctypes.POINTER(size), ctypes.POINTER(wintypes.DWORD)]
+    handle = kernel.OpenProcess(0x0100 | 0x0400, False, pid)  # PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        hard_max = 4  # QUOTA_LIMITS_HARDWS_MAX_ENABLE
+        if install and not kernel.SetProcessWorkingSetSizeEx(handle, 1 << 20, WORKING_SET_BYTES, hard_max):
+            raise ctypes.WinError(ctypes.get_last_error())
+        minimum, maximum, flags = size(), size(), wintypes.DWORD()
+        if not kernel.GetProcessWorkingSetSizeEx(handle, ctypes.byref(minimum), ctypes.byref(maximum), ctypes.byref(flags)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        assert flags.value & hard_max and maximum.value == WORKING_SET_BYTES
+        return maximum.value
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def run_job(entry):
@@ -106,6 +136,7 @@ def measure(repo, role, run):
         actual = Path(process.environ()["PYTHONPATH"]).resolve()
         assert actual == repo / "backend" and checkout(actual.parent) == (head, tree)
         assert process.cmdline()[1:] == ["-m", "studio.server", "--port", "8765"]
+        limit = working_set_limit(process.pid, install=True)
         identity = dict(head=head, implementation=tree, pid=process.pid, created=process.create_time(), instance=instance)
         folder_out = folder / role
         folder_out.mkdir()
@@ -113,7 +144,7 @@ def measure(repo, role, run):
                                        "--format=csv,noheader"], text=True).strip()
         write(folder_out / "host.json", dict(identity=identity, run=run, bundle=runtime.env["PANORAMA_BUNDLE"],
               platform=platform.platform(), python=platform.python_version(), gpu=gpu, allocator=ALLOCATOR,
-              host=platform.node(), driver_head=driver, entries=ENTRIES))
+              host=platform.node(), driver_head=driver, entries=ENTRIES, working_set_limit=limit))
         env = dict(runtime.env, FREEFIELD_MEASURED_PROCESS=json.dumps(identity), STUDIO_BENCHMARK_DATA=str(root / "data"))
         stop = threading.Event()
         with (folder_out / "samples.csv").open("x", newline="", encoding="utf-8") as stream, ThreadPoolExecutor(1) as pool:
@@ -131,6 +162,7 @@ def measure(repo, role, run):
                 stop.set()
                 sampler.result()
         assert process.is_running() and checkout(repo) == (head, tree)
+        assert working_set_limit(process.pid) == limit
         git(shared.REPO, "diff", "--exit-code", driver, "--", *DRIVER)
     print(f"{role}: {head}, {len(ENTRIES)*3} jobs on {instance}", flush=True)
 
