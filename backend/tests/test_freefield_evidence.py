@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import subprocess
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -319,6 +320,59 @@ def test_memory_comparison_requires_the_same_resident_limit_on_each_backend(memo
     files[path] = json.dumps(host).encode()
     with pytest.raises(AssertionError, match="working-set limit"):
         verify()
+
+
+@pytest.mark.parametrize("change", ["complete", "absent", "interrupted", "starts-late", "different-pid", "collector-reserve"])
+def test_a_second_process_trace_must_independently_cover_the_whole_run(memory_packet, change):
+    files, verify = memory_packet
+    path = "after/samples.csv"
+    lines = files[path].splitlines()
+    # Keep the collector's actual readings on both sides of a six-second gap.
+    files[path] = b"\n".join(lines[:4000] + lines[4060:])
+    other = lines.copy()
+    if change == "interrupted":
+        other = other[:8000] + other[8060:]
+    elif change == "starts-late":
+        other = [other[0], *other[150:]]
+    elif change == "different-pid":
+        columns = other[-1].split(b",")
+        columns[2] = b"2"
+        other[-1] = b",".join(columns)
+    elif change == "collector-reserve":
+        files[path] = files[path].replace(str(12*2**30).encode(), str(9*2**30).encode(), 1)
+    if change != "absent":
+        files["after/observer.csv"] = b"\n".join(other)
+    if change == "complete":
+        result = verify()["after"]
+        assert result["trace"] == "observer.csv" and result["samples"] == result["collector_samples"] + 60
+    else:
+        with pytest.raises(AssertionError):
+            verify()
+
+
+def test_memory_packer_retains_both_traces_and_the_observer_source(packet, tmp_path, monkeypatch):
+    import image_benchmark
+    import measure_freefield_memory
+    from pack_freefield_results import pack_memory
+
+    def pack(run, destination):
+        with zipfile.ZipFile(destination, "x") as archive:
+            archive.writestr("after/samples.csv", b"collector")
+    monkeypatch.setattr(measure_freefield_memory, "pack", pack)
+    monkeypatch.setattr(image_benchmark, "run_folder", lambda run: tmp_path)
+    role = tmp_path / "after"
+    role.mkdir()
+    (role / "observer.csv").write_bytes(b"observer")
+    target = tmp_path / "result.zip"
+    with pytest.raises(FileNotFoundError):
+        pack_memory("trial", target)
+    assert not target.exists()
+    (role / "observer.py").write_bytes(b"# observer source")
+    pack_memory("trial", target)
+    with zipfile.ZipFile(target) as archive:
+        assert archive.read("after/samples.csv") == b"collector"
+        assert archive.read("after/observer.csv") == b"observer"
+        assert archive.read("after/observer.py") == b"# observer source"
 
 
 @pytest.mark.parametrize("role", ["before", "after"])

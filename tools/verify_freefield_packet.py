@@ -241,6 +241,20 @@ def paired_output(job, body, scene, recipe, workflow, locked_hashes):
     return request, pixels
 
 
+def process_samples(body, identity):
+    samples = []
+    for row in csv.DictReader(io.StringIO(body.decode())):
+        assert (row["head"], row["instance"], int(row["pid"])) == (identity["head"], identity["instance"], identity["pid"])
+        sample = tuple(int(row[k]) for k in ("time_ns", "rss", "private", "available", "commit_available"))
+        assert min(sample[1:]) > 0 and min(sample[3:]) >= 10 * 2**30
+        if samples:
+            assert sample[0] > samples[-1][0], "Nonmonotonic process trace"
+        samples.append(sample)
+    assert len(samples) >= 12_391, "Incomplete sustained headroom trace"
+    assert samples[0][0] >= int(identity["created"] * 1e9)
+    return samples
+
+
 def memory_results(archive, candidate, locked_hashes):
     from image_benchmark import read_set
     from measure_freefield_memory import ALLOCATOR, WORKING_SET_BYTES
@@ -265,7 +279,6 @@ def memory_results(archive, candidate, locked_hashes):
         assert len(entries) == len(set(entries)) and len(entries)*len(scenes) >= 33 and entries[0] == "chameleon-still"
         verify_memory_build(host, role, candidate)
         identity = host["identity"]
-        measured = identity["head"]
         if role == "before":
             baseline_host = host
         else:
@@ -276,17 +289,15 @@ def memory_results(archive, candidate, locked_hashes):
         assert "RTX 3080" in host["gpu"] and "10240 MiB" in host["gpu"] and host["allocator"] == ALLOCATOR
         assert host["working_set_limit"] == WORKING_SET_BYTES, "Different backend working-set limit"
         assert re.fullmatch("[0-9a-f]{64}", host["bundle"])
-        reader = csv.DictReader(io.StringIO(archive.read(role + "/samples.csv").decode()))
-        samples = []
-        for row in reader:
-            assert (row["head"], row["instance"], int(row["pid"])) == (measured, identity["instance"], identity["pid"])
-            sample = tuple(int(row[k]) for k in ("time_ns", "rss", "private", "available", "commit_available"))
-            assert min(sample[1:]) > 0 and min(sample[3:]) >= 10 * 2**30
-            if samples:
-                assert 0 < sample[0] - samples[-1][0] <= 5_000_000_000, "Interrupted sampler"
-            samples.append(sample)
-        assert samples and samples[0][0] >= int(identity["created"] * 1e9)
-        assert len(samples) >= 12_391, "Incomplete sustained headroom trace"
+        collector = process_samples(archive.read(role + "/samples.csv"), identity)
+        try:
+            observer = archive.read(role + "/observer.csv")
+        except KeyError:
+            observer = None
+        # A second observer must independently cover the entire run, including every job boundary.
+        samples = collector if observer is None else process_samples(observer, identity)
+        gap = max(b[0]-a[0] for a, b in zip(samples, samples[1:]))
+        assert gap <= 5_000_000_000, "Interrupted sampler"
         jobs, paired_end, paired_peak, paired_private = set(), [], [], []
         measured_groups, trials = set(), {}
         previous = {"model": None, "loads": {}, "moves": {}}
@@ -332,6 +343,9 @@ def memory_results(archive, candidate, locked_hashes):
             trials[entry] = dict(groups=groups, first_job_headroom=headroom, scenes=records)
         require_engine_coverage(measured_groups)
         summary[role] = dict(**host, trials=trials, loads=previous["loads"], moves=previous["moves"],
+                             trace="samples.csv" if observer is None else "observer.csv", maximum_gap_ns=gap,
+                             collector_samples=len(collector), collector_maximum_gap_ns=max(
+                                 b[0]-a[0] for a, b in zip(collector, collector[1:])),
                              jobs=len(jobs), samples=len(samples), end_rss=paired_end, peak_rss=paired_peak,
                              peak_private=paired_private, min_available=min(s[3] for s in samples),
                              min_commit_available=min(s[4] for s in samples), max_rss=max(s[1] for s in samples),

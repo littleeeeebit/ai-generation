@@ -3,15 +3,41 @@ import argparse
 import hashlib
 import json
 import os
+import tempfile
 import zipfile
 from pathlib import Path
 
 from verify_freefield_packet import ARCHIVE, REPO, historical_memory, verify_browser, verify_sample, verify_series
 
+
+def pack_memory(run, destination):
+    from image_benchmark import run_folder
+    from measure_freefield_memory import pack
+
+    destination = Path(destination)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as scratch:
+        staged = Path(scratch) / "packet.zip"
+        pack(run, staged)
+        with zipfile.ZipFile(staged, "a", compression=zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+            for role in ("before", "after"):
+                folder = run_folder(run) / role
+                if (folder / "observer.csv").is_file():
+                    for name in ("observer.csv", "observer.py"):
+                        archive.write(folder / name, role + "/" + name)
+        # Publish only a complete packet, keeping any existing evidence at this path.
+        os.link(staged, destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("owner_head", help="Commit of the isolated browser run validating reuse")
+    parser.add_argument("owner_head", nargs="?", help="Commit of the isolated browser run validating reuse")
+    parser.add_argument("--memory", nargs=2, metavar=("RUN", "ZIP"), help="Package the paired process measurements")
     args = parser.parse_args()
+    if args.memory and not args.owner_head:
+        pack_memory(*args.memory)
+        return
+    if args.memory or not args.owner_head:
+        parser.error("Choose an owner commit or --memory RUN ZIP")
     results = REPO / "artifacts/freefield/results"
     runs = REPO / "artifacts/panorama/character-scenes/results"
     index = json.loads((results / "browser-image-checks.json").read_bytes())
