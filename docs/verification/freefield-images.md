@@ -38,31 +38,42 @@ Run `freefield-r3-engines-20261122` used MOSS Base jobs 841–843 and their Anim
 
 The first baseline attempt stopped during the third MOSS request. At sample 50,525 Windows had 9.983 GiB of free physical memory and the backend was using 29.53 GiB resident. The comparison restarted from the first scene with an 18 GiB Windows working-set maximum on each scratch backend. The owner reads the limit back from Windows before the first job and after the last. Private bytes and system commit are measured separately. The interrupted run contributes no pairs to the comparison.
 
-Candidate instance `d915594c-657a-4233-8c2c-b9ad74ebf126` completed all 33 jobs with matching requests and pixels, but its process trace had a 25.358-second gap during the first Krea2 render. The independent system monitor recorded 26 observations during that gap, with at least 20.910 GiB of free physical memory. The performance comparison uses a new candidate process that repeats the whole sequence.
+Candidate instance `d915594c-657a-4233-8c2c-b9ad74ebf126` completed all 33 jobs with matching requests and pixels, but its process trace had a 25.358-second gap during the first Krea2 render. The independent system monitor recorded 26 observations during that gap, with at least 20.910 GiB of free physical memory. The round 3 owner then repeated all 33 jobs in a new candidate process.
 
-The accepted pair ran on Windows 11 build 26200, Python 3.12.14 and the RTX 3080 10 GiB with driver 610.88. Baseline `31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f` and candidate `ff78555954de3c895da70474a025f1e475b9cd5f` each completed 33 browser jobs on one backend. Both loaded FLUX six times, the two writers and MOSS SFT three times each, and Qwen2509, Krea2, Z-Image, SeedVR2, BiRefNet and MoGe once each. All 33 pairs matched in saved controls, input identity, output dimensions, mode and decoded pixels. Each downloaded PNG also matched its partner byte for byte.
+The previous multi-engine packet at `dc5381b` recorded 33 matching output pairs. Its baseline collector passed the continuity check with a 4.5962731-second maximum interval. The candidate collector failed with a 7.500693-second interval. Round 3 used a separately added observer for that candidate's peak and headroom figures. Those figures have been withdrawn from R9.
 
-Peak private memory is reported for all three scenes in execution order. The last two columns give the lowest free physical memory and commit headroom from the previous workflow's last gallery visit through the new workflow's first gallery visit. All values are GiB.
+### Driver-owned measurements
+
+Run `freefield-r4-collector-20261123` compared baseline `31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f` with candidate `ee4024fd8c63696dea7b339b738c38bc252637d8` on Windows 11 build 26200, Python 3.12.14 and the RTX 3080 with 10,240 MiB, driver 610.88. MOSS Base jobs 847, 848, 849 generated the greenhouse, observatory and ferry scenes. Anima jobs 850, 851, 852 redrew them. Each build used the same inputs, browser bundle, 0.58 allocator fraction and 18 GiB backend working-set limit. Each completed 33 jobs across eight native stacks and two prompt writers. All 33 pairs matched in saved request, input identity, dimensions, mode and decoded pixels. 33 of 33 downloaded PNGs also matched byte for byte.
+
+I inspected the three scene sequences on both builds. The brick-toy edits rebuilt the bouquet, telescope and map in bricks. The cutouts kept the florist's flowers and the passenger's map, while the astronomer's telescope lost its stand. After switching from MOSS back to FLUX, all three final renders showed the characters in figure packaging.
+
+Before submitting the first job, the driver verified the scratch backend and waited for its collector to sample that process. After the last gallery visit it joined the collector and recorded the SHA-256 of the exact CSV bytes in the host receipt. Packaging and offline verification each check those bytes against the receipt. The same readings determine continuity, reserve between jobs, every per-job peak and the final warm working set.
+
+| Build | Backend PID and instance | Process samples | Minimum free RAM / commit (GiB) | Collector SHA-256 |
+| --- | --- | --- | ---: | --- |
+| Baseline | 17848, `675c4672-a50a-4420-a262-492f2db16f49` | 37,271 readings across 4,409.510 seconds, largest interval 0.444507 seconds | 17.178 / 17.615 | `fa5369be062c91cf9bfd44d80e83c1d5ae3aed6687f9eabf8daca1fe0c4d482e` |
+| Candidate | 4716, `b6570bff-1f5f-417d-b89e-fa6e009f80dc` | 45,313 readings across 6,022.298 seconds, largest interval 0.848757 seconds | 14.039 / 22.415 | `05cdb8cdcc7957ebb631ed103345dc7fb18a12c454ef83b2e3e63636c14cfeb6` |
+
+Peak private bytes below are in GiB, in greenhouse, observatory and ferry order. The final columns give the lowest free physical memory and commit headroom from the previous gallery visit through the new workflow's first gallery visit.
 
 | Workflow | Baseline peak private | Candidate peak private | Baseline free / commit at switch | Candidate free / commit at switch |
 | --- | ---: | ---: | ---: | ---: |
-| Chameleon | 18.62 / 19.68 / 18.79 | 15.14 / 15.32 / 15.34 | 26.04 / 38.27 | 29.12 / 41.37 |
-| Angles | 29.87 / 29.92 / 28.92 | 28.63 / 28.84 / 28.85 | 26.15 / 24.90 | 28.28 / 28.09 |
-| Brick Toy | 20.48 / 21.56 / 20.07 | 15.74 / 17.41 / 15.70 | 22.74 / 34.74 | 27.66 / 40.89 |
-| Depth Map | 17.23 / 11.17 / 10.27 | 12.84 / 9.00 / 9.01 | 24.28 / 38.54 | 28.90 / 43.60 |
-| Styles | 30.35 / 30.74 / 32.51 | 29.02 / 28.72 / 28.70 | 16.52 / 24.60 | 18.60 / 27.13 |
-| Remove Background | 27.87 / 14.83 / 14.84 | 25.67 / 10.96 / 10.93 | 18.79 / 25.81 | 20.83 / 30.59 |
-| Upscale | 15.83 / 16.33 / 14.48 | 13.58 / 13.75 / 13.83 | 30.08 / 39.79 | 32.01 / 42.84 |
-| Z-Image | 23.12 / 23.87 / 24.59 | 22.03 / 22.05 / 22.03 | 23.46 / 32.43 | 23.78 / 33.65 |
-| Create Image | 24.18 / 25.37 / 26.47 | 19.34 / 18.30 / 18.63 | 20.79 / 28.88 | 24.43 / 35.78 |
-| MOSS Image | 24.17 / 29.37 / 33.78 | 18.47 / 18.40 / 18.47 | 19.67 / 29.71 | 25.63 / 37.22 |
-| Figure 3D | 36.29 / 36.08 / 31.12 | 17.46 / 18.80 / 17.55 | 21.01 / 20.62 | 28.78 / 38.90 |
+| chameleon-still | 18.56 / 18.66 / 19.83 | 15.12 / 17.01 / 15.42 | 25.04 / 37.35 | 26.93 / 39.56 |
+| angles | 30.07 / 31.19 / 31.17 | 28.75 / 28.84 / 28.84 | 24.44 / 25.27 | 27.48 / 25.14 |
+| brick-toy | 20.79 / 20.40 / 20.38 | 15.65 / 15.64 / 15.64 | 23.11 / 34.81 | 26.10 / 37.37 |
+| depth-map | 17.65 / 9.62 / 9.62 | 12.75 / 8.81 / 8.81 | 23.58 / 37.77 | 25.92 / 39.90 |
+| styles | 29.24 / 31.61 / 32.67 | 28.58 / 28.60 / 28.60 | 17.18 / 26.78 | 14.04 / 23.65 |
+| remove-bg | 29.65 / 14.87 / 14.86 | 25.58 / 10.83 / 10.83 | 19.53 / 25.27 | 16.27 / 25.14 |
+| upscale | 14.11 / 14.42 / 14.53 | 13.53 / 13.69 / 13.83 | 30.68 / 41.44 | 28.72 / 39.13 |
+| z-image | 22.92 / 23.89 / 23.75 | 22.22 / 22.23 / 22.22 | 23.25 / 32.04 | 20.59 / 30.44 |
+| create-image | 22.67 / 23.13 / 23.89 | 19.30 / 18.34 / 18.32 | 22.94 / 31.74 | 20.76 / 29.69 |
+| moss-image | 22.64 / 28.74 / 34.83 | 18.33 / 18.56 / 18.43 | 21.04 / 31.90 | 24.89 / 36.00 |
+| figure-3d | 37.47 / 34.60 / 31.37 | 18.66 / 18.81 / 18.81 | 19.60 / 17.61 | 27.46 / 35.85 |
 
-Across all 33 jobs, minimum free physical memory rose from 16.524 to 18.605 GiB and minimum commit headroom from 20.619 to 27.133 GiB. Chameleon's largest private-memory peak fell from 19.681 to 15.336 GiB. After its third gallery visit the working set fell from 13.944 to 10.492 GiB. Both processes eventually reached the 18 GiB resident ceiling. The measurements include the persistent worker and encoder changes together.
+Chameleon's largest private-memory peak fell from 19.827 to 17.008 GiB. The working set after its third gallery visit fell from 13.932 to 10.518 GiB. These are sampled extrema for the worker and encoder changes together. Elapsed times include browser operations and filesystem I/O with uncontrolled cache state.
 
-The baseline trace has 66,193 readings across 7,402.800 seconds with a maximum interval of 4.596 seconds. An independent observer of the candidate's backend PID 36500, instance `e3cfb643-d840-4333-81b5-df4617e6056e`, recorded 37,692 readings across 4,293.034 seconds. It ran from before the first job until after the last gallery visit, reading working set and private bytes from the Windows process table and buffering its trace in RAM. Its largest sampling interval was 0.186 seconds. The candidate's original collector trace had a 7.501-second gap. Both raw traces and the observer source are in the packet. The verifier checks process identity and the reserve in both, and requires one trace to span all job windows at the five-second limit. The elapsed times include browser operations and model-file I/O with uncontrolled filesystem cache.
-
-To reproduce the comparison, use a clean worktree at the baseline commit with the installed frontend dependencies, the candidate checkout and the same isolated verification environment as the browser owner. Run `python tools/measure_freefield_memory.py before <baseline-worktree> <new-run-id>`, then `python tools/measure_freefield_memory.py after . <same-run-id>`. Run `python tools/pack_freefield_results.py --memory <run-id> <new-zip-path>` to retain both hosts, input lineage, registry counters, job windows, raw memory traces, requests and PNGs. The measured packet's SHA-256 is `a48e0b080055c418a2685652267442111cc0de47c309c015b662b00338965436`. [Per-scene measurements and build identities](freefield-executions.json)
+To reproduce the comparison, use a clean baseline worktree with the installed frontend dependencies and the same isolated verification environment as the browser owner. Run `python tools/measure_freefield_memory.py before <baseline-worktree> <new-run-id>`, then `python tools/measure_freefield_memory.py after . <same-run-id>`. Package them with `python tools/pack_freefield_results.py --memory <run-id> <new-zip-path>`. The packet SHA-256 is `f86434e98ff88a968f3cd90c76ab61d0c65f50d46ec78a62261c4f03980beac8`. [Per-scene measurements and build identities](freefield-executions.json)
 
 The verification host uses `python -I tools/verify_freefield_host.py` for a candidate's new browser receipt, three gallery PNGs and memory readings under `results/freefield/<commit>/`. The RTX 3080 target has 10 GiB of video memory. Measurements here ran serially with a 10 GiB free system memory and commit reserve. The retained owner archive was assembled with `python tools/pack_freefield_results.py 6809de9ec308335f11f3d77b828fa3becc28e709`. Its location is `results/freefield/catalogue-images-r1.zip` under the mounted verification artifacts or the main worktree's `artifacts/review`. SHA-256 is `551e791918721e6bd0d92bb0fe92ba3415f862026834f8dba4e7f82a3c099e23`. The round calls `python tools/verify_freefield_packet.py HEAD` and the affected tests. Missing data, changed runtime inputs or a candidate browser receipt from another build fail the check.
 

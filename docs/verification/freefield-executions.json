@@ -502,25 +502,25 @@
     "sha256": "a95c071742c4bce99269d05fbaeac6eefbde77bc2cfcbeddaf02b05ef0696f74"
   },
   "performance": {
-    "archive": "results/freefield/memory-r3.zip",
-    "archive_sha256": "a48e0b080055c418a2685652267442111cc0de47c309c015b662b00338965436",
+    "archive": "results/freefield/memory-r4.zip",
+    "archive_sha256": "f86434e98ff88a968f3cd90c76ab61d0c65f50d46ec78a62261c4f03980beac8",
     "measurements": {
       "before": {
         "identity": {
           "head": "31cc8d40fdb07ea71bed3fa486ce8f80829bdf3f",
           "implementation": "a822d911fafd1825378df10df3ff3f4f7a86d0fd5005a4b969ee40869b8d9df6",
-          "pid": 32076,
-          "created": 1795339441.5127134,
-          "instance": "1d9f0a9e-6d3f-4b4b-ad47-42b259275daa"
+          "pid": 17848,
+          "created": 1795383611.106176,
+          "instance": "675c4672-a50a-4420-a262-492f2db16f49"
         },
-        "run": "freefield-r3-engines-20261122",
+        "run": "freefield-r4-collector-20261123",
         "bundle": "2f66becdee2f2c66238cc4d31c2e9e60843e9a38c08050443cf4dcca972df202",
         "platform": "Windows-11-10.0.26200-SP0",
         "python": "3.12.14",
         "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB, 610.88",
         "allocator": "expandable_segments:True,per_process_memory_fraction:0.58",
         "host": "DESKTOP-HTM3VOH",
-        "driver_head": "ff78555954de3c895da70474a025f1e475b9cd5f",
+        "driver_head": "ee4024fd8c63696dea7b339b738c38bc252637d8",
         "entries": [
           "chameleon-still",
           "angles",
@@ -535,40 +535,41 @@
           "figure-3d"
         ],
         "working_set_limit": 19327352832,
+        "samples_sha256": "fa5369be062c91cf9bfd44d80e83c1d5ae3aed6687f9eabf8daca1fe0c4d482e",
         "trials": {
           "chameleon-still": {
             "groups": [
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 1433,
-              "min_available": 27962929152,
-              "min_commit_available": 41093849088
+              "samples": 1377,
+              "min_available": 26887520256,
+              "min_commit_available": 40104013824
             },
             "scenes": [
               {
                 "job": 2,
-                "seconds": 129.889,
-                "peak_private": 19991408640,
-                "peak_rss": 14996746240,
-                "end_rss": 14904066048,
-                "pixels": "a2f877b6fca273be9fb0d2b9a116ac2ff9348bdb25e043d2dc6b95637565d8aa"
+                "seconds": 134.92,
+                "peak_private": 19925716992,
+                "peak_rss": 15007752192,
+                "end_rss": 14930931712,
+                "pixels": "d4b0ad3d8ff1283e16eb8906ae65d91f04b70c1f518451f213d5d86fb2719727"
               },
               {
                 "job": 4,
-                "seconds": 51.2,
-                "peak_private": 21132410880,
-                "peak_rss": 15954034688,
-                "end_rss": 14948974592,
-                "pixels": "9cdc5e5da737fb16b3a4c02fc8bbe56b7e5a9c9aab63b28bb5292bf99a02458f"
+                "seconds": 54.478,
+                "peak_private": 20039401472,
+                "peak_rss": 15048499200,
+                "end_rss": 14949539840,
+                "pixels": "cb843a0de72291e62653c6c8ce75cb294c935af9470d0022d0ecc0d8cce0c028"
               },
               {
                 "job": 6,
-                "seconds": 52.008,
-                "peak_private": 20173950976,
-                "peak_rss": 15076847616,
-                "end_rss": 14972551168,
-                "pixels": "6137b1ec9c4074d4a80c7a30ef5ef80b078f7ce9c816621a94e4b955b55c84df"
+                "seconds": 65.095,
+                "peak_private": 21288919040,
+                "peak_rss": 15963074560,
+                "end_rss": 14959022080,
+                "pixels": "0fcc897a71f785d26409718991ee6418383deaca0eec3cabcd0669f3457f82b4"
               }
             ]
           },
@@ -577,34 +578,34 @@
               "freefield-qwen2509"
             ],
             "first_job_headroom": {
-              "samples": 3847,
-              "min_available": 28073979904,
-              "min_commit_available": 26737328128
+              "samples": 2992,
+              "min_available": 26242424832,
+              "min_commit_available": 27130355712
             },
             "scenes": [
               {
                 "job": 8,
-                "seconds": 401.055,
-                "peak_private": 32072765440,
-                "peak_rss": 15066173440,
-                "end_rss": 8052953088,
-                "pixels": "99c177a2cbc581daa135a5d31a8d5e1322c63f9691acf1b1f7e2f57d90c860d3"
+                "seconds": 317.337,
+                "peak_private": 32285708288,
+                "peak_rss": 15036948480,
+                "end_rss": 8252461056,
+                "pixels": "56d0cabb37761122ef9502b30e9a05c6aa8eb313742c8b6f24c791fb2ce320af"
               },
               {
                 "job": 10,
-                "seconds": 172.308,
-                "peak_private": 32122351616,
-                "peak_rss": 8183005184,
-                "end_rss": 7953645568,
-                "pixels": "0037e0cfa1b7305245d550a408645d99950b4c50f8d3eb53a86da651eba50d7d"
+                "seconds": 85.305,
+                "peak_private": 33494654976,
+                "peak_rss": 9791954944,
+                "end_rss": 8145629184,
+                "pixels": "8c12003f3c08679943fb72414f18594b281c4d8452bf8474a583250256dee9a2"
               },
               {
                 "job": 12,
-                "seconds": 173.077,
-                "peak_private": 31055470592,
-                "peak_rss": 8080863232,
-                "end_rss": 7167270912,
-                "pixels": "2a59e88ee665ec6e28f4707c3f1dfdeb59af59adf2cdad903f1c53bd3d3e0a31"
+                "seconds": 92.915,
+                "peak_private": 33464819712,
+                "peak_rss": 9809022976,
+                "end_rss": 8803827712,
+                "pixels": "134bbf36c3b2c1a9358d84a06be319abcf13460b1e33bee371241dc4b4ff1a00"
               }
             ]
           },
@@ -613,34 +614,34 @@
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 2490,
-              "min_available": 24418545664,
-              "min_commit_available": 37297983488
+              "samples": 1312,
+              "min_available": 24813039616,
+              "min_commit_available": 37372911616
             },
             "scenes": [
               {
                 "job": 14,
-                "seconds": 220.5,
-                "peak_private": 21995368448,
-                "peak_rss": 16761622528,
-                "end_rss": 16509767680,
-                "pixels": "0531a8de16026432abc17a975f62bc4c60201526fd0d0dea4bc7c1d320b4fdeb"
+                "seconds": 129.62,
+                "peak_private": 22325870592,
+                "peak_rss": 16964116480,
+                "end_rss": 16826617856,
+                "pixels": "b8fee26f0f11f45fded10729ae2a0fd4e344ebae31b9e4a62391e7294c7e6954"
               },
               {
                 "job": 16,
-                "seconds": 142.625,
-                "peak_private": 23146795008,
-                "peak_rss": 17396461568,
-                "end_rss": 15997370368,
-                "pixels": "69733275b91057b4fa016868cb2c2d505bfb1a45d20d6bc1bcb3aff5f79d9126"
+                "seconds": 48.863,
+                "peak_private": 21904183296,
+                "peak_rss": 16878661632,
+                "end_rss": 15384633344,
+                "pixels": "f877079b5bd5725ef841f7a2c3340ac6951954f19e04c7aa274db51123aa6b9f"
               },
               {
                 "job": 18,
-                "seconds": 65.5,
-                "peak_private": 21546336256,
-                "peak_rss": 16296955904,
-                "end_rss": 16080850944,
-                "pixels": "abb69a865e7e6aa0cb1b31d817effe6d17dea7eaabbefb8ba0e642771c64b9b6"
+                "seconds": 48.897,
+                "peak_private": 21882064896,
+                "peak_rss": 16473194496,
+                "end_rss": 16345165824,
+                "pixels": "358692e0922e1f2ea8552804d2068feaa88a7bd50c5eccab3824af616a332f11"
               }
             ]
           },
@@ -649,34 +650,34 @@
               "moge2-vitl"
             ],
             "first_job_headroom": {
-              "samples": 653,
-              "min_available": 26071605248,
-              "min_commit_available": 41380786176
+              "samples": 370,
+              "min_available": 25314025472,
+              "min_commit_available": 40552460288
             },
             "scenes": [
               {
                 "job": 20,
-                "seconds": 42.401,
-                "peak_private": 18502991872,
-                "peak_rss": 16206032896,
-                "end_rss": 7278821376,
-                "pixels": "b6e2f7e0e4c1ce8cff72e8e7d9985323a1ff02b1a0b3bd3cedf3200806712bd5"
+                "seconds": 23.48,
+                "peak_private": 18948476928,
+                "peak_rss": 16505311232,
+                "end_rss": 5678825472,
+                "pixels": "007cf4c19ea15916444e56fb79dba471a60641a28f75778ea0214ed0283a055a"
               },
               {
                 "job": 22,
-                "seconds": 37.511,
-                "peak_private": 11994955776,
-                "peak_rss": 7369846784,
-                "end_rss": 6159527936,
-                "pixels": "c6ffce4d09f6216219bfd014dcd4bdb2a12f689ced8d8b2ac295ba73eafda9f2"
+                "seconds": 18.138,
+                "peak_private": 10327228416,
+                "peak_rss": 5783994368,
+                "end_rss": 5691183104,
+                "pixels": "13ba3d9ac88841d06a2709055bbeb630ae186d96712c870e493c3ee91e925596"
               },
               {
                 "job": 24,
-                "seconds": 66.545,
-                "peak_private": 11029262336,
-                "peak_rss": 6434848768,
-                "end_rss": 6357962752,
-                "pixels": "5ecc55705649e4b9c8001c5b1bb4c74c429b55fc0725a136f841198f20cc94e5"
+                "seconds": 16.399,
+                "peak_private": 10331607040,
+                "peak_rss": 5788164096,
+                "end_rss": 5627891712,
+                "pixels": "df5674bdafe866060cc70bd558f8bda083e93deeb2273b03ed06fee603d64d81"
               }
             ]
           },
@@ -685,33 +686,33 @@
               "freefield-krea2"
             ],
             "first_job_headroom": {
-              "samples": 2144,
-              "min_available": 17742827520,
-              "min_commit_available": 26412134400
+              "samples": 2139,
+              "min_available": 18445107200,
+              "min_commit_available": 28754849792
             },
             "scenes": [
               {
                 "job": 25,
-                "seconds": 224.339,
-                "peak_private": 32593125376,
-                "peak_rss": 19327365120,
-                "end_rss": 19300646912,
+                "seconds": 197.143,
+                "peak_private": 31397711872,
+                "peak_rss": 19327389696,
+                "end_rss": 19327254528,
                 "pixels": "ec7ed01282c258eb3a38fc1269e2415a46e7688be58c91e6443e73a4dd11ec9a"
               },
               {
                 "job": 26,
-                "seconds": 111.923,
-                "peak_private": 33010954240,
-                "peak_rss": 19327365120,
-                "end_rss": 19327254528,
+                "seconds": 53.002,
+                "peak_private": 33944981504,
+                "peak_rss": 19327361024,
+                "end_rss": 19304656896,
                 "pixels": "b46284a2aa7c870e38dd876e5a2b7ed7348c877f9de8feb8ec7d4ba344ebd1bb"
               },
               {
                 "job": 27,
-                "seconds": 139.106,
-                "peak_private": 34909114368,
-                "peak_rss": 19327373312,
-                "end_rss": 19170418688,
+                "seconds": 57.751,
+                "peak_private": 35073933312,
+                "peak_rss": 19327385600,
+                "end_rss": 19327328256,
                 "pixels": "bc272915f84ea17e81c269bc00d8c54649874ed0f6a4cf17ab63f63c5db68576"
               }
             ]
@@ -721,34 +722,34 @@
               "freefield-birefnet"
             ],
             "first_job_headroom": {
-              "samples": 1087,
-              "min_available": 20179423232,
-              "min_commit_available": 27714150400
+              "samples": 765,
+              "min_available": 20971540480,
+              "min_commit_available": 27129020416
             },
             "scenes": [
               {
                 "job": 29,
-                "seconds": 84.635,
-                "peak_private": 29929291776,
-                "peak_rss": 19327344640,
-                "end_rss": 4662542336,
-                "pixels": "4abf92cfca24edd7e078f2052515f735bff97502ddabe4b54313855189681fc6"
+                "seconds": 54.966,
+                "peak_private": 31841107968,
+                "peak_rss": 19327348736,
+                "end_rss": 5788311552,
+                "pixels": "2cef5c5431f69164fc60cc565f4f735ab10da66d41510ecc8fa892367f19545f"
               },
               {
                 "job": 31,
-                "seconds": 33.633,
-                "peak_private": 15920214016,
-                "peak_rss": 4778000384,
-                "end_rss": 4697825280,
-                "pixels": "eb5301daf8d7e0e34a0663d9a6fc49ee956e5ea5e261b614113a0900c0d63723"
+                "seconds": 21.869,
+                "peak_private": 15963557888,
+                "peak_rss": 6074454016,
+                "end_rss": 5977083904,
+                "pixels": "1be6fcb958d49835bbca7418fabf7e212fd84c9f6abe4f677faa32e1c93e9b34"
               },
               {
                 "job": 33,
-                "seconds": 27.95,
-                "peak_private": 15936643072,
-                "peak_rss": 4794327040,
-                "end_rss": 4553441280,
-                "pixels": "cba9fc1b3fc71cc6eb0b7c63da20f822046cf04533bf92f6e44eebcab71db900"
+                "seconds": 16.285,
+                "peak_private": 15958048768,
+                "peak_rss": 6077374464,
+                "end_rss": 4465504256,
+                "pixels": "f3bee0b20ea80acd427de8355639068bdce4c7aaae296bc7a87c8f91a754d082"
               }
             ]
           },
@@ -757,34 +758,34 @@
               "freefield-upscale"
             ],
             "first_job_headroom": {
-              "samples": 1029,
-              "min_available": 32295297024,
-              "min_commit_available": 42728431616
+              "samples": 773,
+              "min_available": 32944988160,
+              "min_commit_available": 44500484096
             },
             "scenes": [
               {
                 "job": 35,
-                "seconds": 81.184,
-                "peak_private": 17001148416,
-                "peak_rss": 9126268928,
-                "end_rss": 8889556992,
-                "pixels": "4a8e4d650c382fbb365e26b1035bbd5cc420a23acd22677d433b0556ac3178ed"
+                "seconds": 71.231,
+                "peak_private": 15153844224,
+                "peak_rss": 7922102272,
+                "end_rss": 7606857728,
+                "pixels": "8b84b116bc07ab132ffde37bf2b2b1a615a19886276ad2ffe01afa6baadb1e46"
               },
               {
                 "job": 37,
-                "seconds": 36.42,
-                "peak_private": 17530908672,
-                "peak_rss": 9195610112,
-                "end_rss": 9102188544,
-                "pixels": "69be725e0a1e36b1d44bb71e654777e5509306670e57fd94be4cd0aa1e665c72"
+                "seconds": 31.337,
+                "peak_private": 15483723776,
+                "peak_rss": 7998513152,
+                "end_rss": 7727812608,
+                "pixels": "8a088287965c5fdbacf24a720b98fea2ddf246b3b9bb482c500f01f7a2104c52"
               },
               {
                 "job": 39,
-                "seconds": 39.481,
-                "peak_private": 15551549440,
-                "peak_rss": 9119363072,
-                "end_rss": 7725944832,
-                "pixels": "e4f576af08b2f427638d730467b9c4eba8cc6a858cb53ae162a83943e8454523"
+                "seconds": 31.453,
+                "peak_private": 15602933760,
+                "peak_rss": 8094617600,
+                "end_rss": 8005148672,
+                "pixels": "94e2a6d313b18ba1227570b7351121c0480992d8ccc7ef5f312364bf33c50e2c"
               }
             ]
           },
@@ -793,33 +794,33 @@
               "freefield-z-image"
             ],
             "first_job_headroom": {
-              "samples": 1169,
-              "min_available": 25184792576,
-              "min_commit_available": 34826735616
+              "samples": 1056,
+              "min_available": 24965427200,
+              "min_commit_available": 34402000896
             },
             "scenes": [
               {
                 "job": 40,
-                "seconds": 122.65,
-                "peak_private": 24820269056,
-                "peak_rss": 16402350080,
-                "end_rss": 16160481280,
+                "seconds": 117.797,
+                "peak_private": 24614203392,
+                "peak_rss": 16351121408,
+                "end_rss": 16172109824,
                 "pixels": "5e17b952e80622a95907af1fe472bbaa3d174ac6e627b9d68277953b536e2fd7"
               },
               {
                 "job": 41,
-                "seconds": 48.732,
-                "peak_private": 25628016640,
-                "peak_rss": 17086046208,
-                "end_rss": 16823304192,
+                "seconds": 21.232,
+                "peak_private": 25655377920,
+                "peak_rss": 17164644352,
+                "end_rss": 16212160512,
                 "pixels": "e834325660f4fd0962c0d455b2e43ebff85058ca8b28e0a2fe972354c4f16ec3"
               },
               {
                 "job": 42,
-                "seconds": 31.189,
-                "peak_private": 26401263616,
-                "peak_rss": 17836257280,
-                "end_rss": 17571655680,
+                "seconds": 23.605,
+                "peak_private": 25500938240,
+                "peak_rss": 16852500480,
+                "end_rss": 16270798848,
                 "pixels": "f3218893078d21be9833afa4e250846395c373972118fe52f5e049c4616269f3"
               }
             ]
@@ -830,33 +831,33 @@
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 7847,
-              "min_available": 22325403648,
-              "min_commit_available": 31005356032
+              "samples": 4223,
+              "min_available": 24627322880,
+              "min_commit_available": 34080022528
             },
             "scenes": [
               {
                 "job": 43,
-                "seconds": 872.126,
-                "peak_private": 25967386624,
-                "peak_rss": 17571667968,
-                "end_rss": 17195708416,
+                "seconds": 489.713,
+                "peak_private": 24343932928,
+                "peak_rss": 16270852096,
+                "end_rss": 15729725440,
                 "pixels": "f7b84cc9937d77410d3e9677bbdce64cbf261e1eeedef0aa61e4500e6de83b0d"
               },
               {
                 "job": 44,
-                "seconds": 811.985,
-                "peak_private": 27239378944,
-                "peak_rss": 18413375488,
-                "end_rss": 18190131200,
+                "seconds": 369.232,
+                "peak_private": 24830705664,
+                "peak_rss": 16128565248,
+                "end_rss": 15850774528,
                 "pixels": "eb9d84a63bdf93248d49a9853570a000acbd374406706d0041735d29eabcb7ea"
               },
               {
                 "job": 45,
-                "seconds": 1229.563,
-                "peak_private": 28426473472,
-                "peak_rss": 19327373312,
-                "end_rss": 18112192512,
+                "seconds": 387.837,
+                "peak_private": 25656565760,
+                "peak_rss": 16927526912,
+                "end_rss": 16823795712,
                 "pixels": "b20d0801d14c992aafb0979c476e3d9b4e3d768358e504796c03148615f7b2c8"
               }
             ]
@@ -867,33 +868,33 @@
               "freefield-moss-sft"
             ],
             "first_job_headroom": {
-              "samples": 2402,
-              "min_available": 21121392640,
-              "min_commit_available": 31902400512
+              "samples": 1727,
+              "min_available": 22588067840,
+              "min_commit_available": 34254180352
             },
             "scenes": [
               {
                 "job": 46,
-                "seconds": 264.295,
-                "peak_private": 25950007296,
-                "peak_rss": 19327373312,
-                "end_rss": 14889156608,
+                "seconds": 194.202,
+                "peak_private": 24304766976,
+                "peak_rss": 18157285376,
+                "end_rss": 13713141760,
                 "pixels": "71ddf0a94594561da43e927665367e9b67a1c31463f9a1db64af647bb363d519"
               },
               {
                 "job": 47,
-                "seconds": 175.33,
-                "peak_private": 31537590272,
-                "peak_rss": 19327397888,
-                "end_rss": 14658265088,
+                "seconds": 122.101,
+                "peak_private": 30864539648,
+                "peak_rss": 19327393792,
+                "end_rss": 15046352896,
                 "pixels": "35f9e3c444be98acf50361e3a6abdbba007cc13e6409277be4f091935717b2ca"
               },
               {
                 "job": 48,
-                "seconds": 193.67,
-                "peak_private": 36273442816,
-                "peak_rss": 19327365120,
-                "end_rss": 14247051264,
+                "seconds": 142.276,
+                "peak_private": 37398925312,
+                "peak_rss": 19327438848,
+                "end_rss": 14619951104,
                 "pixels": "546db340c68db13691f6701b9c68172bbc51809a56fe04fce59ca4410543a1c0"
               }
             ]
@@ -903,34 +904,34 @@
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 2064,
-              "min_available": 22558961664,
-              "min_commit_available": 22139031552
+              "samples": 1523,
+              "min_available": 21046366208,
+              "min_commit_available": 18913452032
             },
             "scenes": [
               {
                 "job": 50,
-                "seconds": 193.154,
-                "peak_private": 38966050816,
-                "peak_rss": 19327356928,
-                "end_rss": 18954944512,
-                "pixels": "d96a0f56a880d5d656375e67a1939d920aaff3ecddabe17a309192deea4b0676"
+                "seconds": 145.992,
+                "peak_private": 40236326912,
+                "peak_rss": 19327406080,
+                "end_rss": 19246215168,
+                "pixels": "e063ad637b6d6dd9c682d8fb07dfea97e1e5a5114c3931ec968ac8aba4971ece"
               },
               {
                 "job": 52,
-                "seconds": 73.502,
-                "peak_private": 38745563136,
-                "peak_rss": 19327406080,
-                "end_rss": 16183951360,
-                "pixels": "f101c6574680565752e64b4cd48695639acd2ec5e333ae769827475a206f1ff2"
+                "seconds": 65.591,
+                "peak_private": 37149319168,
+                "peak_rss": 19327340544,
+                "end_rss": 19034841088,
+                "pixels": "ff44f0c3f09e705b19fc079240c216b944d6db5deabc3a0d6fe38d7461df3e8c"
               },
               {
                 "job": 54,
-                "seconds": 78.453,
-                "peak_private": 33416507392,
-                "peak_rss": 17352388608,
-                "end_rss": 17203351552,
-                "pixels": "d96e4a61f02490de2f20d606071757f102acb209f7d9006b6783d6735b8e2877"
+                "seconds": 72.77,
+                "peak_private": 33685061632,
+                "peak_rss": 19327356928,
+                "end_rss": 19031969792,
+                "pixels": "be117cc3e0025a9ce4f0f83dddd18004d46e6de030cad1557d803091c16fcd5b"
               }
             ]
           }
@@ -949,47 +950,45 @@
         },
         "moves": {},
         "trace": "samples.csv",
-        "maximum_gap_ns": 4596273100,
-        "collector_samples": 66193,
-        "collector_maximum_gap_ns": 4596273100,
+        "maximum_gap_ns": 444507100,
         "jobs": 33,
-        "samples": 66193,
+        "samples": 37271,
         "end_rss": [
-          14904066048,
-          14948974592,
-          14972551168
+          14930931712,
+          14949539840,
+          14959022080
         ],
         "peak_rss": [
-          14996746240,
-          15954034688,
-          15076847616
+          15007752192,
+          15048499200,
+          15963074560
         ],
         "peak_private": [
-          19991408640,
-          21132410880,
-          20173950976
+          19925716992,
+          20039401472,
+          21288919040
         ],
-        "min_available": 17742827520,
-        "min_commit_available": 22139031552,
-        "max_rss": 19327406080,
-        "elapsed_seconds": 7402.8
+        "min_available": 18445107200,
+        "min_commit_available": 18913452032,
+        "max_rss": 19327438848,
+        "elapsed_seconds": 4409.51
       },
       "after": {
         "identity": {
-          "head": "ff78555954de3c895da70474a025f1e475b9cd5f",
+          "head": "ee4024fd8c63696dea7b339b738c38bc252637d8",
           "implementation": "eb32832d6e514a1052ddb6aea70ca46b6dba561ee0b7de073016ba7ca4026bf0",
-          "pid": 36500,
-          "created": 1795352487.540734,
-          "instance": "e3cfb643-d840-4333-81b5-df4617e6056e"
+          "pid": 4716,
+          "created": 1795388092.627942,
+          "instance": "b6570bff-1f5f-417d-b89e-fa6e009f80dc"
         },
-        "run": "freefield-r3-engines-20261122",
+        "run": "freefield-r4-collector-20261123",
         "bundle": "2f66becdee2f2c66238cc4d31c2e9e60843e9a38c08050443cf4dcca972df202",
         "platform": "Windows-11-10.0.26200-SP0",
         "python": "3.12.14",
         "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB, 610.88",
         "allocator": "expandable_segments:True,per_process_memory_fraction:0.58",
         "host": "DESKTOP-HTM3VOH",
-        "driver_head": "ff78555954de3c895da70474a025f1e475b9cd5f",
+        "driver_head": "ee4024fd8c63696dea7b339b738c38bc252637d8",
         "entries": [
           "chameleon-still",
           "angles",
@@ -1004,40 +1003,41 @@
           "figure-3d"
         ],
         "working_set_limit": 19327352832,
+        "samples_sha256": "05cdb8cdcc7957ebb631ed103345dc7fb18a12c454ef83b2e3e63636c14cfeb6",
         "trials": {
           "chameleon-still": {
             "groups": [
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 750,
-              "min_available": 31266881536,
-              "min_commit_available": 44422144000
+              "samples": 1053,
+              "min_available": 28911603712,
+              "min_commit_available": 42472464384
             },
             "scenes": [
               {
                 "job": 2,
-                "seconds": 62.031,
-                "peak_private": 16252358656,
-                "peak_rss": 11330924544,
-                "end_rss": 11237953536,
-                "pixels": "a2f877b6fca273be9fb0d2b9a116ac2ff9348bdb25e043d2dc6b95637565d8aa"
+                "seconds": 107.066,
+                "peak_private": 16237088768,
+                "peak_rss": 11340111872,
+                "end_rss": 11099041792,
+                "pixels": "d4b0ad3d8ff1283e16eb8906ae65d91f04b70c1f518451f213d5d86fb2719727"
               },
               {
                 "job": 4,
-                "seconds": 63.027,
-                "peak_private": 16447328256,
-                "peak_rss": 11369877504,
-                "end_rss": 11123531776,
-                "pixels": "9cdc5e5da737fb16b3a4c02fc8bbe56b7e5a9c9aab63b28bb5292bf99a02458f"
+                "seconds": 88.152,
+                "peak_private": 18262024192,
+                "peak_rss": 11361202176,
+                "end_rss": 11137761280,
+                "pixels": "cb843a0de72291e62653c6c8ce75cb294c935af9470d0022d0ecc0d8cce0c028"
               },
               {
                 "job": 6,
-                "seconds": 70.235,
-                "peak_private": 16467304448,
-                "peak_rss": 11365158912,
-                "end_rss": 11266134016,
-                "pixels": "6137b1ec9c4074d4a80c7a30ef5ef80b078f7ce9c816621a94e4b955b55c84df"
+                "seconds": 66.88,
+                "peak_private": 16554459136,
+                "peak_rss": 11385516032,
+                "end_rss": 11293110272,
+                "pixels": "0fcc897a71f785d26409718991ee6418383deaca0eec3cabcd0669f3457f82b4"
               }
             ]
           },
@@ -1046,34 +1046,34 @@
               "freefield-qwen2509"
             ],
             "first_job_headroom": {
-              "samples": 2964,
-              "min_available": 30364844032,
-              "min_commit_available": 30165966848
+              "samples": 2960,
+              "min_available": 29505028096,
+              "min_commit_available": 26997923840
             },
             "scenes": [
               {
                 "job": 8,
-                "seconds": 307.842,
-                "peak_private": 30738501632,
-                "peak_rss": 11352080384,
-                "end_rss": 7056789504,
-                "pixels": "99c177a2cbc581daa135a5d31a8d5e1322c63f9691acf1b1f7e2f57d90c860d3"
+                "seconds": 340.115,
+                "peak_private": 30867824640,
+                "peak_rss": 11390119936,
+                "end_rss": 7095816192,
+                "pixels": "56d0cabb37761122ef9502b30e9a05c6aa8eb313742c8b6f24c791fb2ce320af"
               },
               {
                 "job": 10,
-                "seconds": 98.867,
-                "peak_private": 30969434112,
-                "peak_rss": 7198904320,
-                "end_rss": 7114141696,
-                "pixels": "0037e0cfa1b7305245d550a408645d99950b4c50f8d3eb53a86da651eba50d7d"
+                "seconds": 108.994,
+                "peak_private": 30972047360,
+                "peak_rss": 7189573632,
+                "end_rss": 7096057856,
+                "pixels": "8c12003f3c08679943fb72414f18594b281c4d8452bf8474a583250256dee9a2"
               },
               {
                 "job": 12,
-                "seconds": 95.841,
-                "peak_private": 30975000576,
-                "peak_rss": 7223721984,
-                "end_rss": 7101362176,
-                "pixels": "2a59e88ee665ec6e28f4707c3f1dfdeb59af59adf2cdad903f1c53bd3d3e0a31"
+                "seconds": 113.42,
+                "peak_private": 30971498496,
+                "peak_rss": 7189315584,
+                "end_rss": 7099580416,
+                "pixels": "134bbf36c3b2c1a9358d84a06be319abcf13460b1e33bee371241dc4b4ff1a00"
               }
             ]
           },
@@ -1082,34 +1082,34 @@
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 1684,
-              "min_available": 29694664704,
-              "min_commit_available": 43903541248
+              "samples": 1498,
+              "min_available": 28024389632,
+              "min_commit_available": 40129814528
             },
             "scenes": [
               {
                 "job": 14,
-                "seconds": 153.368,
-                "peak_private": 16902709248,
-                "peak_rss": 11611148288,
-                "end_rss": 11376345088,
-                "pixels": "0531a8de16026432abc17a975f62bc4c60201526fd0d0dea4bc7c1d320b4fdeb"
+                "seconds": 154.907,
+                "peak_private": 16803749888,
+                "peak_rss": 11585781760,
+                "end_rss": 11345862656,
+                "pixels": "b8fee26f0f11f45fded10729ae2a0fd4e344ebae31b9e4a62391e7294c7e6954"
               },
               {
                 "job": 16,
-                "seconds": 61.509,
-                "peak_private": 18697314304,
-                "peak_rss": 11624550400,
-                "end_rss": 11529863168,
-                "pixels": "69733275b91057b4fa016868cb2c2d505bfb1a45d20d6bc1bcb3aff5f79d9126"
+                "seconds": 56.275,
+                "peak_private": 16789188608,
+                "peak_rss": 11594625024,
+                "end_rss": 11487318016,
+                "pixels": "f877079b5bd5725ef841f7a2c3340ac6951954f19e04c7aa274db51123aa6b9f"
               },
               {
                 "job": 18,
-                "seconds": 51.27,
-                "peak_private": 16855769088,
-                "peak_rss": 11626037248,
-                "end_rss": 11420200960,
-                "pixels": "abb69a865e7e6aa0cb1b31d817effe6d17dea7eaabbefb8ba0e642771c64b9b6"
+                "seconds": 76.285,
+                "peak_private": 16788848640,
+                "peak_rss": 11577421824,
+                "end_rss": 11358695424,
+                "pixels": "358692e0922e1f2ea8552804d2068feaa88a7bd50c5eccab3824af616a332f11"
               }
             ]
           },
@@ -1118,34 +1118,34 @@
               "moge2-vitl"
             ],
             "first_job_headroom": {
-              "samples": 400,
-              "min_available": 31034454016,
-              "min_commit_available": 46816849920
+              "samples": 533,
+              "min_available": 27831726080,
+              "min_commit_available": 42844532736
             },
             "scenes": [
               {
                 "job": 20,
-                "seconds": 27.055,
-                "peak_private": 13787021312,
-                "peak_rss": 11602382848,
-                "end_rss": 5193375744,
-                "pixels": "b6e2f7e0e4c1ce8cff72e8e7d9985323a1ff02b1a0b3bd3cedf3200806712bd5"
+                "seconds": 34.301,
+                "peak_private": 13685460992,
+                "peak_rss": 11592171520,
+                "end_rss": 5163663360,
+                "pixels": "007cf4c19ea15916444e56fb79dba471a60641a28f75778ea0214ed0283a055a"
               },
               {
                 "job": 22,
-                "seconds": 22.316,
-                "peak_private": 9658454016,
-                "peak_rss": 5322981376,
-                "end_rss": 5196984320,
-                "pixels": "c6ffce4d09f6216219bfd014dcd4bdb2a12f689ced8d8b2ac295ba73eafda9f2"
+                "seconds": 45.865,
+                "peak_private": 9459036160,
+                "peak_rss": 5249396736,
+                "end_rss": 5027454976,
+                "pixels": "13ba3d9ac88841d06a2709055bbeb630ae186d96712c870e493c3ee91e925596"
               },
               {
                 "job": 24,
-                "seconds": 18.453,
-                "peak_private": 9670672384,
-                "peak_rss": 5323280384,
-                "end_rss": 5056282624,
-                "pixels": "5ecc55705649e4b9c8001c5b1bb4c74c429b55fc0725a136f841198f20cc94e5"
+                "seconds": 37.339,
+                "peak_private": 9460068352,
+                "peak_rss": 5248466944,
+                "end_rss": 5168377856,
+                "pixels": "df5674bdafe866060cc70bd558f8bda083e93deeb2273b03ed06fee603d64d81"
               }
             ]
           },
@@ -1154,33 +1154,33 @@
               "freefield-krea2"
             ],
             "first_job_headroom": {
-              "samples": 2349,
-              "min_available": 19976912896,
-              "min_commit_available": 29134254080
+              "samples": 2601,
+              "min_available": 15074725888,
+              "min_commit_available": 25393647616
             },
             "scenes": [
               {
                 "job": 25,
-                "seconds": 205.074,
-                "peak_private": 31158456320,
-                "peak_rss": 19327418368,
-                "end_rss": 19327291392,
+                "seconds": 226.153,
+                "peak_private": 30691278848,
+                "peak_rss": 19327356928,
+                "end_rss": 19275694080,
                 "pixels": "ec7ed01282c258eb3a38fc1269e2415a46e7688be58c91e6443e73a4dd11ec9a"
               },
               {
                 "job": 26,
-                "seconds": 59.92,
-                "peak_private": 30834245632,
-                "peak_rss": 19327483904,
-                "end_rss": 19305623552,
+                "seconds": 71.987,
+                "peak_private": 30713548800,
+                "peak_rss": 19327410176,
+                "end_rss": 19279245312,
                 "pixels": "b46284a2aa7c870e38dd876e5a2b7ed7348c877f9de8feb8ec7d4ba344ebd1bb"
               },
               {
                 "job": 27,
-                "seconds": 55.722,
-                "peak_private": 30815363072,
+                "seconds": 69.393,
+                "peak_private": 30711533568,
                 "peak_rss": 19327365120,
-                "end_rss": 19260735488,
+                "end_rss": 19103678464,
                 "pixels": "bc272915f84ea17e81c269bc00d8c54649874ed0f6a4cf17ab63f63c5db68576"
               }
             ]
@@ -1190,34 +1190,34 @@
               "freefield-birefnet"
             ],
             "first_job_headroom": {
-              "samples": 578,
-              "min_available": 22361903104,
-              "min_commit_available": 32840593408
+              "samples": 720,
+              "min_available": 17468403712,
+              "min_commit_available": 26998218752
             },
             "scenes": [
               {
                 "job": 29,
-                "seconds": 40.741,
-                "peak_private": 27561938944,
-                "peak_rss": 19327336448,
-                "end_rss": 3288662016,
-                "pixels": "4abf92cfca24edd7e078f2052515f735bff97502ddabe4b54313855189681fc6"
+                "seconds": 49.711,
+                "peak_private": 27469922304,
+                "peak_rss": 19327352832,
+                "end_rss": 3297198080,
+                "pixels": "2cef5c5431f69164fc60cc565f4f735ab10da66d41510ecc8fa892367f19545f"
               },
               {
                 "job": 31,
-                "seconds": 22.05,
-                "peak_private": 11766616064,
-                "peak_rss": 3410989056,
-                "end_rss": 3308339200,
-                "pixels": "eb5301daf8d7e0e34a0663d9a6fc49ee956e5ea5e261b614113a0900c0d63723"
+                "seconds": 38.645,
+                "peak_private": 11628810240,
+                "peak_rss": 3405762560,
+                "end_rss": 3182039040,
+                "pixels": "1be6fcb958d49835bbca7418fabf7e212fd84c9f6abe4f677faa32e1c93e9b34"
               },
               {
                 "job": 33,
-                "seconds": 21.728,
-                "peak_private": 11739123712,
-                "peak_rss": 3409862656,
-                "end_rss": 3332583424,
-                "pixels": "cba9fc1b3fc71cc6eb0b7c63da20f822046cf04533bf92f6e44eebcab71db900"
+                "seconds": 34.052,
+                "peak_private": 11626799104,
+                "peak_rss": 3439222784,
+                "end_rss": 3334561792,
+                "pixels": "f3bee0b20ea80acd427de8355639068bdce4c7aaae296bc7a87c8f91a754d082"
               }
             ]
           },
@@ -1226,34 +1226,34 @@
               "freefield-upscale"
             ],
             "first_job_headroom": {
-              "samples": 671,
-              "min_available": 34374848512,
-              "min_commit_available": 46002331648
+              "samples": 813,
+              "min_available": 30835105792,
+              "min_commit_available": 42010537984
             },
             "scenes": [
               {
                 "job": 35,
-                "seconds": 56.202,
-                "peak_private": 14585786368,
-                "peak_rss": 7738175488,
-                "end_rss": 7635316736,
-                "pixels": "4a8e4d650c382fbb365e26b1035bbd5cc420a23acd22677d433b0556ac3178ed"
+                "seconds": 64.845,
+                "peak_private": 14526050304,
+                "peak_rss": 7782727680,
+                "end_rss": 7535796224,
+                "pixels": "8b84b116bc07ab132ffde37bf2b2b1a615a19886276ad2ffe01afa6baadb1e46"
               },
               {
                 "job": 37,
-                "seconds": 25.097,
-                "peak_private": 14761693184,
-                "peak_rss": 7753752576,
-                "end_rss": 7651409920,
-                "pixels": "69be725e0a1e36b1d44bb71e654777e5509306670e57fd94be4cd0aa1e665c72"
+                "seconds": 43.279,
+                "peak_private": 14696861696,
+                "peak_rss": 7781928960,
+                "end_rss": 7525466112,
+                "pixels": "8a088287965c5fdbacf24a720b98fea2ddf246b3b9bb482c500f01f7a2104c52"
               },
               {
                 "job": 39,
-                "seconds": 24.085,
-                "peak_private": 14851506176,
-                "peak_rss": 7789436928,
-                "end_rss": 7674814464,
-                "pixels": "e4f576af08b2f427638d730467b9c4eba8cc6a858cb53ae162a83943e8454523"
+                "seconds": 44.258,
+                "peak_private": 14845313024,
+                "peak_rss": 7816474624,
+                "end_rss": 7721967616,
+                "pixels": "94e2a6d313b18ba1227570b7351121c0480992d8ccc7ef5f312364bf33c50e2c"
               }
             ]
           },
@@ -1262,33 +1262,33 @@
               "freefield-z-image"
             ],
             "first_job_headroom": {
-              "samples": 1139,
-              "min_available": 25528856576,
-              "min_commit_available": 36131053568
+              "samples": 1175,
+              "min_available": 22103322624,
+              "min_commit_available": 32684343296
             },
             "scenes": [
               {
                 "job": 40,
-                "seconds": 124.894,
-                "peak_private": 23659741184,
-                "peak_rss": 16003678208,
-                "end_rss": 15942791168,
+                "seconds": 149.246,
+                "peak_private": 23863836672,
+                "peak_rss": 15992360960,
+                "end_rss": 15777136640,
                 "pixels": "5e17b952e80622a95907af1fe472bbaa3d174ac6e627b9d68277953b536e2fd7"
               },
               {
                 "job": 41,
-                "seconds": 31.004,
-                "peak_private": 23679430656,
-                "peak_rss": 16024690688,
-                "end_rss": 15929757696,
+                "seconds": 55.395,
+                "peak_private": 23863955456,
+                "peak_rss": 15998914560,
+                "end_rss": 15764914176,
                 "pixels": "e834325660f4fd0962c0d455b2e43ebff85058ca8b28e0a2fe972354c4f16ec3"
               },
               {
                 "job": 42,
-                "seconds": 26.807,
-                "peak_private": 23658905600,
-                "peak_rss": 15998136320,
-                "end_rss": 15942791168,
+                "seconds": 30.132,
+                "peak_private": 23863771136,
+                "peak_rss": 15996579840,
+                "end_rss": 15918841856,
                 "pixels": "f3218893078d21be9833afa4e250846395c373972118fe52f5e049c4616269f3"
               }
             ]
@@ -1299,33 +1299,33 @@
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 4965,
-              "min_available": 26233667584,
-              "min_commit_available": 38422720512
+              "samples": 5544,
+              "min_available": 22288629760,
+              "min_commit_available": 31874760704
             },
             "scenes": [
               {
                 "job": 43,
-                "seconds": 564.843,
-                "peak_private": 20766257152,
-                "peak_rss": 15942803456,
-                "end_rss": 10524917760,
+                "seconds": 685.054,
+                "peak_private": 20726480896,
+                "peak_rss": 15918866432,
+                "end_rss": 10512060416,
                 "pixels": "f7b84cc9937d77410d3e9677bbdce64cbf261e1eeedef0aa61e4500e6de83b0d"
               },
               {
                 "job": 44,
-                "seconds": 435.229,
-                "peak_private": 19651993600,
-                "peak_rss": 10790752256,
-                "end_rss": 10679390208,
+                "seconds": 606.538,
+                "peak_private": 19689975808,
+                "peak_rss": 10783113216,
+                "end_rss": 10691604480,
                 "pixels": "eb9d84a63bdf93248d49a9853570a000acbd374406706d0041735d29eabcb7ea"
               },
               {
                 "job": 45,
-                "seconds": 327.429,
-                "peak_private": 20003794944,
-                "peak_rss": 10780499968,
-                "end_rss": 10539700224,
+                "seconds": 565.837,
+                "peak_private": 19666194432,
+                "peak_rss": 10778484736,
+                "end_rss": 10688950272,
                 "pixels": "b20d0801d14c992aafb0979c476e3d9b4e3d768358e504796c03148615f7b2c8"
               }
             ]
@@ -1336,33 +1336,33 @@
               "freefield-moss-sft"
             ],
             "first_job_headroom": {
-              "samples": 1726,
-              "min_available": 27520925696,
-              "min_commit_available": 39963369472
+              "samples": 1809,
+              "min_available": 26723266560,
+              "min_commit_available": 38653390848
             },
             "scenes": [
               {
                 "job": 46,
-                "seconds": 190.451,
-                "peak_private": 19829780480,
-                "peak_rss": 14597599232,
-                "end_rss": 10264641536,
+                "seconds": 246.328,
+                "peak_private": 19686150144,
+                "peak_rss": 14574153728,
+                "end_rss": 10110828544,
                 "pixels": "71ddf0a94594561da43e927665367e9b67a1c31463f9a1db64af647bb363d519"
               },
               {
                 "job": 47,
-                "seconds": 100.636,
-                "peak_private": 19753934848,
-                "peak_rss": 14205407232,
-                "end_rss": 10272747520,
+                "seconds": 189.975,
+                "peak_private": 19928530944,
+                "peak_rss": 14623858688,
+                "end_rss": 10283692032,
                 "pixels": "35f9e3c444be98acf50361e3a6abdbba007cc13e6409277be4f091935717b2ca"
               },
               {
                 "job": 48,
-                "seconds": 113.703,
-                "peak_private": 19827965952,
-                "peak_rss": 14461669376,
-                "end_rss": 10275627008,
+                "seconds": 140.005,
+                "peak_private": 19790979072,
+                "peak_rss": 14339416064,
+                "end_rss": 10127323136,
                 "pixels": "546db340c68db13691f6701b9c68172bbc51809a56fe04fce59ca4410543a1c0"
               }
             ]
@@ -1372,34 +1372,34 @@
               "flux3-klein"
             ],
             "first_job_headroom": {
-              "samples": 790,
-              "min_available": 30907617280,
-              "min_commit_available": 41767198720
+              "samples": 841,
+              "min_available": 29482414080,
+              "min_commit_available": 38493933568
             },
             "scenes": [
               {
                 "job": 50,
-                "seconds": 71.887,
-                "peak_private": 18751868928,
-                "peak_rss": 10812473344,
-                "end_rss": 10571710464,
-                "pixels": "d96a0f56a880d5d656375e67a1939d920aaff3ecddabe17a309192deea4b0676"
+                "seconds": 84.352,
+                "peak_private": 20038885376,
+                "peak_rss": 10829160448,
+                "end_rss": 10580914176,
+                "pixels": "e063ad637b6d6dd9c682d8fb07dfea97e1e5a5114c3931ec968ac8aba4971ece"
               },
               {
                 "job": 52,
-                "seconds": 82,
-                "peak_private": 20185079808,
-                "peak_rss": 10811523072,
-                "end_rss": 10725384192,
-                "pixels": "f101c6574680565752e64b4cd48695639acd2ec5e333ae769827475a206f1ff2"
+                "seconds": 108.694,
+                "peak_private": 20193378304,
+                "peak_rss": 10814345216,
+                "end_rss": 10720387072,
+                "pixels": "ff44f0c3f09e705b19fc079240c216b944d6db5deabc3a0d6fe38d7461df3e8c"
               },
               {
                 "job": 54,
-                "seconds": 64.774,
-                "peak_private": 18841980928,
-                "peak_rss": 10826862592,
-                "end_rss": 10747305984,
-                "pixels": "d96e4a61f02490de2f20d606071757f102acb209f7d9006b6783d6735b8e2877"
+                "seconds": 127.769,
+                "peak_private": 20194357248,
+                "peak_rss": 10815123456,
+                "end_rss": 10720841728,
+                "pixels": "be117cc3e0025a9ce4f0f83dddd18004d46e6de030cad1557d803091c16fcd5b"
               }
             ]
           }
@@ -1417,31 +1417,29 @@
           "freefield-moss-sft": 3
         },
         "moves": {},
-        "trace": "observer.csv",
-        "maximum_gap_ns": 185754800,
-        "collector_samples": 38769,
-        "collector_maximum_gap_ns": 7500693000,
+        "trace": "samples.csv",
+        "maximum_gap_ns": 848756800,
         "jobs": 33,
-        "samples": 37692,
+        "samples": 45313,
         "end_rss": [
-          11237953536,
-          11123531776,
-          11266134016
+          11099041792,
+          11137761280,
+          11293110272
         ],
         "peak_rss": [
-          11330924544,
-          11369877504,
-          11365158912
+          11340111872,
+          11361202176,
+          11385516032
         ],
         "peak_private": [
-          16252358656,
-          16447328256,
-          16467304448
+          16237088768,
+          18262024192,
+          16554459136
         ],
-        "min_available": 19976912896,
-        "min_commit_available": 29134254080,
-        "max_rss": 19327483904,
-        "elapsed_seconds": 4293.034
+        "min_available": 15074725888,
+        "min_commit_available": 24068354048,
+        "max_rss": 19327410176,
+        "elapsed_seconds": 6022.298
       }
     }
   },
