@@ -222,6 +222,30 @@ class QuantLinear(nn.Module):
         return f"in_features={self.in_features}, out_features={self.out_features}, format={self.format}{rot}"
 
 
+def open_projections(path):
+    from safetensors import safe_open
+
+    return safe_open(str(path), framework="pt", device="cpu", backend="pread")
+
+
+def stream_projections(block, path, weights, open_checkpoint=open_projections):
+    """Read only the active block's original projections and retain its scales and adapters."""
+    forward = block.forward
+
+    def streamed(*args, **kwargs):
+        try:
+            with open_checkpoint(path) as source:
+                for layer, key in weights:
+                    device = layer.scale.device if layer.format == INT8 else "cuda"
+                    layer.weight = nn.Parameter(source.get_tensor(key).to(device), requires_grad=False)
+            return forward(*args, **kwargs)
+        finally:
+            for layer, _ in weights:
+                layer.weight = None
+
+    block.forward = streamed
+
+
 def quantize(model: nn.Module, formats: dict[str, tuple[str, int]]) -> list[str]:
     """Replace each nn.Linear whose `<name>.` prefix is in `formats` (prefix -> (format, ConvRot
     group)) with a QuantLinear of the same shape (on the meta device while the model is empty).

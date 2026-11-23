@@ -6,6 +6,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from PIL import Image
@@ -42,6 +43,110 @@ def test_frozen_panorama_workloads_keep_upstream_megapixel_convention():
         workload = program['workloads'][name]
         assert workload['panorama']['scene']['width'] == erp_height * 2
         assert workload['contract']['size'] == [erp_height * 2, erp_height]
+
+
+def test_freefield_trials_require_only_the_selected_style_or_prompt_writer():
+    m = lab.load_manifest(DOCS / "freefield.manifest.json")
+    cases = {c["id"]: c for c in m["cases"]}
+    styles = {}
+    for case in cases.values():
+        if case["workload"] == "freefield-styles":
+            request = m["workloads"][case["workload"]]["request"] | case.get("request", {})
+            adapter, = [f for f in lab.model_files(m, case) if Path(f).name.startswith("krea2_") and "turbo" not in f]
+            styles[request["style"]] = adapter
+    assert len(styles) == len(set(styles.values())) == 9
+    plain = lab.model_files(m, cases["create-image-default"])
+    expanded = lab.model_files(m, cases["create-image-caption"])
+    assert not any("prompt_upsampler" in f for f in plain)
+    assert any("prompt_upsampler" in f for f in expanded)
+    assert set(plain) < set(expanded)
+
+
+def test_each_freefield_workflow_has_a_distinct_experiment_for_its_baseline():
+    manifest = lab.load_manifest(DOCS / "freefield.manifest.json")
+    for workload in manifest["workloads"]:
+        cases = [c for c in manifest["cases"] if c["workload"] == workload]
+        baseline, = [c for c in cases if c["role"] == "baseline"]
+        candidates = [c for c in cases if c["role"] == "candidate"]
+        assert candidates, workload
+        default = lab.config(manifest, baseline)
+        for candidate in candidates:
+            experiment = lab.config(manifest, candidate)
+            assert any(experiment[key] != default[key] for key in ("request", "env")), candidate["id"]
+
+
+def test_freefield_matte_and_photodump_contracts_inspect_decoded_pixels(tmp_path):
+    from PIL.PngImagePlugin import PngInfo
+
+    m = lab.load_manifest(DOCS / "freefield.manifest.json")
+    matte = m["workloads"]["freefield-remove-bg"]["contract"]
+    batch = m["workloads"]["freefield-photodump"]["contract"]
+    source, output = tmp_path / "source.png", tmp_path / "matte.png"
+    im = Image.new("RGB", (8, 8), "orange")
+    im.save(source)
+    im.putalpha(255)
+    im.save(output)
+    assert any("matte" in p for p in lab.inspect("image", [output], matte, source))
+    im.putpixel((0, 0), (*im.getpixel((0, 0))[:3], 0))
+    im.save(output)
+    assert lab.inspect("image", [output], matte, source) == []
+    im.putpixel((0, 0), (10, 20, 30, 0))
+    im.save(output)
+    assert any("RGB" in p for p in lab.inspect("image", [output], matte, source))
+
+    paths = []
+    for i in range(4):
+        p = tmp_path / f"photo-{i}.png"
+        im.putpixel((1, 1), (i, 140, 255, 255))
+        im.save(p)
+        paths.append(p)
+    assert lab.inspect("image", paths, batch) == []
+    metadata = PngInfo()
+    metadata.add_text("different", "file bytes")
+    im.save(paths[0], pnginfo=metadata)
+    assert any("repeats" in p for p in lab.inspect("image", paths, batch))
+
+
+def test_upscale_trials_check_their_selected_dimensions_and_alpha(tmp_path):
+    source = tmp_path / "source.png"
+    output = tmp_path / "upscaled.png"
+    image = Image.effect_noise((16, 8), 60).convert("RGBA")
+    image.putalpha(image.getchannel("R"))
+    image.save(source)
+    manifest = lab.load_manifest(DOCS / "freefield.manifest.json")
+    configs = {t["config"]["request"]["scale"]: t["config"] for t in lab.trials(manifest)
+               if t["case"]["workload"] == "freefield-upscale"}
+    assert set(configs) == {2, 4}
+    for scale, cfg in configs.items():
+        size = tuple(n * scale for n in image.size)
+        rgb = image.convert("RGB").resize(size)
+        rgb.putalpha(image.getchannel("A").resize(size, Image.Resampling.LANCZOS))
+        rgb.save(output)
+        assert lab.inspect("image", [output], cfg["contract"], source) == []
+        rgb.putalpha(255)
+        rgb.save(output)
+        assert any("alpha" in p for p in lab.inspect("image", [output], cfg["contract"], source))
+        assert any(f"{scale}x" in p for p in lab.inspect("image", [source], cfg["contract"], source))
+
+
+def test_inpaint_contract_checks_the_grown_red_channel_mask(tmp_path):
+    manifest = lab.load_manifest(DOCS / "freefield.manifest.json")
+    contract = manifest["workloads"]["freefield-inpaint"]["contract"]
+    source, mask, output = (tmp_path / f"{name}.png" for name in ("source", "mask", "output"))
+    original = Image.effect_noise((1024, 1024), 50).convert("RGB")
+    original.save(source)
+    brush = Image.new("RGB", original.size, (0, 255, 255))
+    brush.putpixel((40, 40), (128, 0, 0))
+    brush.save(mask)
+    assert "no pixels inside" in lab.inspect("image", [source], contract, source, mask)[0]
+    original.putpixel((48, 40), (255, 0, 0))
+    original.save(output)
+    assert lab.inspect("image", [output], contract, source, mask) == []
+    original.putpixel((48, 41), (255, 0, 0))
+    original.save(output)
+    assert lab.inspect("image", [output], contract, source, mask) == [
+        "output.png: protected pixels changed outside the grown brush mask: 1"
+    ]
 
 
 def test_panorama_inputs_are_hashed_and_refused_if_changed(tmp_path, monkeypatch):
@@ -199,7 +304,7 @@ def test_warmth_reads_the_registry_counters_around_the_job():
 def test_an_image_output_is_held_to_its_contract(tmp_path):
     good, flat = tmp_path / "a.png", tmp_path / "b.png"
     Image.effect_noise((64, 64), 60).convert("RGB").save(good)
-    Image.new("RGB", (64, 32), (90, 90, 90)).save(flat)
+    Image.new("RGB", (64, 32), (255, 90, 0)).save(flat)
     contract = {"kind": "image", "count": 1, "size": [64, 64]}
     assert lab.inspect("image", [good], contract) == []
     problems = lab.inspect("image", [flat], contract)
@@ -1007,6 +1112,25 @@ def test_the_inventory_assigns_every_upstream_item_a_task_and_an_acceptance_case
     for item in inv["panorama"]["nodes"] + inv["panorama"]["capabilities"]:
         assert item["task"] in tasks and item["acceptance"]["observable"], item["id"]
     assert {n["id"] for n in inv["panorama"]["nodes"]} >= {"PanoramaStudio", "PanoramaSeamPrep", "PanoramaCutout"}
+
+    ff = inv["freefield"]
+    creative = {a["id"] for a in ff["apps"]}
+    categories = [app for group in ff["categories"].values() for app in group]
+    assert len(categories) == len(creative) and set(categories) == creative
+    video = [app for group in ff["video_tabs"].values() for app in group]
+    assert len(video) == len(set(video))
+    assert set(video) == {a["id"] for a in apps if a["owner"] == "video"}
+    assert all(a["owner"] == "smoke" for a in inv["smoke"]["freefield"])
+    assert all(p["owner"] == a["owner"] for a in apps for p in a.get("presets", []))
+    preset_steps = {a["id"]: [s["value"] for s in p["sets"] if s["field"] == "steps"]
+                    for a in apps for p in a.get("presets", [])}
+    assert preset_steps == {"camera-moves": [4, 4], "effects": [6]}
+    stages = {a["id"]: a["prerequisite_image"] for a in apps if a.get("prerequisite_image")}
+    assert set(stages) == {
+        "bullet-time-splash", "bullet-time-white", "chameleon", "cinema-video", "cloud-surf",
+        "mixed-media", "morph", "roller-coaster", "volcano-ad",
+    }
+    assert all(s["owner"] == "image" and s["task"] == "impl-flux3-klein" for s in stages.values())
 
 
 def test_the_lock_resolves_every_reference_or_names_its_blocker():

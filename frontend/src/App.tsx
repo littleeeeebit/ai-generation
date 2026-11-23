@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, isTextMode, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
 import { ChoiceCompare } from './comic/ChoiceCompare'
 import { PoseBenchmark } from './comic/PoseBenchmark'
 import { Comics } from './Comics'
 import { Gallery } from './Gallery'
+import type { FreefieldDraft } from './Freefield'
 import { GenerateBar } from './GenerateBar'
 import { Loras } from './Loras'
 import { MaskEditor } from './MaskEditor'
@@ -17,6 +18,7 @@ import { Settings } from './Settings'
 import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
 import { DEVELOPER_VIEWS, NORMAL_VIEWS, VIEW_LABEL, type DeveloperView, type NormalView } from './views'
 const EXTRACTING = { pose: '포즈', depth: '깊이', grey: '선' } as const
+const Freefield = lazy(() => import('./Freefield').then(m => ({ default: m.Freefield })))
 
 /** useState whose value outlives a reload of the tab (Chrome reloaded it as an H3 job pinned its
  * 25 GiB of RAM, phase 9); closing the tab drops it. */
@@ -102,6 +104,8 @@ export default function App() {
   const { data: loraList = [] } = useQuery(lorasQuery)
   // Kept across a reload: a backend restart from Settings reloads the page onto the new backend.
   const [view, setView] = useDraft<NormalView>('view', 'Gallery')
+  const [freefield, setFreefield] = useDraft<FreefieldDraft>('freefield', { id: 'create-image', values: {} })
+  const [opened, setOpened] = useState<Artifact | null>(null)
   // Developer mode swaps the header's list for the measurement screens; each mode keeps its own view.
   const [developer, setDeveloper] = useDraft('developer', false)
   const [devView, setDevView] = useDraft<DeveloperView>('devView', 'PoseBenchmark')
@@ -197,6 +201,11 @@ export default function App() {
   }
   // A stored artifact's own request, in its own pipeline's bar (an upload has none to copy).
   function copy(name: string, params: Values) {
+    if (name.startsWith('freefield.')) {
+      setFreefield({ id: name.slice('freefield.'.length), values: params })
+      setView('Freefield')
+      return
+    }
     if (!schemaOf(name)) return
     const h3Form = name === H3.fl2va ? H3.i2va : name // a last frame is part of H3's Animate
     // The mode's model follows the copied clip: the gallery's Animate and last-frame actions read it.
@@ -347,6 +356,8 @@ export default function App() {
             )}
             </div>
             <Gallery
+              initialArtifact={opened}
+              onConsume={() => setOpened(null)}
               onCopy={copy}
               onRedraw={redraw}
               onSuggest={suggest}
@@ -391,6 +402,12 @@ export default function App() {
               />
             )}
           </div>
+        ) : view === 'Freefield' ? (
+          <Suspense fallback={<p role="status" className="px-4 text-sm">카탈로그 불러오는 중</p>}>
+            <Freefield draft={freefield} setDraft={setFreefield} pipelines={pipelines.data?.map(p => p.name)}
+              missing={missing} onModels={() => setView('Models')}
+              onOpen={a => { setOpened(a); setView('Gallery') }} />
+          </Suspense>
         ) : view === 'Panorama' ? (
           <Panorama onModels={() => setView('Models')} />
         ) : view === 'Comics' ? (

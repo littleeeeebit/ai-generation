@@ -146,9 +146,10 @@ def config(m: dict, case: dict) -> dict:
     """Everything that decides a trial's output; its hash names the trial."""
     w = m["workloads"][case["workload"]]
     return {"pipeline": w["pipeline"], "request": {**w["request"], **case.get("request", {})},
-            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": w["contract"],
+            "env": {**m["baseline_env"], **case.get("env", {})}, "contract": {**w["contract"], **case.get("contract", {})},
             **({"panorama": w["panorama"]} if "panorama" in w else {}),
-            **({"image_fixture": w["image_fixture"]} if "image_fixture" in w else {})}
+            **({"image_fixture": w["image_fixture"]} if "image_fixture" in w else {}),
+            **({"reference_fixtures": w["reference_fixtures"]} if "reference_fixtures" in w else {})}
 
 
 def trials(m: dict, ident: dict | None = None) -> list[dict]:
@@ -187,18 +188,18 @@ def model_files(m: dict, case: dict) -> list[str]:
     return requirements(m, case)["requires"].get("files", [])
 
 
-def file_sha256(path: Path, cache: dict) -> str:
-    """A file's sha256, cached by path, size and modification time (a model is hashed once)."""
-    st = path.stat()
-    key, stamp = str(path.resolve()), [st.st_size, st.st_mtime_ns]
-    if (hit := cache.get(key)) and hit["stamp"] == stamp:
-        return hit["sha256"]
-    h = hashlib.sha256()
+def file_sha256(path: Path, cache: dict | None = None) -> str:
+    """Hash the file in bounded memory, optionally caching model identities across trials."""
+    if cache is not None:
+        st = path.stat()
+        key, stamp = str(path.resolve()), [st.st_size, st.st_mtime_ns]
+        if (hit := cache.get(key)) and hit["stamp"] == stamp:
+            return hit["sha256"]
     with path.open("rb") as f:
-        while chunk := f.read(1 << 24):
-            h.update(chunk)
-    cache[key] = {"stamp": stamp, "sha256": h.hexdigest()}
-    return cache[key]["sha256"]
+        result = hashlib.file_digest(f, "sha256").hexdigest()
+    if cache is not None:
+        cache[key] = {"stamp": stamp, "sha256": result}
+    return result
 
 
 def model_identity(models_dir: Path, rel: str, cache: dict) -> str | None:
@@ -236,6 +237,8 @@ def freeze(m: dict, lock: Path = LOCK, models_dir: Path = ROOT / "models", cache
     for workload in m["workloads"].values():
         if "image_fixture" in workload:
             fixture_bytes(workload["image_fixture"][1])
+        for fixture in workload.get("reference_fixtures", {}).values():
+            fixture_bytes(fixture)
         assets = workload.get("panorama", {}).get("assets", {})
         for fixture in assets.values():
             if "path" in fixture:
@@ -313,6 +316,8 @@ def precheck(case: dict, models_dir: Path, cc: tuple[int, int] | None) -> list[t
     """Every (reason, detail) that keeps a case from running here, found before any GPU work; the
     first is the one its status follows (hardware, then packages, files, then implementation)."""
     req, out = case.get("requires", {}), []
+    if req.get("missing_inputs"):
+        out.append(("blocked-dependency", "Missing benchmark inputs: " + ", ".join(req["missing_inputs"])))
     if (need := req.get("compute_capability")) and cc is not None and cc < tuple(need):
         out.append(("hardware", f"needs compute capability {need[0]}.{need[1]}, this GPU is {cc[0]}.{cc[1]}"))
     if missing := [mod for mod in req.get("modules", []) if importlib.util.find_spec(mod) is None]:
@@ -537,12 +542,43 @@ def green_fill_problem(image, source: Path | None, minimum: float) -> str | None
     return None
 
 
-def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None) -> list[str]:
+def painted_image_problem(image, source, mask, grow):
+    import numpy as np
+    import torch
+    from PIL import Image, ImageOps
+    from scipy.ndimage import binary_dilation
+
+    if source is None or mask is None:
+        return "missing inpaint source or brush mask"
+    with Image.open(source) as original, Image.open(mask) as brush:
+        rgb = ImageOps.exif_transpose(original).convert("RGB")
+        scale = (1024**2 / (rgb.width * rgb.height)) ** .5
+        size = tuple(round(side * scale / 16) * 16 for side in rgb.size)
+        if image.size != size:
+            return f"expected {size} for the scaled inpaint source"
+        source_rgb = np.asarray(rgb.resize(size, Image.Resampling.LANCZOS))
+        red = ImageOps.exif_transpose(brush).convert("RGB").getchannel("R")
+        values = torch.from_numpy(np.array(red)).float()[None, None]
+        selected = torch.nn.functional.interpolate(values, size=size[::-1], mode="bilinear",
+                                                   align_corners=False)[0, 0].numpy() > 0
+    if grow:
+        selected = binary_dilation(selected, iterations=grow)
+    changed = np.any(np.asarray(image.convert("RGB")) != source_rgb, axis=2)
+    if outside := np.count_nonzero(changed & ~selected):
+        return f"protected pixels changed outside the grown brush mask: {outside}"
+    if not np.any(changed & selected):
+        return "the requested edit changed no pixels inside the brush mask"
+    return None
+
+
+def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = None,
+            mask: Path | None = None) -> list[str]:
     """What breaks the workload's output contract; empty when it holds."""
     import numpy as np
-    from PIL import Image
+    from PIL import Image, ImageStat
 
     problems = []
+    images_seen = set()
     if len(paths) != contract.get("count", 1):
         problems.append(f"{len(paths)} outputs, contract {contract.get('count', 1)}")
     for p in paths:
@@ -551,10 +587,42 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
             continue
         if kind == "image":
             with Image.open(p) as im:
-                size, arr = im.size, np.asarray(im.convert("RGB"), np.float32)
+                size = im.size
+                color = im.convert("RGBA" if "foreground_alpha_from" in contract else "RGB")
+                deviation = max(ImageStat.Stat(color).stddev)
+                if contract.get("distinct_images"):
+                    pixels = (size, hashlib.sha256(im.convert("RGBA").tobytes()).digest())
+                    if pixels in images_seen:
+                        problems.append(f"{p.name}: repeats another output image")
+                    images_seen.add(pixels)
+                if "foreground_alpha_from" in contract:
+                    alpha = im.getchannel("A").getextrema() if im.mode == "RGBA" else None
+                    if im.format != "PNG" or alpha is None or not alpha[0] < 128 <= alpha[1]:
+                        problems.append(f"{p.name}: expected an RGBA PNG with a foreground matte")
+                    if source is None:
+                        problems.append(f"{p.name}: missing source image for foreground matte")
+                    else:
+                        with Image.open(source) as original:
+                            if size != original.size or not np.array_equal(np.asarray(color)[:, :, :3], np.asarray(original.convert("RGB"))):
+                                problems.append(f"{p.name}: source dimensions or RGB pixels changed")
                 if "min_green_fill" in contract:
                     if problem := green_fill_problem(im, source, contract["min_green_fill"]):
                         problems.append(f"{p.name}: {problem}")
+                if "painted_source" in contract:
+                    if problem := painted_image_problem(im, source, mask, contract["grow_px"]):
+                        problems.append(f"{p.name}: {problem}")
+                if "scaled_alpha_from" in contract:
+                    if source is None:
+                        problems.append(f"{p.name}: missing upscale source")
+                    else:
+                        with Image.open(source) as original:
+                            expected = tuple(n * contract["scale"] for n in original.size)
+                            if size != expected:
+                                problems.append(f"{p.name}: expected {expected} at {contract['scale']}x")
+                            else:
+                                alpha = original.convert("RGBA").getchannel("A").resize(expected, Image.Resampling.LANCZOS)
+                                if im.mode != "RGBA" or im.getchannel("A").tobytes() != alpha.tobytes():
+                                    problems.append(f"{p.name}: source alpha changed during upscale")
                 if contract.get("continuous_wrap") and im.width > 1:
                     matte = Image.new("RGBA", size, (128, 128, 128, 255))
                     matte.alpha_composite(im.convert("RGBA"))
@@ -596,15 +664,15 @@ def inspect(kind: str, paths: list[Path], contract: dict, source: Path | None = 
                         elif held is not None and np.abs(rgb - held).mean() > 1:
                             problems.append(f"{p.name}: held pose changed on frame {i}")
                             break
-            arr = np.stack(video_frames(p, 4)).astype(np.float32)
+            deviation = float(np.stack(video_frames(p, 4)).std())
         if "size" in contract and list(size) != contract["size"]:
             problems.append(f"{p.name}: {size[0]}x{size[1]}, contract {contract['size'][0]}x{contract['size'][1]}")
         if "aspect" in contract and abs(size[0] / size[1] - contract["aspect"]) > 0.02 * contract["aspect"]:
             problems.append(f"{p.name}: aspect {size[0] / size[1]:.3f}, contract {contract['aspect']:.3f}")
         if "megapixels" in contract and abs(size[0] * size[1] / 1024**2 / contract["megapixels"] - 1) > 0.15:
             problems.append(f"{p.name}: {size[0] * size[1] / 1024**2:.2f} MP, contract {contract['megapixels']}")
-        if float(arr.std()) <= 2.0:
-            problems.append(f"{p.name}: uniform output (std {arr.std():.2f})")
+        if deviation <= 2.0:
+            problems.append(f"{p.name}: uniform output (std {deviation:.2f})")
     return problems
 
 
@@ -964,11 +1032,12 @@ def scratch_models() -> Path:
         link = models / kind.name
         if kind.is_dir() and kind.name not in ("loras", ".downloads") and not link.exists():
             subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(kind)], check=True, capture_output=True)
-    code = DATA / "vendor/moge3"
-    code.parent.mkdir(parents=True, exist_ok=True)
-    if not code.exists() and (ROOT / "vendor/moge3").is_dir():
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(code), str(ROOT / "vendor/moge3")],
-                       check=True, capture_output=True)
+    vendor = DATA / "vendor"
+    vendor.mkdir(parents=True, exist_ok=True)
+    for name in ("moge3", "seedvr2"):
+        source, link = ROOT / "vendor" / name, vendor / name
+        if source.is_dir() and not link.exists():
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(source)], check=True, capture_output=True)
     return models
 
 
@@ -1338,6 +1407,8 @@ class Run:
                     from image_benchmark import bind_image
                     request = json.loads(json.dumps(request))
                     bind_image(request, field, upload_fixture(fixture))
+                    for field, reference in cfg.get("reference_fixtures", {}).items():
+                        bind_image(request, field, upload_fixture(reference))
                 job = submit_panorama(cfg) if "panorama" in cfg else http(
                     "/jobs", {"pipeline": cfg["pipeline"], "request": request}, timeout=600)
             except urllib.error.HTTPError as e:
@@ -1385,13 +1456,18 @@ class Run:
             return row
         kind, paths, ids = self.outputs(job_id)
         row["artifacts"], row["files"] = ids, [str(p.relative_to(self.dir)) for p in paths]
-        reference = None
-        if "min_green_fill" in cfg["contract"]:
-            source_id = int(json.loads(job["request_json"])["source"])
-            reference = self.dir / "outputs" / f"reference-{source_id}.png"
-            reference.write_bytes(http(f"/artifacts/{source_id}/file"))
-            row["reference"] = str(reference.relative_to(self.dir))
-        if problems := inspect(kind, paths, cfg["contract"], reference):
+        contract = cfg["contract"]
+        reference_field = (contract.get("foreground_alpha_from") or contract.get("scaled_alpha_from") or contract.get("painted_source")
+                           or ("source" if "min_green_fill" in contract else None))
+        inputs = {}
+        for name, field in (("reference", reference_field), ("mask", contract.get("paint_mask"))):
+            if field:
+                source_id = int(json.loads(job["request_json"])[field])
+                path = self.dir / "outputs" / f"{name}-{source_id}.png"
+                path.write_bytes(http(f"/artifacts/{source_id}/file"))
+                inputs[name] = path
+                row[name] = str(path.relative_to(self.dir))
+        if problems := inspect(kind, paths, contract, inputs.get("reference"), inputs.get("mask")):
             row["reason"], row["contract"] = "contract", problems
         else:
             row["reason"] = None
@@ -1567,6 +1643,7 @@ def summarise(rows: list[dict], m: dict, diff=None, ident: dict | None = None) -
                 "process_shared_peak_gib": host.get("process_shared_peak_gib"),
                 "job": a.get("job"), "artifacts": a.get("artifacts"), "files": a.get("files"),
                 **({"reference": a["reference"]} if a.get("reference") else {}),
+                **({"mask": a["mask"]} if a.get("mask") else {}),
                 **({"browser": a["browser"]} if a.get("browser") else {})}
 
     table = []
@@ -1714,6 +1791,11 @@ def main() -> None:
     ap.add_argument("--manifest", type=Path, default=MANIFEST)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("freeze")
+    inspect_cmd = sub.add_parser("inspect", help="Check saved outputs against a manifest case")
+    inspect_cmd.add_argument("--case", required=True)
+    inspect_cmd.add_argument("--source", type=Path)
+    inspect_cmd.add_argument("--mask", type=Path)
+    inspect_cmd.add_argument("outputs", nargs="+", type=Path)
     r = sub.add_parser("run")
     r.add_argument("--run", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
     r.add_argument("--only", help="comma-separated case ids")
@@ -1726,6 +1808,15 @@ def main() -> None:
     if args.cmd == "freeze":
         lock = freeze(load_manifest(args.manifest), lock=lock_path)
         print(f"frozen: {len(lock['trials'])} trials, manifest {lock['manifest_sha256'][:12]}")
+    elif args.cmd == "inspect":
+        manifest = load_manifest(args.manifest)
+        case = next((c for c in manifest["cases"] if c["id"] == args.case), None)
+        if case is None:
+            ap.error(f"Unknown case {args.case!r}")
+        contract = config(manifest, case)["contract"]
+        if problems := inspect(contract["kind"], args.outputs, contract, args.source, args.mask):
+            raise SystemExit("\n".join(problems))
+        print(f"{args.case}: {len(args.outputs)} outputs passed")
     elif args.cmd == "run":
         print(f"run {args.run}", flush=True)
         from image_benchmark import expand_lab, prepare, lab_inputs, run_folder, SCENES
@@ -1736,9 +1827,14 @@ def main() -> None:
             template = check_frozen(m, lock_path)
             if differences := check_identity(m, template, ROOT / "models"):
                 raise SystemExit("Frozen inputs changed: " + ", ".join(differences))
-            video = any(asset.get("generated") == "video" for w in m["workloads"].values()
-                        for asset in w.get("panorama", {}).get("assets", {}).values())
-            recipes = args.scenes or (DOCS / "video-character-scenes.json" if video else SCENES)
+            panorama_video = any(asset.get("generated") == "video" for w in m["workloads"].values()
+                                 for asset in w.get("panorama", {}).get("assets", {}).values())
+            video_stage = any(m["workloads"][c["workload"]].get("video_input") for c in m["cases"]
+                              if not only or c["id"] in only)
+            walking = DOCS / "video-character-scenes.json"
+            recipes = args.scenes or (walking if panorama_video or video_stage else SCENES)
+            # A still-only scene set can run every image case; expand_lab records its missing clip per stage.
+            video = panorama_video or (video_stage and json.loads(recipes.read_bytes()) == json.loads(walking.read_bytes()))
             folder, rows = prepare(args.run, recipes, video=video)
             m = expand_lab(m, folder, rows)
             lock_path = folder / f"lab-{template['manifest_sha256'][:12]}.lock.json"

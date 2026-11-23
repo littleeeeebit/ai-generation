@@ -133,6 +133,7 @@ class ModelInfo(BaseModel):
     residency: Literal["gpu", "ram", "disk"] | None  # None: not held by the model registry
     resident: str | None  # the name POST /models/{name}/unload takes
     fetch: str | None  # the command that gets what is missing
+    downloadable: bool = False
 
 
 class ComicDependency(BaseModel):
@@ -147,6 +148,10 @@ class ComicInstallation(BaseModel):
     downloaded: int
     total: int | None
     error: str | None
+
+
+class ModelDownloadState(ComicInstallation):
+    status: Literal["idle", "downloading", "validating", "cancelling", "cancelled", "ready", "failed"]
 
 
 class ComicDependencies(BaseModel):
@@ -330,6 +335,7 @@ def create_app(
     expander = expander or Expander(settings)
     tagger = tagger or Tagger(settings.tagger_dir)
     installer = comic_dependencies.Installer(settings.models_dir)
+    downloads: dict[str, comic_dependencies.ModelDownload] = {}
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -348,6 +354,9 @@ def create_app(
         try:
             yield
         finally:
+            for transfer in downloads.values():
+                transfer.cancel()
+            await asyncio.gather(*(d.task for d in downloads.values() if d.task is not None))
             if installer.task is not None:
                 await installer.task
             await runner.stop()
@@ -499,7 +508,7 @@ def create_app(
         request: Request,
         file: UploadFile,
         # control: a sketch drawn in the app, for the `any` control
-        kind: Literal["image", "mask", "control", "video"] = Form("image"),
+        kind: Literal["image", "mask", "control", "video", "rgba", "red-mask"] = Form("image"),
         parent: int | None = Form(None),  # a mask or sketch: the image it was drawn on
     ):
         if kind == "video":
@@ -509,10 +518,11 @@ def create_app(
         data = await file.read(storage.UPLOAD_BYTES + 1)
         if len(data) > storage.UPLOAD_BYTES:
             raise HTTPException(422, f"file over {storage.UPLOAD_BYTES // 1024**2} MB")
+        artifact_kind = {"rgba": "image", "red-mask": "mask"}.get(kind, kind)
         parents = []
         if parent is not None:
             p = store(request).get(Artifact, parent)
-            if kind == "image" or p is None or p.kind != "image":
+            if artifact_kind == "image" or p is None or p.kind != "image":
                 raise HTTPException(422, "parent must name an image, and only for a mask or sketch")
             parents = [parent]
         try:
@@ -527,10 +537,10 @@ def create_app(
             seed=None,
             params=params,
             parents=parents,
-            kind=kind,
+            kind=artifact_kind,
         )
         art, found_tags = await request.app.state.queue.upload(out)
-        prompt = tagger_mod.to_prompt(found_tags) if kind == "image" and found_tags is not None else None
+        prompt = tagger_mod.to_prompt(found_tags) if artifact_kind == "image" and found_tags is not None else None
         return {"artifact": art, "suggested_prompt": prompt}
 
     async def upload_video(request: Request, file: UploadFile) -> dict:
@@ -754,6 +764,25 @@ def create_app(
     async def list_models():
         local = await asyncio.to_thread(expander.status)
         return await asyncio.to_thread(catalogue.report, settings, engine.status(), local["local"]["models"])
+
+    def freefield_download(name: str):
+        if name not in catalogue.FREEFIELD_DOWNLOADS:
+            raise HTTPException(404, "Unknown Freefield model")
+        if name not in downloads:
+            downloads[name] = comic_dependencies.ModelDownload(settings.models_dir, name)
+        return downloads[name]
+
+    @app.post("/models/{name}/download", response_model=ModelDownloadState)
+    async def start_model_download(name: str):
+        return freefield_download(name).start()
+
+    @app.get("/models/downloads", response_model=dict[str, ModelDownloadState])
+    async def model_downloads():
+        return {name: d.state() for name, d in downloads.items()}
+
+    @app.delete("/models/{name}/download", response_model=ModelDownloadState)
+    async def cancel_model_download(name: str):
+        return freefield_download(name).cancel()
 
     @app.post("/models/{name}/unload", response_model=dict[str, str])
     async def unload_model(name: str, request: Request):

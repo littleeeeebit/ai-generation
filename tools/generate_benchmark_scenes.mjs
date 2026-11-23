@@ -75,9 +75,12 @@ async function run(name, pipeline, prompt, parent) {
   if (!record) {
     await page.goto('http://localhost:5173')
     if (parent) {
+      // Gallery tiles can appear before the generation schemas are ready.
+      await page.getByRole('button',{name:'생성',exact:true}).waitFor()
       await page.getByRole('button',{name:'그림 '+parent+' 열기',exact:true}).click()
       await page.getByRole('button',{name:video?'움직이기':'다시 그리기',exact:true}).click()
       if (video) await page.getByRole('radio',{name:'H3',exact:true}).click()
+      await page.locator('form').getByText((video?'첫 프레임 ':'')+'#'+parent,{exact:true}).waitFor()
     } else {
       await page.getByRole('radio',{name:'MOSS Base',exact:true}).click()
     }

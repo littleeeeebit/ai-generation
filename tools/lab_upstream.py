@@ -248,7 +248,9 @@ OUTPUT_CHECK = {"image": "a decodable image, not uniform (pixel std > 2)",
 def app_tasks(a: dict) -> list[str]:
     if a["id"] in AUX:
         return [AUX[a["id"]]]
-    files = " ".join(m["file"] for m in a["models"] if m["phase"].startswith("denoise") and m["dir"] != "loras")
+    # Mixed-media graphs also load still-image denoisers in the auxiliary phase.
+    files = " ".join(m["file"] for m in a["models"] if m["dir"] == "diffusion_models" or
+                     (m["phase"].startswith("denoise") and m["dir"] != "loras"))
     tasks = [t for key, t, _ in FAMILIES if key in files]
     return list(dict.fromkeys(tasks)) or (["impl-smoke"] if not a["models"] else ["unassigned"])
 
@@ -265,9 +267,439 @@ def app_kind(a: dict) -> str:
 
 def acceptance(a: dict) -> dict:
     kinds = sorted({o["type"] for o in a["outputs"]})
-    return {"inputs": a["test"], "expect": [{"type": k, "check": OUTPUT_CHECK.get(k, "a non-empty output")} for k in kinds],
+    checks = dict(OUTPUT_CHECK)
+    if a["id"] == "smoke":
+        checks["image"] = "a solid RGB image at the requested width, height and color"
+    elif a["id"] == "smoke-invert":
+        checks["image"] = "same size as the input, with every RGB channel inverted"
+    elif a["id"] == "photodump":
+        checks["image"] = "four separate photos in the selected aesthetic and scene order"
+    elif a["id"] == "remove-bg":
+        checks["image"] = "an RGBA PNG preserving source colors with a foreground alpha matte"
+    return {"inputs": a["test"], "expect": [{"type": k, "check": checks.get(k, "a non-empty output")} for k in kinds],
             "observable": f"run {a['id']} in the studio with these inputs and seed 1; the job ends done and returns "
                           + " and ".join(kinds) + " passing the checks"}
+
+
+def freefield_groups(name: str) -> dict[str, list[str]]:
+    """Read the pinned frontend's ordered catalogue lists as data."""
+    source = (tree("freefield") / "web/js/catalog.js").read_text(encoding="utf-8")
+    block = source.split(f"export const {name} = [", 1)[1].split("\n];", 1)[0]
+    return {group: json.loads(ids) for group, ids in
+            re.findall(r'\{ id: "([^"]+)", apps: (\[[^\]]*\]) \}', block)}
+
+
+def flux_reference_edit(app: dict) -> dict | None:
+    if app["id"] == "upscale":
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        assert graph["66:54"]["inputs"]["steps"] == 1 and graph["66:59"]["inputs"]["color_correction_method"] == "none"
+        return {"engine": "seedvr2", "references": ["image"], "steps": 1}
+    if app["id"] in ("styles", "style-reference"):
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        gen = graph["30:16"]["inputs"]
+        enhancement = {k.removeprefix("sampling_mode."): v for k, v in gen.items() if k.startswith("sampling_mode.")}
+        enhancement.update(max_length=gen["max_length"], instruction=graph["30:18"]["inputs"]["value"])
+        edit = {"engine": "krea2", "references": [], "steps": 8, "prompt": None, "prompt_field": "prompt",
+                "enhancement": enhancement}
+        if app["id"] == "styles":
+            control = next(c for c in app["inputs"] if c["id"] == "style")
+            edit["styles"] = {o["value"]: "freefield-" + Path(o["sets"][0]["value"]).stem for o in control["options"]}
+        else:
+            edit.update(references=["style"], style_adapter="freefield-" + Path(graph["30:15"]["inputs"]["lora_name"]).stem)
+        return edit
+    if app["id"] == "z-image":
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        sampler = graph["57:3"]["inputs"]
+        assert (sampler["sampler_name"], sampler["scheduler"], sampler["cfg"], graph["57:11"]["inputs"]["shift"]) == (
+            "res_multistep", "simple", 1, 3)
+        return {"engine": "z-image", "references": [], "prompt": None, "prompt_field": "prompt"}
+    if app["id"] in ("create-image", "moss-image"):
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        gen = graph["18:11"]["inputs"]
+        writer = {k.removeprefix("sampling_mode."): v for k, v in gen.items() if k.startswith("sampling_mode.")}
+        writer.update(system=graph["18:14"]["inputs"]["value"], max_length=gen["max_length"])
+        if app["id"] == "create-image":
+            edit = flux_text_workflow(app, graph)
+        else:
+            assert graph["18:24"]["inputs"]["switch"] is False
+            edit = {"engine": "moss", "references": [], "prompt_field": "prompt", "prompt": None}
+        edit["writer"] = writer
+        return edit
+    if app["id"] in ("angles", "shots", "whats-next", "relight", "zooms"):
+        graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+        sampler = graph["10:3"]["inputs"]
+        assert (sampler["steps"], sampler["cfg"], sampler["sampler_name"], sampler["scheduler"],
+                graph["10:66"]["inputs"]["shift"]) == (4, 1, "euler", "simple", 3)
+        second = graph["10:118"]["inputs"]
+        assert second["model"] == ["10:89", 0]
+        field, binding = next((c["id"], b) for c in app["inputs"] for b in c.get("bind", [])
+                              if (b["node"], b["field"]) == ("15", "value"))
+        return {"engine": "qwen2509", "references": ["image"], "steps": sampler["steps"],
+                "adapter": "freefield-" + Path(second["lora_name"]).stem.lower(),
+                "strength": second["strength_model"], "prefix": graph["14"]["inputs"]["string_a"],
+                "prompt_field": field, "prompt": binding["template"]}
+    if app["section"] != "image" or app["pack"] != "image-flux3":
+        return None
+    graph = read_json(tree("freefield") / "apps" / app["id"] / app["workflow"])
+    kinds = {node["class_type"] for node in graph.values()}
+    if app["id"] in ("inpaint", "expand-image", "face-swap"):
+        controls = {control["id"]: control for control in app["inputs"]}
+        field = "instruction" if app["id"] == "inpaint" else "details"
+        edit = {"references": [c["id"] for c in app["inputs"] if c["type"] == "image"],
+                "prompt": controls[field]["bind"][0]["template"], "prompt_field": field}
+        if app["id"] == "face-swap":
+            assert graph["fm_find"]["inputs"]["detector_variant"] == "both" and graph["fm_mask"]["inputs"]["regions"] == "all"
+            edit["face_model"] = "freefield-" + Path(graph["fm_model"]["inputs"]["model_name"]).stem
+        elif field == "instruction":
+            edit["grow"] = graph["ip_grow"]["inputs"]["expand"]
+        else:
+            edit["padding"] = {}
+            for option in controls["direction"]["options"]:
+                pad = {s["field"]: s["value"] for s in option["sets"] if s["node"] == "op_pad"}
+                edit["padding"][option["value"]] = [pad[k] for k in ("left", "top", "right", "bottom")]
+            edit["feather"] = graph["op_pad"]["inputs"]["feathering"]
+            blur = graph["op_blur"]["inputs"]
+            edit["blur"] = [blur["blur_radius"], blur["sigma"]]
+        return edit
+    if kinds == {"CLIPLoader", "CLIPTextEncode", "EmptyFlux2LatentImage", "KSampler", "LatentUpscaleBy",
+                 "PreviewAny", "PrimitiveStringMultiline", "SaveImage", "UNETLoader", "VAEDecode", "VAELoader"}:
+        return flux_text_workflow(app, graph)
+    edit_nodes = {
+        "CLIPLoader", "CLIPTextEncode", "ConditioningZeroOut", "KSampler", "LoadImage", "ReferenceMultiLatent",
+        "SaveImage", "UNETLoader", "VAEDecode", "VAELoader",
+    }
+    if kinds not in (edit_nodes, edit_nodes | {"EmptyFlux2LatentImage", "LatentUpscaleBy"},
+                     edit_nodes | {"EmptyFlux2LatentImage", "ImageBatch"}):
+        return None
+    sampler = graph["7"]["inputs"]
+    reference = graph["17"]["inputs"]
+    if (sampler["cfg"], sampler["denoise"], sampler["sampler_name"], sampler["scheduler"],
+        reference["resolution"], reference["resolution.megapixels"]) != (
+        1, 1, "euler", "simple", "resize", 1
+    ):
+        raise ValueError(f"Changed reference sampling graph in {app['id']}")
+    bindings = {(b["node"], b["field"]): (control["id"], b)
+                for control in app["inputs"] for b in control.get("bind", [])}
+    ids = [bindings[(reference[key][0], "image")][0] for key in sorted(reference) if key.startswith("images.image")]
+    edit = {"references": ids}
+    if "ImageBatch" in kinds:
+        control = next(c for c in app["inputs"] if c["id"] == "aesthetic")
+        edit["aesthetics"] = {}
+        # Walk backward from SaveImage to retain the output order of the nested batches.
+        nodes = [graph["9"]["inputs"]["images"][0]]
+        while graph[nodes[0]]["class_type"] == "ImageBatch":
+            pair = graph[nodes.pop(0)]["inputs"]
+            nodes[:0] = [pair["image1"][0], pair["image2"][0]]
+        encoders = []
+        for decode in nodes:
+            sample = graph[graph[decode]["inputs"]["samples"][0]]["inputs"]
+            ref = graph[sample["positive"][0]]["inputs"]
+            encoders.append(ref["positive"][0])
+        for option in control["options"]:
+            prompts = {s["node"]: s["value"] for s in option["sets"] if s["field"] == "text"}
+            edit["aesthetics"][option["value"]] = [prompts[n] for n in encoders]
+    else:
+        field, binding = bindings[("4", "text")]
+        edit.update(prompt=binding.get("template"), prompt_field=field)
+    if sampler["latent_image"] == ["ff_size", 0]:
+        size = graph["ff_size"]["inputs"]
+        edit["output_size"] = [size["width"], size["height"]]
+    elif sampler["latent_image"] == ["ff_res", 0]:
+        aspect = next(c for c in app["inputs"] if c["id"] == "aspect")
+        edit["sizes"] = {}
+        for option in aspect["options"]:
+            size = {s["field"]: s["value"] for s in option["sets"] if s["node"] == "ff_size"}
+            edit["sizes"][option["value"]] = [size["width"], size["height"]]
+    elif sampler["latent_image"] != ["17", 2]:
+        raise ValueError(f"Unknown FLUX output dimensions in {app['id']}")
+    return edit
+
+
+def flux_text_workflow(app, graph, prefix=""):
+    sampler = graph[prefix + "18:7"]["inputs"]
+    assert (sampler["sampler_name"], sampler["cfg"], sampler["scheduler"], sampler["denoise"]) == ("er_sde", 1, "simple", 1)
+    bindings = {(b["node"], b["field"]): (c["id"], b) for c in app["inputs"] for b in c.get("bind", [])}
+    field, binding = bindings[(prefix + "18:17", "value")]
+    info = {"references": [], "prompt_field": field, "prompt": binding["template"], "sampler": sampler["sampler_name"]}
+    if (prefix + "18:7", "steps") not in bindings:
+        info["steps"] = sampler["steps"]
+    aspect = next(c for c in app["inputs"] if c["id"] == "aspect")
+    info["sizes"] = {}
+    for option in aspect["options"]:
+        size = {s["field"]: s["value"] for s in option["sets"] if s["node"] == prefix + "18:6"}
+        info["sizes"][option["value"]] = [size["width"], size["height"]]
+    return info
+
+
+def freefield_owner(a: dict) -> dict:
+    owner = a["section"]
+    if owner == "utility":
+        owner = "video" if any(o["type"] == "video" for o in a["outputs"]) else "smoke"
+    controls = []
+    for input_ in a["inputs"]:
+        control = {k: v for k, v in input_.items() if k not in ("bind", "options")}
+        if "options" in input_:
+            control["options"] = [{"label": o["label"], "value": o["value"]} for o in input_["options"]]
+        controls.append(control)
+    result = {"owner": owner, "pack": a["pack"], "summary": a["summary"], "inputs": controls}
+    if edit := flux_reference_edit(a):
+        result["reference_edit"] = edit
+    if a.get("modes"):
+        result["modes"] = a["modes"]
+    if a.get("presets"):
+        result["presets"] = [{**p, "owner": owner} for p in a["presets"]]
+    if owner == "video" and "impl-flux3-klein" in app_tasks(a):
+        graph = read_json(tree("freefield") / "apps" / a["id"] / a["workflow"])
+        # The still decode feeding the video graph is also the hand-off for its native port.
+        [decode] = [k for k, n in graph.items() if n["class_type"] == "VAEDecode"
+                    and k.startswith(("edit:", "still:"))]
+        result["prerequisite_image"] = {"owner": "image", "task": "impl-flux3-klein", "output_node": decode}
+        if decode == "edit:8":
+            result["prerequisite_image"]["workflow"] = prerequisite_edit(a, graph, controls)
+        else:
+            assert decode == "still:18:8"
+            edit = flux_text_workflow(a, graph, "still:")
+            used = set(re.findall(r"\{(\w+)\}", edit["prompt"])) | {"seed", "aspect"}
+            result["prerequisite_image"]["workflow"] = {
+                "id": a["id"] + "-still", "inputs": [c for c in controls if c["id"] in used],
+                "models": stage_models(a, graph, "still:18:"), "reference_edit": edit,
+            }
+    return result
+
+
+def prerequisite_edit(app, graph, controls):
+    sampler = graph[graph["edit:8"]["inputs"]["samples"][0]]["inputs"]
+    reference = graph[sampler["positive"][0]]["inputs"]
+    assert sampler["sampler_name"] == "euler" and sampler["cfg"] == 1 and sampler["latent_image"] == ["edit:17", 2]
+    source = reference["images.image0"][0]
+    first_frame = graph[source]["class_type"] == "ImageFromBatch"
+    if first_frame:
+        assert graph[source]["inputs"]["batch_index"] == 0
+        components = graph[source]["inputs"]["image"][0]
+        source = graph[components]["inputs"]["video"][0]
+    bindings = {(b["node"], b["field"]): (c["id"], b) for c in app["inputs"] for b in c.get("bind", [])}
+    media = bindings[(source, "file" if first_frame else "image")][0]
+    prompt = graph[reference["positive"][0]]["inputs"]["text"]
+    edit = {"references": [media], "steps": sampler["steps"]}
+    used = {media}
+    if first_frame:
+        edit["first_frame"] = True
+        concat = graph[prompt[0]]["inputs"]
+        prefix = graph[concat["string_a"][0]]["inputs"]
+        detail = bindings[(concat["string_b"][0], "value")][0]
+        style = next(c for c in app["inputs"] if any(
+            s["node"] == prefix["string_b"][0] for o in c.get("options", []) for s in o.get("sets", [])))
+        edit["selector"] = style["id"]
+        edit["prompt_options"] = {
+            o["value"]: prefix["string_a"] + prefix["delimiter"] + next(
+                s["value"] for s in o["sets"] if s["node"] == prefix["string_b"][0]
+            ) + concat["delimiter"] + "{" + detail + "}" for o in style["options"]
+        }
+        used.update((detail, style["id"]))
+    else:
+        key = (reference["positive"][0], "text")
+        edit["prompt"] = bindings.get(key, (None, {}))[1].get("template", prompt)
+        used.update(re.findall(r"\{(\w+)\}", edit["prompt"]))
+        for c in app["inputs"]:
+            options = {o["value"]: s["value"] for o in c.get("options", []) for s in o.get("sets", [])
+                       if (s["node"], s["field"]) == key}
+            if options:
+                edit.update(selector=c["id"], prompt_options=options)
+                used.add(c["id"])
+    if ("edit:7", "seed") in bindings:
+        used.add(bindings["edit:7", "seed"][0])
+    else:
+        edit["fixed_seed"] = sampler["seed"]
+    return {"id": app["id"] + "-still", "inputs": [c for c in controls if c["id"] in used],
+            "models": stage_models(app, graph, "edit:"), "reference_edit": edit}
+
+
+def stage_models(app, graph, prefix):
+    files = {graph[prefix + n]["inputs"][key] for n, key in (("1", "unet_name"), ("2", "clip_name"), ("3", "vae_name"))}
+    models = [m for m in app["models"] if Path(m["file"]).name in files]
+    if len(models) != len(files):
+        raise ValueError(f"Unresolved FLUX stage models in {app['id']}")
+    return models
+
+
+def freefield_assets() -> dict:
+    lock = read_json(DOCS / "lock.json")
+    pin = next(u for u in lock["upstreams"] if u["name"] == "freefield")
+    if pin["commit"] != UPSTREAMS["freefield"][1]:
+        raise ValueError("Freefield model lock and catalogue revisions disagree")
+    locked = {(m["repo"], m["file"]): m for m in lock["models"]}
+    assets = {}
+    for app in freefield_image_workflows():
+        for model in app["models"]:
+            repo, file = model["repo"], model["file"]
+            m = locked[repo, file]
+            name = Path(file).stem.lower()
+            asset = assets.setdefault(name, {
+                "repo": repo, "revision": m["revision"], "file": file, "sha256": m["lfs_sha256"],
+                "required_by": [], "optional_for": [],
+            })
+            # Krea and Qwen publish the same VAE bytes in different repositories.
+            if not asset["sha256"] or asset["sha256"] != m["lfs_sha256"]:
+                raise ValueError(f"Different model bytes for {name}")
+            asset["optional_for" if model.get("optional") else "required_by"].append(app["id"])
+    return dict(sorted(assets.items()))
+
+
+def freefield_image_workflows():
+    for app in freefield_apps():
+        if app["section"] == "image":
+            yield app
+        elif app["section"] == "video" and "impl-flux3-klein" in app_tasks(app):
+            stage = freefield_owner(app)["prerequisite_image"].get("workflow")
+            if stage:
+                fields = {c["id"] for c in stage["inputs"]}
+                yield {**stage, "section": "image", "pack": app["pack"],
+                       "test": {k: v for k, v in app["test"].items() if k in fields}}
+
+
+def freefield_manifest() -> dict:
+    """Build one native lab baseline per still workflow with available input roles."""
+    sys.path.insert(0, str(ROOT / "backend"))
+    from studio.engine.catalogue import ENTRIES, FREEFIELD_SHARED
+
+    workloads, cases = {}, []
+    for app in freefield_image_workflows():
+        name = app["id"]
+        controls = {i["id"]: i for i in app["inputs"]}
+        images = [field for field, i in controls.items() if i["type"] == "image"]
+        videos = [field for field, i in controls.items() if i["type"] == "video"]
+        request = {k: v for k, v in app["test"].items() if k not in images + videos}
+        if "seed" in controls:
+            request["seed"] = 1
+        files = []
+        style_files = {}
+        caption_files = []
+        for model in app["models"]:
+            stem = Path(model["file"]).stem.lower()
+            entry = ENTRIES[FREEFIELD_SHARED.get(stem, f"freefield-{stem}")]
+            paths = [f"{entry.dir}/{entry.saved(f)}" for f in entry.files]
+            if name == "styles" and model["dir"] == "loras":
+                style_files[Path(model["file"]).name], = paths
+            elif name == "create-image" and "prompt_upsampler" in stem:
+                caption_files.extend(paths)
+            else:
+                files.extend(paths)
+        edit = app.get("reference_edit") or flux_reference_edit(app)
+        if edit:
+            dependencies = (() if edit.get("engine") == "seedvr2" else
+                            ("flux3-config", "flux3-tokenizer", "krea2-vae-config") if edit.get("engine") == "krea2" else
+                            ("z-image-configs",) if edit.get("engine") == "z-image" else
+                            ("moss-configs",) if edit.get("engine") == "moss" else
+                            ("qwen2509-configs",) if edit.get("engine") == "qwen2509" else ("flux3-config", "flux3-tokenizer"))
+            if name == "create-image":
+                dependencies += ("moss-configs",)
+            for dependency in dependencies:
+                entry = ENTRIES[dependency]
+                target = caption_files if name == "create-image" and dependency == "moss-configs" else files
+                target.extend(f"{entry.dir}/{entry.saved(f)}" for f in entry.files)
+        requires = {"files": files}
+        if any(m.get("gated") for m in app["models"]):
+            requires["gated"] = True
+        if name not in ("depth-map", "remove-bg") and not edit:
+            requires["implementation"] = f"freefield.{name}"
+        contract = {"kind": "image", "count": 1}
+        if name == "photodump":
+            contract.update(count=4, distinct_images=True)
+        if name == "remove-bg":
+            contract["foreground_alpha_from"] = "image"
+        if name == "upscale":
+            contract.update(scaled_alpha_from="image", scale=request["scale"])
+        if name == "inpaint":
+            contract.update(painted_source="image", paint_mask="mask", grow_px=edit["grow"])
+        key = f"freefield-{name}"
+        w = workloads[key] = {"pipeline": f"freefield.{name}", "request": request,
+                              "contract": contract, "requires": requires}
+        if images:
+            w["image_input"] = images[0]
+        if videos:
+            w["video_input"], = videos
+        if name == "character-3":
+            w["scene_images"] = {"photo2": "moss", "photo3": "alternate-view"}
+        elif name == "inpaint":
+            w["scene_images"] = {"mask": "inpaint-mask"}
+        elif name in ("fashion-factory", "outfit-shot", "try-on"):
+            w["scene_images"] = {"image2": "garment"}
+        elif len(images) > 1:
+            w["additional_image_inputs"] = images[1:]
+        if name == "depth-map":
+            request.update(map="depth_colored", detail=6)
+            contract["size"] = [1024, 1024]
+            w["max_s"] = 300
+        cases.append({"id": f"{name}-default", "workload": key, "role": "baseline"})
+        if name == "depth-map":
+            cases.append({"id": "depth-map-detail-9", "workload": key, "role": "candidate",
+                          "candidate": "moge2-detail-9", "request": {"detail": 9}})
+        elif name == "photodump":
+            cases.append({"id": "photodump-beach", "workload": key, "role": "candidate",
+                          "candidate": "beach-aesthetic", "request": {"aesthetic": "Beach trip"}})
+        elif edit and "writer" in edit:
+            field = "rewrite" if name == "moss-image" else "expand"
+            cases.append({"id": f"{name}-caption", "workload": key, "role": "candidate",
+                          "candidate": "upstream-prompt-rewriting", "request": {field: True}})
+            if caption_files:
+                cases[-1]["requires"] = {"files": caption_files}
+            if name == "moss-image":
+                layout = {
+                    "summary": {"caption": "An ivory harbor poster with a title and two separate flat-color illustrations."},
+                    "items": [
+                        {"label": "text", "caption": "Large black uppercase title", "text": "TIDE TABLE",
+                         "bbox": [-460, -410, -280, 410]},
+                        {"label": "object", "caption": "An orange lighthouse", "bbox": [-200, -448, 370, -40]},
+                        {"label": "object", "caption": "A blue passenger ferry", "bbox": [-160, 50, 360, 450]},
+                    ],
+                    "bbox_coord_space": "abs_centralized", "bbox_format": "yxyx",
+                }
+                cases.append({"id": "moss-image-layout", "workload": key, "role": "candidate",
+                              "candidate": "upstream-layout-json", "request": {"rewrite": False, "prompt": json.dumps(layout)}})
+        elif edit and edit.get("engine") == "krea2":
+            enhance = not controls["enhance"]["default"]
+            cases.append({"id": f"{name}-enhancement-toggle", "workload": key, "role": "candidate",
+                          "candidate": "upstream-prompt-enhancement", "request": {"enhance": enhance}})
+        elif name == "upscale":
+            other = next(o["value"] for o in controls["scale"]["options"] if o["value"] != request["scale"])
+            cases.append({"id": f"upscale-{other}x", "workload": key, "role": "candidate",
+                          "candidate": "upstream-resize-multiplier", "request": {"scale": other}, "contract": {"scale": other}})
+        elif edit and edit.get("engine") == "qwen2509":
+            control = next(c for c in app["inputs"] if c["type"] == "select")
+            field = control["id"]
+            alternate = next(o["value"] for o in control["options"] if o["value"] != request.get(field, control.get("default")))
+            cases.append({"id": f"{name}-alternate", "workload": key, "role": "candidate",
+                          "candidate": f"alternate-{field}", "request": {field: alternate}})
+        elif edit and "steps" in controls and (steps := controls["steps"]["min"]) != request.get("steps", controls["steps"]["default"]):
+            cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",
+                          "candidate": "minimum-upstream-steps", "request": {"steps": steps}})
+        elif edit and (choice := next((c for c in controls.values() if c["type"] == "select"
+                                       and not c.get("multiple") and len(c["options"]) > 1), None)):
+            field = choice["id"]
+            alternate = next(o["value"] for o in choice["options"] if o["value"] != request.get(field, choice.get("default")))
+            cases.append({"id": f"{name}-alternate-{field}", "workload": key, "role": "candidate",
+                          "candidate": f"alternate-{field}", "request": {field: alternate}})
+        else:
+            cases.append({"id": f"{name}-bounded-vram", "workload": key, "role": "candidate",
+                          "candidate": "bounded-cuda-allocator",
+                          "env": {"PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True,per_process_memory_fraction:0.58"}})
+        if name == "expand-image":
+            steps = controls["steps"]["max"]
+            cases.append({"id": f"{name}-{steps}-steps", "workload": key, "role": "candidate",
+                          "candidate": "outpaint-join-at-maximum-steps", "request": {"steps": steps}})
+        if style_files:
+            styles = {o["value"]: style_files[next(s["value"] for s in o["sets"] if s["field"] == "lora_name")]
+                      for o in controls["style"]["options"]}
+            for case in cases:
+                if case["workload"] == key:
+                    case["requires"] = {"files": [styles[request["style"]]]}
+            for style, path in styles.items():
+                if style != request["style"]:
+                    cases.append({"id": f"styles-{Path(path).stem}", "workload": key, "role": "candidate",
+                                  "candidate": "upstream-style-adapter", "request": {"style": style},
+                                  "requires": {"files": [path]}})
+    return {"about": "Freefield native still workflows with per-entry requests and model requirements.",
+            "baseline_env": {"STUDIO_COMPILE": "0"}, "workloads": workloads, "cases": cases}
 
 
 PANO_CAPABILITIES = [
@@ -364,7 +796,7 @@ def inventory() -> dict:
              "higgsfield_feature": a.get("higgsfield_feature"), "tasks": app_tasks(a),
              "models": [{"file": m["file"], "phase": m["phase"], "gb": m["gb"], "license": m["license"],
                          **({"ampere": n} if (n := ampere_note(m["file"])) else {})} for m in a["models"]],
-             "acceptance": acceptance(a)} for a in freefield_apps()]
+             **freefield_owner(a), "acceptance": acceptance(a)} for a in freefield_apps()]
     status = {t: s for _, t, s in FAMILIES}
     for item in (*caps, *nodes):
         stage = {
@@ -382,6 +814,7 @@ def inventory() -> dict:
         "upstreams": {k: v[1] for k, v in UPSTREAMS.items()},
         "panorama": {"nodes": nodes, "capabilities": caps, "workflows": flows},
         "freefield": {"apps": [a for a in apps if a["kind"] != "smoke"],
+                      "categories": freefield_groups("CATEGORIES"), "video_tabs": freefield_groups("VIDEO_TABS"),
                       "counts": {k: sum(a["kind"] == k for a in apps) for k in ("workflow", "ic-lora", "template", "draft", "smoke")}},
         "smoke": {"freefield": [a for a in apps if a["kind"] == "smoke"],
                   "panorama": [c["id"] for c in caps if c["model_free"]] + [n["id"] for n in nodes]},
@@ -391,9 +824,21 @@ def inventory() -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["lock", "inventory"])
+    ap.add_argument("cmd", choices=["lock", "inventory", "freefield-assets", "freefield-manifest"])
     args = ap.parse_args()
     DOCS.mkdir(parents=True, exist_ok=True)
+    if args.cmd == "freefield-manifest":
+        out = DOCS / "freefield.manifest.json"
+        data = freefield_manifest()
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"{out}: {len(data['workloads'])} workflows and {len(data['cases'])} cases")
+        return
+    if args.cmd == "freefield-assets":
+        out = ROOT / "backend/studio/engine/freefield_models.json"
+        data = freefield_assets()
+        out.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        print(f"{out}: {len(data)} distinct still-image assets")
+        return
     data = lock() if args.cmd == "lock" else inventory()
     out = DOCS / f"{args.cmd}.json"
     out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

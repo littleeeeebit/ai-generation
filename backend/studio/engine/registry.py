@@ -327,9 +327,19 @@ def load_anima(settings: Settings) -> Any:
 def default_registry(
     settings: Settings, before_gpu: Callable[[], None] | None = None, smalls: dict[str, Any] | None = None
 ) -> ModelRegistry:
-    from studio.engine import h3, moge3, moss, wan, qwen21
+    from studio.engine import birefnet, flux3, freefield_krea, freefield_text, freefield_upscale, freefield_z, h3, moge3, moss, wan, qwen21, qwen2509
 
     groups = {
+        birefnet.NAME: Group(lambda: birefnet.load(settings.models_dir), 1.0, "birefnet"),
+        flux3.NAME: Group(lambda: flux3.load(settings.models_dir), 12.0, "flux3"),
+        qwen2509.NAME: Group(lambda: qwen2509.load(settings.models_dir), 31.0, "qwen2509"),
+        freefield_z.NAME: Group(lambda: freefield_z.Models(settings.models_dir), 12.0, "z-image"),
+        freefield_krea.NAME: Group(lambda: freefield_krea.Models(settings.models_dir), 23.0, "krea2"),
+        freefield_upscale.NAME: Group(lambda: freefield_upscale.Models(settings.models_dir), 4.0, "seedvr2"),
+        freefield_text.MOSS: Group(lambda: freefield_text.MossImage(settings.models_dir), 7.0, "freefield-moss"),
+        **{name: Group(lambda n=name: freefield_text.load(settings.models_dir, n), 8.0, name)
+           for name in (freefield_text.MOSS_WRITER, freefield_text.FLUX_WRITER)},
+        "moge2-vitl": Group(lambda: moge3.load_v2(settings.models_dir), 1.5, "moge2"),
         moge3.NAME: Group(lambda: moge3.load(settings.models_dir), 3.0, "moge3"),
         qwen21.NAME: Group(lambda: qwen21.load(settings.models_dir / qwen21.FOLDER), 20.0, "qwen21"),
         ANIMA: Group(lambda: load_anima(settings), ANIMA_RAM_GB, "anima"),

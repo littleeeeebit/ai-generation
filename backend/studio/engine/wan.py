@@ -91,11 +91,15 @@ def fill(
     keep_fp32: tuple[str, ...] = (),
     dtype=None,
     contiguous: bool = True,
-    read_backend: str | None = None,
+    open_checkpoint=None,
+    decoded: dict | None = None,
+    stream_blocks: str | None = None,
 ) -> "Arena | None":
     """Fill an empty (meta) model from a safetensors file. `names`: model key -> file key.
 
-    Every nn.Linear the file stores quantized becomes a QuantLinear first. Plain tensors are cast
+    `decoded` supplies model keys unpacked by the caller from another storage format.
+    `stream_blocks` names a block list whose INT8 projections are read only during its blocks' forwards.
+    Every nn.Linear in `names` that the file stores quantized becomes a QuantLinear first. Plain tensors are cast
     to `dtype` (bf16), or float32 when a name component is in `keep_fp32`. A key the model lacks,
     or a model key the file lacks, fails the load with the list. Returns the Arena that holds the
     model's tensors. Non-streamed offloading uses independent allocations so replacing one
@@ -104,8 +108,10 @@ def fill(
     from safetensors import safe_open
 
     dtype = dtype or torch.bfloat16
-    backend = read_backend or ("mmap" if contiguous else "pread")
-    with safe_open(str(path), framework="pt", device="cpu", backend=backend) as f:
+    decoded = decoded or {}
+    checkpoint = (open_checkpoint(path) if open_checkpoint else
+                  safe_open(str(path), framework="pt", device="cpu", backend="mmap" if contiguous else "pread"))
+    with checkpoint as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
         quantized = {k.rsplit(".", 1)[0] + "." for k in small}
         # layer_format refuses a format quant does not implement
@@ -115,12 +121,28 @@ def fill(
         if missing_layers:
             raise WanLoadError(f"{path.name}: {_listed('quantized layers match no Linear', missing_layers)}")
 
-        want = set(model.state_dict())
+        want = set(model.state_dict()).difference(decoded)
         have = {k for k in names if not k.endswith(quant.QUANT_SUFFIXES)}
         if want != have:
             parts = [_listed("keys missing", want - have)] if want - have else []
             parts += [_listed("keys left over", have - want)] if have - want else []
             raise WanLoadError(f"{path.name}: " + "; ".join(parts))
+
+        if stream_blocks:
+            for index, block in enumerate(model.get_submodule(stream_blocks)):
+                weights = []
+                for name, layer in block.named_modules():
+                    if not isinstance(layer, quant.QuantLinear) or layer.format != quant.INT8:
+                        continue
+                    key = f"{stream_blocks}.{index}.{name}.weight"
+                    source = f.get_slice(names[key])
+                    if source.get_dtype() != "I8" or tuple(source.get_shape()) != layer.weight.shape:
+                        raise WanLoadError(f"{path.name}: incompatible INT8 projection {names[key]}")
+                    have.remove(key)
+                    layer.weight = None
+                    weights.append((layer, names[key]))
+                if weights:
+                    quant.stream_projections(block, path, weights, open_checkpoint or quant.open_projections)
 
         targets = {}  # file key -> dtype in RAM; a tied weight is one file key under two model keys
         for key in have:
@@ -139,7 +161,7 @@ def fill(
                 raise WanLoadError(f"{path.name}: {k} is {t.dtype}, its comfy_quant says {target}")
             # A positional read already owns just this tensor's bytes.
             read[k] = arena.take(k).copy_(t) if arena else t.to(target)
-    model.load_state_dict({key: read[names[key]] for key in have}, strict=True, assign=True)
+    model.load_state_dict(decoded | {key: read[names[key]] for key in have}, strict=True, assign=True)
     for name in replaced:
         model.get_submodule(name).scale = quant.layer_scale(small, f"{name}.")
     return arena
@@ -298,15 +320,17 @@ def on_gpu(module):
     torch.cuda.empty_cache()
     tensors = list({id(t): t for t in (*module.parameters(), *module.buffers())}.values())
     cpu = [t.data for t in tensors]
-    for t in tensors:
-        t.data = t.data.to("cuda", non_blocking=True)
     try:
+        for t in tensors:
+            t.data = t.data.to("cuda", non_blocking=True)
         yield module
     finally:
-        torch.cuda.current_stream().synchronize()
-        for t, d in zip(tensors, cpu):
-            t.data = d
-        torch.cuda.empty_cache()
+        try:
+            torch.cuda.current_stream().synchronize()
+        finally:
+            for t, d in zip(tensors, cpu):
+                t.data = d
+            torch.cuda.empty_cache()
 
 
 @dataclass

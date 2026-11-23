@@ -111,8 +111,37 @@ The lab replayed the original six strip-size trials on this build with the exact
 
 The round command checks the archive against the candidate commit and runs the focused timeline tests. It checks source ancestry, application code, host drivers, dependencies, fixtures, lab controls and flow registration. It applies the candidate's assertions to both original owner receipts, verifies the generated CrossView MP4 against the native receipt, and decodes the six archived seam renders to compare all 744 frames with the recorded digests. [Round selection](../../tools/verify_round.py) · [Packet checks](../../tools/verify_timeline_packet.py)
 
-Review archive SHA-256 `4aa0afeed84bb087c982e401de7af6c89a4e26b9be50e815600bae48d7b318ab`.
+The historical `panorama-timeline-r1-20261120` archive has SHA-256 `4aa0afeed84bb087c982e401de7af6c89a4e26b9be50e815600bae48d7b318ab`.
 
-The owner supplies `results/panorama-timeline/panorama-timeline-r1-20261120/panorama-timeline-r1-20261120.zip` under the local `artifacts/review` directory or the mounted `WIKI_VERIFICATION_ARTIFACTS` root. The 17 files include both editor receipts, the current and historical lab records, the frozen trial settings, frame digests, six seam renders, two CrossView videos and three visual comparisons. Job 11's video is `review-round1-crossview.mp4`, SHA-256 `ad8e2ed83932c4080422b734f2a1818b15eff634688bd1053362d9afe41e1cd2`. The separate historical job 31 video is `promenade-crossview.mp4`. The original platform clip and its provenance remain test inputs for decoding, trim and sound alignment.
+The historical archive is `results/panorama-timeline/panorama-timeline-r1-20261120/panorama-timeline-r1-20261120.zip` under the local `artifacts/review` directory or the mounted `WIKI_VERIFICATION_ARTIFACTS` root. Its 17 files include both editor receipts, the current and historical lab records, the frozen trial settings, frame digests, six seam renders, two CrossView videos and three visual comparisons. Job 11's video is `review-round1-crossview.mp4`, SHA-256 `ad8e2ed83932c4080422b734f2a1818b15eff634688bd1053362d9afe41e1cd2`. The separate historical job 31 video is `promenade-crossview.mp4`. The original platform clip and its provenance remain test inputs for decoding, trim and sound alignment.
 
-From the repository root, `python tools/verify_timeline_packet.py HEAD` verifies the owner's archive. A linked checkout can use the main worktree's copy. Use `--packet <archive>` for an explicit local copy. Both commands run in the repository's Python environment.
+## H3 loading on the Freefield branch
+
+Run `timeline-freefield-36eaf6a` measured `36eaf6a4181270b6ed329cfaf936012a5f258eb1` on the RTX 3080 10 GB. The unpinned H3 transformer reads each block's INT8 projections when its forward runs. The video VAE reads its three checkpoint shards one tensor at a time and preserves the encoder and normalization layers' original precision.
+
+| Windows process measurement | Original loader | Revised loader |
+| --- | ---: | ---: |
+| Private memory added while filling the transformer | 19.57 GiB | 1.51 GiB |
+| Private memory after preparing the H3 engine | 40.22 GiB | 13.10 GiB |
+| Resident memory added by loading the video VAE alone | 13.55 GiB | 5.20 GiB |
+| Private memory added by loading the video VAE alone | 16.86 GiB | 7.81 GiB |
+
+The transformer measurements used the same agent-generated CrossView source and guide. The VAE measurements used one fresh process per loader, the same pinned shards and four CPU threads. The two loads took 55.45 s and 6.53 s in that order. File-cache state was uncontrolled. All 704 parameters and buffers matched in shape, dtype and SHA-256. CrossView preparation also completed with unrestricted process residency, leaving at least 18.28 GiB of free physical RAM and 46.14 GiB of Windows commit headroom.
+
+The two desktop runs used the same 12 GiB Windows working-set ceiling on the isolated Studio backend, a 0.72 CUDA allocator fraction and `STUDIO_H3_PIN_ARENA=0`. A one-second sampler stopped the original run at 9.86 GiB of remaining commit when sampling began. The revised run completed, with minimum physical and commit headroom of 17.16 GiB and 38.96 GiB. Studio recorded 1,046.11 s for job 11 and 6.72 GiB peak reserved VRAM.
+
+The desktop app reopened and played the 960 × 544 promenade render. The source file hash, decoded camera guide, prompt and seed 1234 matched the archived native run. All 124 decoded RGB frames and all decoded stereo PCM samples matched. The new MP4 has SHA-256 `f638294a2d7decab986923da279a6cd516e106dbc3db36cda85a537da3d3cc44`. Its container bytes differ from the historical file. The comparison sheet shows the woman in teal moving from a tilted side view to a frontal view. Chromium also verified cancellation, restart, identical-request retry and detached playback. For each of the three walking sources, the two strip settings produced the same 124 distinct frames.
+
+Historical archive SHA-256 `cc85d0ad00b6f61e734277a737489ced41253fc4d79dab40e43d2db14c65273e`.
+
+## Candidate host measurements
+
+Commit `0b535b7ace8a117236f336e66c00ce37f85577e3` ran the browser and native editor on Windows 11 build 26200 with Python 3.12.14 and the 10 GiB RTX 3080. The browser recorded 86 successful API responses and the native app recorded 69. The native check waits for the original video upload and verifies its dimensions before it evaluates the CrossView submission. Two earlier attempts exhausted the default 60-second response wait while the upload was still running.
+
+Desktop job 11 used the same promenade footage, MoGe camera guide pixels, seed and models as the earlier owner. Its 960 × 544 video played in the app. The teal-clad woman walks toward the camera as the view turns from a tilted side angle to a frontal shot. All 124 decoded RGB frames and the stereo PCM matched the reference. The new MP4 SHA-256 is `e203c73c67a82bc1cd8d135e81ed5dad45a99070b8a860fb2d15948eb537135b`. The guide and output containers had different bytes from the historical files.
+
+The isolated backend had a 16 GiB working-set ceiling during preparation and a 12 GiB ceiling for CrossView. The 10 GiB system reserve stayed active. Across 2,811 samples the minimum free physical memory was 15.09 GiB and the minimum commit headroom was 34.38 GiB. The job took 1,557.63 seconds and peaked at 6.72 GiB reserved VRAM. The 704-weight comparison and before-and-after loader memory figures above remain measurements from the earlier owner. In this run, both strip settings produced the same 124 distinct frames for each of the three original walking clips.
+
+Review archive SHA-256 `94a5346d3a184beb73c97e4781e8ef985244fb181a007db913d9d69922c6c332`.
+
+From the repository root, `python tools/verify_timeline_packet.py HEAD` verifies `results/panorama-timeline/timeline-freefield-0b535b7/timeline-freefield-0b535b7.zip` under `artifacts/review` or the mounted verification artifact root. A linked checkout can use the main worktree's copy. Use `--packet <archive>` for an explicit local copy.

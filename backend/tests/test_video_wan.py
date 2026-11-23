@@ -7,6 +7,7 @@ import json
 import re
 import threading
 import time
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -63,6 +64,27 @@ def test_unknown_quant_format_is_refused_by_name():
 
 
 # --- loading -----------------------------------------------------------------------------------------
+
+def test_partial_gpu_transfer_restores_original_storage(monkeypatch):
+    module = torch.nn.Linear(3, 2)
+    original = [p.data_ptr() for p in module.parameters()]
+    stream = Mock()
+
+    def transfer(tensor, device, *, non_blocking):
+        assert device == "cuda" and non_blocking
+        if tensor.data_ptr() == original[1]:
+            assert module.weight.data_ptr() != original[0]
+            raise torch.OutOfMemoryError("transfer failed")
+        return tensor.clone()
+
+    monkeypatch.setattr(torch.Tensor, "to", transfer)
+    monkeypatch.setattr(torch.cuda, "current_stream", lambda: stream)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
+    with pytest.raises(torch.OutOfMemoryError, match="transfer failed"), wan.on_gpu(module):
+        pytest.fail("A partially transferred module reached inference")
+    assert [p.data_ptr() for p in module.parameters()] == original
+    stream.synchronize.assert_called_once_with()
+
 
 TINY = dict(num_layers=2, num_attention_heads=2, attention_head_dim=8, in_channels=36, out_channels=16,
             text_dim=16, freq_dim=16, ffn_dim=32, cross_attn_norm=True)  # fmt: skip

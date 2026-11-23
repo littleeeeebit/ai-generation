@@ -198,11 +198,16 @@ def test_embedding_rows_dequantize_as_the_layer_would(tmp_path):
 # --- catalogue and registry -----------------------------------------------------------------------
 
 
-def test_the_catalogue_lists_moss_with_presence_and_its_fetch_command(tmp_path):
+def test_the_catalogue_lists_moss_with_presence_and_its_fetch_command(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+
     s = Settings(data_dir=tmp_path)
     vae = s.moss_dir / moss.VAE
     vae.parent.mkdir(parents=True)
     vae.write_bytes(b"x" * 3)
+    monkeypatch.setitem(catalogue.ENTRIES, "moss-vae", replace(
+        catalogue.ENTRIES["moss-vae"], sha256=hashlib.sha256(vae.read_bytes()).hexdigest()))
     by = {m["name"]: m for m in catalogue.report(s, {moss.MOSS_SFT: "gpu"}, installed=None)}
     assert by["moss-vae"]["present"] and by["moss-vae"]["fetch"] is None and by["moss-vae"]["files"][0]["path"] == str(vae)
     base = by["moss-base-int8"]
@@ -212,7 +217,8 @@ def test_the_catalogue_lists_moss_with_presence_and_its_fetch_command(tmp_path):
     assert by["moss-encoder-int8"]["files"][0]["path"] == str(s.moss_dir / moss.ENCODER)
     configs = {f["path"] for f in by["moss-configs"]["files"]}
     assert {str(s.moss_dir / c) for c in moss.CONFIGS} <= configs
-    assert all(by[n]["pipelines"] == ["t2i.moss"] for n in ("moss-base-int8", "moss-sft-int8", "moss-encoder-int8"))
+    assert all(by[n]["pipelines"] == ["t2i.moss"] for n in ("moss-base-int8", "moss-encoder-int8"))
+    assert by["moss-sft-int8"]["pipelines"] == ["t2i.moss", "freefield.moss-image"]
     # Every file plain t2i needs; CharRef only with a reference (test_moss_charref).
     assert moss.FETCH.split()[2:] == [n for n in catalogue.ENTRIES if n.startswith("moss-") and n != "moss-charref"]
 

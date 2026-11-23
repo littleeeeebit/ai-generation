@@ -98,6 +98,41 @@ def test_panorama_video_refuses_a_different_subject_before_generation(bench, tmp
         bench.prepare("wrong-subject", changed, video=True)
 
 
+def test_freefield_still_run_blocks_only_the_stage_missing_its_video(bench, tmp_path, monkeypatch):
+    lab = bench.lab
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    monkeypatch.setattr(lab, "ROOT", tmp_path)
+    monkeypatch.setattr(lab, "RUNS", tmp_path / "runs")
+    monkeypatch.setattr(lab, "identity", lambda *args: {"models": {}, "packages": {}})
+    monkeypatch.setattr(bench, "RESULTS", tmp_path)
+    folder = tmp_path / "still-check"
+    folder.mkdir()
+    recipes, _ = source_set(bench, folder)
+    scenes = folder / "scenes.json"
+    scenes.write_text(json.dumps(recipes), encoding="utf-8")
+    program = lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
+    ids = {"mixed-media-still-default", "remove-bg-default"}
+    program["cases"] = [c for c in program["cases"] if c["id"] in ids]
+    program["workloads"] = {c["workload"]: {**program["workloads"][c["workload"]], "requires": {}}
+                            for c in program["cases"]}
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps(program), encoding="utf-8")
+    lab.freeze(program, lock=manifest.with_suffix(".lock.json"))
+    checked = []
+    def inspect_run(run):
+        for w in run.m["workloads"].values():
+            if w.get("video_input"):
+                assert w["requires"]["missing_inputs"] and "image_fixture" not in w
+            else:
+                assert w["image_fixture"] and not w["requires"].get("missing_inputs")
+            checked.append(w["pipeline"])
+    monkeypatch.setattr(lab.Run, "go", inspect_run)
+    monkeypatch.setattr(lab, "report", lambda *args: None)
+    monkeypatch.setattr(sys, "argv", ["lab.py", "--manifest", str(manifest), "run", "--run", folder.name, "--scenes", str(scenes)])
+    lab.main()
+    assert checked.count("freefield.mixed-media-still") == checked.count("freefield.remove-bg") == 3
+
+
 def test_lab_compares_the_same_three_images_for_each_candidate(
     bench, tmp_path, monkeypatch
 ):
@@ -119,6 +154,50 @@ def test_lab_compares_the_same_three_images_for_each_candidate(
         bench.bind_image(w["request"], field, 99)
         assert w["request"]["references"] == [99, 43]
     assert workload["request"]["references"] == [42, 43]
+
+
+def test_moodboard_rotates_three_distinct_references_and_freezes_their_order(bench, tmp_path, monkeypatch):
+    m = bench.lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
+    key = "freefield-moodboard"
+    case = next(c for c in m["cases"] if c["workload"] == key)
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    recipes, _ = source_set(bench, tmp_path)
+    rows = bench.read_set(tmp_path, recipes)
+    m = bench.expand_lab({**m, "cases": [case], "workloads": {key: m["workloads"][key]}}, tmp_path, rows)
+    expected = [r["name"] for r in rows]
+    for i, trial in enumerate(bench.lab.trials(m)):
+        cfg = trial["config"]
+        fixtures = dict([cfg["image_fixture"]], **cfg["reference_fixtures"])
+        assert list(fixtures) == ["style1", "style2", "style3"]
+        assert len({f["sha256"] for f in fixtures.values()}) == 3
+        for offset, fixture in enumerate(fixtures.values()):
+            assert (tmp_path / fixture["path"]).name.startswith(expected[(i + offset) % 3] + "-")
+    hashes = [t["hash"] for t in bench.lab.trials(m)]
+    refs = m["workloads"][key + "-" + expected[0]]["reference_fixtures"]
+    refs["style2"], refs["style3"] = refs["style3"], refs["style2"]
+    assert bench.lab.trials(m)[0]["hash"] != hashes[0]
+
+
+@pytest.mark.parametrize(("entry", "field", "role"), [
+    ("inpaint", "mask", "inpaint-mask"),
+    ("fashion-factory", "image2", "garment"),
+    ("outfit-shot", "image2", "garment"),
+    ("try-on", "image2", "garment"),
+])
+def test_required_reference_is_bound_only_to_its_own_redraw(bench, tmp_path, monkeypatch, entry, field, role):
+    m = bench.lab.load_manifest(REPO_ROOT / "docs/lab/freefield.manifest.json")
+    key = "freefield-" + entry
+    case = next(c for c in m["cases"] if c["workload"] == key)
+    monkeypatch.setattr(bench, "ROOT", tmp_path)
+    recipes, _ = source_set(bench, tmp_path)
+    rows = bench.read_set(tmp_path, recipes)
+    reference = tmp_path / f"{rows[0]['name']}-{role}.png"
+    Image.new("L" if field == "mask" else "RGB", (8, 8), 128).save(reference)
+    m = bench.expand_lab({**m, "cases": [case], "workloads": {key: m["workloads"][key]}}, tmp_path, rows)
+    first, second, third = m["workloads"].values()
+    assert (tmp_path / first["reference_fixtures"][field]["path"]).read_bytes() == reference.read_bytes()
+    for row, workload in zip(rows[1:], (second, third), strict=True):
+        assert workload["requires"]["missing_inputs"] == [f"{row['name']}-{role}.png"]
 
 
 def test_charref_uses_the_generated_redraw_for_each_character(

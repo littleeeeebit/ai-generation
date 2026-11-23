@@ -6,6 +6,7 @@ import sys
 import tomllib
 from fnmatch import fnmatchcase
 
+from verify_freefield_packet import TESTS as FREEFIELD_TESTS, check as check_freefield, selected as freefield_selected
 from verify_panorama_packet import FILES, REPO, check
 from verify_timeline_packet import TESTS as TIMELINE_TESTS, check as check_timeline, selected as timeline_selected
 from verify_world_packet import FOCUSED, check as check_world, selected_paths
@@ -23,6 +24,9 @@ def main():
     if paths & FILES:
         check(head)
     tests = []
+    if freefield_selected(paths):
+        check_freefield(head)
+        tests.extend(FREEFIELD_TESTS)
     if selected_paths(paths):
         check_world(head)
         tests.extend(FOCUSED)
@@ -30,7 +34,7 @@ def main():
         check_timeline(head)
         tests.extend(TIMELINE_TESTS)
     if tests:
-        subprocess.run([sys.executable, "-m", "pytest", "-q", *tests], cwd=REPO, check=True)
+        subprocess.run([sys.executable, "-m", "pytest", "-q", *dict.fromkeys(tests)], cwd=REPO, check=True)
     # Retain the adapter's fast path for frontend-only changes.
     frontend = tomllib.loads((REPO / ".wiki/adapter.toml").read_text(encoding="utf-8"))["checks"]["frontend"]
     if paths and all(any(fnmatchcase(p, pattern) for pattern in frontend["paths"]) for p in paths):

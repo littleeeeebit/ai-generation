@@ -12,7 +12,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-REVIEW_RUN = "world-timeline-r1-20261120"
+REVIEW_RUN = "world-freefield-h3-reader-20261123"
 REVIEW_ARCHIVE = Path("results/panorama-world") / REVIEW_RUN / f"{REVIEW_RUN}.zip"
 PACKET = Path("artifacts/review") / REVIEW_ARCHIVE
 WORLD_RESULTS = PACKET.parent.parent.as_posix()
@@ -29,6 +29,9 @@ PATTERNS = ("backend/studio/*panorama*", "backend/studio/api/panorama.py", "back
             "frontend/src/Panorama*", "verification.json", "tools/verify_round.py", "tools/verify_dialogue_local.py",
             FORMER_PACKET + "/*", WORLD_RESULTS + "/*", REPORT)
 DIGEST = re.compile("[0-9a-f]{64}")
+# These three tools produce or validate Freefield evidence only. Neither Panorama host imports them.
+FREEFIELD_ONLY = [":(exclude)tools/" + name for name in ("measure_freefield_memory.py", "verify_freefield_packet.py",
+                                                       "pack_freefield_results.py")]
 
 
 def selected_paths(paths):
@@ -130,6 +133,7 @@ def check(candidate, packet=None):
                                 "requirements.txt", ".gitattributes", "verification.json", "docs/lab",
                                 ":(exclude,glob)backend/tests/test_*.py",
                                 ":(exclude)tools/verify_world_packet.py", ":(exclude)tools/verify_timeline_packet.py",
+                                ":(exclude)tools/verify_panorama_timeline.mjs", *FREEFIELD_ONLY,
                                 ":(exclude)docs/lab/results/panorama-women-walking-20261120.json"])
         if sources is not None:
             assert sources == r["sources"]

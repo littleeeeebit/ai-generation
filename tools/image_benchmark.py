@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import shutil
 import uuid
 from contextlib import contextmanager
@@ -80,7 +81,7 @@ def read_set(folder, recipes):
                 "job": record["job"],
                 "artifact": record["artifact"],
                 "seed": record["seed"],
-                "sha256": hashlib.sha256(filename.read_bytes()).hexdigest(),
+                "sha256": lab.file_sha256(filename),
             }
         rows.append({"name": name, **stages})
     if len(pixels) != 6:
@@ -124,7 +125,7 @@ def video_sources(folder, rows, recipes):
         name = row["name"]
         record = jobs[name + "-i2va.h3"]
         path = folder / f"{name}-i2v.mp4"
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = lab.file_sha256(path)
         meta = read_meta(path)
         if (digest != record["sha256"] or meta["pipeline"] != "i2va.h3"
                 or meta["request"]["seed"] != record["seed"]
@@ -181,6 +182,8 @@ def prepare(run_name, recipes_path=SCENES, api=None, data=None, *, video=False):
 
 
 def primary_image(workload):
+    if workload.get("video_input"):
+        return workload["video_input"]
     if workload.get("image_input"):
         return workload["image_input"]
     if spec := workload.get("panorama"):
@@ -239,18 +242,47 @@ def expand_lab(manifest, folder, rows):
     inputs.mkdir(parents=True, exist_ok=True)
     variants = {}
     fields = lab_inputs(manifest)
+    fixtures = {}
+
+    def image_fixture(row, size=None):
+        cache_key = (row["name"], tuple(size or ()))
+        if cache_key not in fixtures:
+            with Image.open(folder / row["anima"]["file"]) as im:
+                size = tuple(size or im.size)
+                path = inputs / f"{row['name']}-{size[0]}x{size[1]}.png"
+                ImageOps.fit(im.convert("RGB"), size, method=Image.Resampling.LANCZOS).save(path)
+            fixtures[cache_key] = {"path": path.relative_to(ROOT).as_posix(),
+                                   "sha256": lab.file_sha256(path)}
+        return fixtures[cache_key]
+
     for key, workload in manifest["workloads"].items():
         source = fields.get(key)
+        references = workload.get("additional_image_inputs", [])
+        if references and (not source or workload.get("panorama") or len(references) >= len(rows)
+                           or len(set([source, *references])) != 1 + len(references)):
+            raise ValueError(f"{key} needs a distinct scene and field for every reference")
         variants[key] = []
         if source is None:
             expanded["workloads"][key] = workload
             variants[key].append(("", key))
             continue
-        for row in rows:
+        for index, row in enumerate(rows):
             name = row["name"]
             w = copy.deepcopy(workload)
-            original = folder / row["anima"]["file"]
             size = None
+            variant = key + "-" + name
+            expanded["workloads"][variant] = w
+            variants[key].append(("-" + name, variant))
+            if workload.get("video_input"):
+                if "video" not in row:
+                    w.setdefault("requires", {})["missing_inputs"] = [name + " verified Studio video"]
+                else:
+                    video = row["video"]
+                    path = inputs / video["file"]
+                    shutil.copyfile(folder / video["file"], path)
+                    w["image_fixture"] = [source, {"kind": "video", "path": path.relative_to(ROOT).as_posix(),
+                                                   "sha256": video["sha256"]}]
+                continue
             if spec := w.get("panorama"):
                 asset = spec["assets"][source]
                 if asset.get("generated") == "video":
@@ -259,9 +291,6 @@ def expand_lab(manifest, folder, rows):
                     shutil.copyfile(folder / video["file"], path)
                     spec["assets"][source] = {"kind": "video", "path": path.relative_to(ROOT).as_posix(),
                                               "sha256": video["sha256"]}
-                    variant = key + "-" + name
-                    expanded["workloads"][variant] = w
-                    variants[key].append(("-" + name, variant))
                     continue
                 size = asset.get("size")
                 if not size and "path" in asset:
@@ -269,23 +298,26 @@ def expand_lab(manifest, folder, rows):
 
                     with Image.open(io.BytesIO(lab.fixture_bytes(asset))) as template:
                         size = template.size
-            with Image.open(original) as im:
-                size = tuple(size or im.size)
-                path = inputs / f"{name}-{size[0]}x{size[1]}.png"
-                ImageOps.fit(
-                    im.convert("RGB"), size, method=Image.Resampling.LANCZOS
-                ).save(path)
-            fixture = {
-                "path": path.relative_to(ROOT).as_posix(),
-                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-            }
+            fixture = image_fixture(row, size)
             if spec:
                 spec["assets"][source] = fixture
             else:
                 w["image_fixture"] = [source, fixture]
-            variant = key + "-" + name
-            expanded["workloads"][variant] = w
-            variants[key].append(("-" + name, variant))
+                if references:
+                    w["reference_fixtures"] = {
+                        field: image_fixture(rows[(index + offset) % len(rows)])
+                        for offset, field in enumerate(references, 1)
+                    }
+                for field, role in workload.get("scene_images", {}).items():
+                    filename = f"{name}-{role}.png"
+                    source_path = folder / filename
+                    if not source_path.is_file():
+                        w.setdefault("requires", {}).setdefault("missing_inputs", []).append(filename)
+                        continue
+                    path = inputs / filename
+                    shutil.copyfile(source_path, path)
+                    w.setdefault("reference_fixtures", {})[field] = {
+                        "path": path.relative_to(ROOT).as_posix(), "sha256": lab.file_sha256(path)}
     for case in manifest["cases"]:
         for suffix, key in variants[case["workload"]]:
             expanded["cases"].append(
@@ -321,12 +353,15 @@ def apply_all(folder, rows, command, case, side=None, studio_env=None):
             STUDIO_BENCHMARK_ORIGINAL=str(folder / row["moss"]["file"]),
             STUDIO_BENCHMARK_SCENE=name,
             STUDIO_BENCHMARK_OUTPUT=str(dest),
+            STUDIO_BENCHMARK_PYTHON=sys.executable,
         )
         args = [
             str(image) if arg == "{image}" else str(dest) if arg == "{output}" else arg
             for arg in command
         ]
-        input_digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        if "video" in row:
+            env["STUDIO_BENCHMARK_VIDEO"] = str(folder / row["video"]["file"])
+        input_digest = lab.file_sha256(image)
         try:
             outcome = {"exit": subprocess.run(args, cwd=ROOT, env=env).returncode}
         except OSError as error:
@@ -361,6 +396,7 @@ def main():
     )
     parser.add_argument("--data", type=Path)
     parser.add_argument("--case", default="benchmark")
+    parser.add_argument("--video", action="store_true", help="Bind each redraw's verified Studio video")
     parser.add_argument("--side", type=int, choices=range(64, 4097), metavar="PIXELS")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -368,8 +404,8 @@ def main():
     if not cmd:
         parser.error("supply the benchmark command after --")
     run_folder(args.run)
-    with studio(args.run, args.api, args.data) as (base, scratch):
-        folder, rows = prepare(args.run, args.scenes, base, scratch)
+    with studio(args.run, args.api, args.data, video=args.video) as (base, scratch):
+        folder, rows = prepare(args.run, args.scenes, base, scratch, video=args.video)
         env = {"STUDIO_BENCHMARK_API": base, "STUDIO_BENCHMARK_DATA": str(scratch)}
         passed = apply_all(folder, rows, cmd, args.case, args.side, env)
     raise SystemExit(0 if passed else 1)

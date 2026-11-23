@@ -171,8 +171,11 @@ try {
       const guide=await submit()
       await playJob(guide.id)
       const row=page.locator('div.rounded-md.border').filter({has:page.locator('span').filter({hasText:new RegExp('^#'+guide.id+' ·')})})
-      const [submitted]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname==='/jobs' && r.request().method()==='POST'),
-        row.getByLabel('CrossView 원본 동영상',{exact:true}).setInputFiles(video)])
+      // Studio uploads the footage before submitting the CrossView job.
+      const [submitted]=await Promise.all([
+        page.waitForResponse(r=>new URL(r.url()).pathname==='/jobs' && r.request().method()==='POST', {timeout:360000}),
+        upload(row.getByLabel('CrossView 원본 동영상',{exact:true})),
+      ])
       assert.ok(submitted.ok(),await submitted.text())
       const cross=await submitted.json()
       const media=await playJob(cross.id,2400000)

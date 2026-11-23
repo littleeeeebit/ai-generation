@@ -14,6 +14,71 @@ spec.loader.exec_module(tool)
 PIN = Civitai(url="https://civitai.invalid/1", file="expert.safetensors", sha256="0" * 64, dir="diffusion_models")
 
 
+def test_freefield_install_uses_catalogue_names_without_console_roundtrip(tmp_path, monkeypatch):
+    import hashlib
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    entry = replace(tool.ENTRIES['freefield-birefnet'], sha256=hashlib.sha256(b'weights').hexdigest())
+    name = 'freefield-镜头转换'
+    shared = 'moss-vae'
+    code_name = 'moge3-code'
+    assert {name, shared, code_name, 'seedvr2-code'} <= set(tool.FREEFIELD_DOWNLOADS)
+    monkeypatch.setattr(tool, 'FREEFIELD_DOWNLOADS', (name, shared, code_name))
+    monkeypatch.setattr(tool, 'ENTRIES', {name: entry, shared: replace(entry, dir='shared'), 'other': replace(entry, dir='elsewhere')})
+    models = tmp_path / 'models'
+    monkeypatch.setattr(tool.settings_mod, 'load', lambda: SimpleNamespace(models_dir=models, data_dir=tmp_path))
+    code = tool.CODE[code_name]
+    vendor = tmp_path / 'vendor' / code.dir
+    vendor.mkdir(parents=True)
+    (vendor / '.commit').write_text(code.commit, encoding='utf-8')
+    monkeypatch.setattr(sys, 'argv', ['fetch_models.py', 'freefield'])
+    def download(repo, file, *, revision, local_dir, force_download):
+        assert repo == entry.repo and revision == entry.revision and local_dir in (models / entry.dir, models / 'shared')
+        target = local_dir / file
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b'weights')
+        return target
+    monkeypatch.setattr(tool, 'hf_hub_download', download)
+    tool.main()
+    for folder in (models / entry.dir, models / 'shared'):
+        assert (folder / entry.files[0]).read_bytes() == b'weights'
+    assert not (models / 'elsewhere').exists()
+
+
+def test_cli_repairs_only_the_changed_bundle_member(tmp_path, monkeypatch):
+    from dataclasses import replace
+    import hashlib
+    from types import SimpleNamespace
+    from studio.engine import comic_dependencies as deps
+
+    name = "z-image-configs"
+    entry = tool.ENTRIES[name]
+    bodies = {f: f.encode() for f in entry.files}
+    entry = replace(entry, file_hashes={f: hashlib.sha256(body).hexdigest() for f, body in bodies.items()})
+    monkeypatch.setitem(tool.ENTRIES, name, entry)
+    models = tmp_path / "models"
+    monkeypatch.setattr(tool.settings_mod, "load", lambda: SimpleNamespace(models_dir=models, data_dir=tmp_path))
+    for f, body in bodies.items():
+        dest = models / entry.dir / f
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(body)
+    dest.write_bytes(b"different")
+    changed = f
+    calls = []
+    def fetch(repo, filename, *, local_dir, **kwargs):
+        calls.append(filename)
+        p = local_dir / filename
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(bodies[filename])
+        return p
+    monkeypatch.setattr(deps, "hf_hub_download", fetch)
+    monkeypatch.setattr(sys, "argv", ["fetch_models.py", name])
+    tool.main()
+    tool.main()
+    assert calls == [changed] and dest.read_bytes() == bodies[changed]
+
+
 def test_panorama_video_downloads_cover_the_pinned_workflow_loaders():
     import json
     from pathlib import Path

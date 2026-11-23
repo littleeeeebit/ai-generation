@@ -8,29 +8,25 @@ from pathlib import Path
 import torch
 from safetensors.torch import load_file
 
-from studio.engine.catalogue import CODE, ENTRIES, STAMP
+from studio.engine.catalogue import CODE, ENTRIES
 from studio.engine.comic_dependencies import valid
 
 NAME = "moge3-vitg"
 CODE_NAME = "moge3-code"
 
 
-def locations(models: Path):
-    weights = ENTRIES[NAME]
+def locations(models: Path, name=NAME):
+    weights = ENTRIES[name]
     return models / weights.dir / weights.files[0], models.parent / "vendor" / CODE[
         CODE_NAME
     ].dir
 
 
-def check(models):
-    path, code = locations(models)
-    if not valid(path, ENTRIES[NAME].sha256):
-        raise ValueError("Missing pinned MoGe 3 checkpoint; open Models to recover")
-    stamp = code / STAMP
-    if (
-        not stamp.is_file()
-        or stamp.read_text(encoding="utf-8").strip() != CODE[CODE_NAME].commit
-    ):
+def check(models, name=NAME):
+    path, code = locations(models, name)
+    if not valid(path, ENTRIES[name].sha256):
+        raise ValueError(f"Missing pinned {name} checkpoint; open Models to recover")
+    if not CODE[CODE_NAME].installed(code):
         raise ValueError("Missing pinned MoGe 3 code; open Models to recover")
     return path, code
 
@@ -76,6 +72,21 @@ def native_state(weights):
             key = prefix + key
         renamed[key] = value
     return renamed
+
+
+def load_v2(models):
+    from accelerate import init_empty_weights
+
+    path, code = check(models, "moge2-vitl")
+    if str(code) not in sys.path:
+        sys.path.insert(0, str(code))
+    from moge.model.v2 import MoGeModel
+
+    cfg = json.loads((code / "configs/train/v2.json").read_bytes())["model"]
+    with init_empty_weights():
+        model = MoGeModel(**cfg)
+    model.load_state_dict(load_file(str(path)), strict=True, assign=True)
+    return model.eval().requires_grad_(False).float().to("cuda")
 
 
 def load(models):

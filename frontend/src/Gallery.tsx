@@ -26,7 +26,9 @@ export type Actions = {
   onHold: (source: number, mode: (typeof HOLDS)[number]) => void
 }
 
-export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
+export function Gallery({ onCopy, onRedraw, onSuggest, actions, initialArtifact, onConsume }: {
+  initialArtifact?: Artifact | null
+  onConsume?: () => void
   onCopy: Copy
   onRedraw: Redraw
   onSuggest: (prompt: string) => void
@@ -78,7 +80,8 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions }: {
     getNextPageParam: (page) => page.next_cursor,
   })
   const searching = search.tags.length + search.exclude.length > 0
-  const [selected, setSelected] = useState<Artifact | null>(null)
+  const [selected, setSelected] = useState<Artifact | null>(initialArtifact ?? null)
+  useEffect(() => { if (initialArtifact) onConsume?.() }, [initialArtifact, onConsume])
   // The drawer reads its artifact as the server has it now: what a job stores after
   // artifact.created (the adherence, with the tags) reaches a drawer that is already open.
   const { data: current } = useQuery({
@@ -419,7 +422,7 @@ function Detail({ artifact, onClose, onCopy, onRedraw, onOpen, onTag, actions }:
       : wan ? `${id === request.last ? '마지막 프레임' : '첫 프레임'} #${id}`
         : `${CONTROL[controls.find((c) => c.map === id)?.type ?? ''] ?? '원본'} #${id}`
   // Copied into the bar only by a pipeline that is one of its modes.
-  const copyable = !upload && MODES.some((m) => m.pipeline === modeOf(artifact.pipeline))
+  const copyable = !upload && (artifact.pipeline.startsWith('freefield.') || MODES.some((m) => m.pipeline === modeOf(artifact.pipeline)))
   const loras = (request.loras as (LoraRef & WanLoraRef)[] | undefined) ?? []
   const origin = request.origin as Origin | null | undefined
   const adherence = artifact.adherence as Adherence | null | undefined

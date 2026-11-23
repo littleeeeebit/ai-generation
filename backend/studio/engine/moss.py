@@ -630,6 +630,13 @@ def load(folder: Path, variant: str, *, vae_tiling: bool = True) -> MossModels:
     missing = [str(p) for p in (checkpoint, folder / ENCODER, folder / VAE, *(folder / c for c in CONFIGS)) if not p.is_file()]
     if missing:
         raise FileNotFoundError(f"MOSS-Image files missing: {', '.join(missing)} ({FETCH})")
+    from studio.engine.catalogue import ENTRIES
+    from studio.engine.comic_dependencies import valid
+
+    bundle = ENTRIES["moss-configs"]
+    for name in bundle.files:
+        if not valid(folder / name, bundle.expected_hash(name)):
+            raise ValueError(f"Invalid pinned MOSS configuration: {name}")
     start = time.monotonic()
     config = json.loads((folder / "transformer/config.json").read_text(encoding="utf-8"))
     models = MossModels(load_transformer(checkpoint, config), load_vae(folder, vae_tiling),

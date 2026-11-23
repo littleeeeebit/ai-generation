@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import contextvars
 import json
 import logging
 import shutil
@@ -10,6 +11,7 @@ import tempfile
 import threading
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from studio import storage
@@ -87,6 +89,7 @@ class JobQueue:
         self._measuring = False  # the running job reached its pipeline with CUDA: its peaks are read
 
     async def start(self) -> None:
+        self._stopping = False
         self.store.fail_interrupted()
         shutil.rmtree(self.scratch, ignore_errors=True)  # what a crashed run left behind
         for job in self.store.jobs("queued"):
@@ -94,11 +97,12 @@ class JobQueue:
         self._task = asyncio.create_task(self._work())
 
     async def stop(self) -> None:
-        # The GPU thread cannot be killed; the flag stops it at its next step. A job still running
-        # here is marked failed ("interrupted") on the next start.
-        for flag in self._running.values():
-            flag.set()
-        self._task.cancel()
+        self._stopping = True
+        if self._running:
+            for flag in self._running.values():
+                flag.set()
+        else:
+            self._task.cancel()  # Wake an idle worker waiting for the next job.
         with contextlib.suppress(asyncio.CancelledError):
             await self._task
 
@@ -132,10 +136,15 @@ class JobQueue:
         return job
 
     async def _work(self) -> None:
-        while True:
-            await self._run(await self._pending.get())
+        # Inference retains native allocations per thread even when the model is shared.
+        worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="studio-gpu")
+        try:
+            while not self._stopping:
+                await self._run(await self._pending.get(), worker)
+        finally:
+            await asyncio.to_thread(worker.shutdown)
 
-    async def _run(self, id: int) -> None:
+    async def _run(self, id: int, worker: ThreadPoolExecutor) -> None:
         job = self.store.get(Job, id)
         if job.status != "queued":  # cancelled while waiting
             return
@@ -151,13 +160,17 @@ class JobQueue:
         ctx.with_store = lambda fn: self._on_loop(loop, lambda: fn(self.store))
         self._running[id] = ctx.cancel
         rec, t0 = timing.Recorder(), time.perf_counter()
+
+        def on_worker(fn, *args):
+            return loop.run_in_executor(worker, contextvars.copy_context().run, timing.run, rec, fn, *args)
+
         self._peak = self._peak_reserved = None  # a job refused before its pipeline ran reports none
         self._measuring = False
         try:
             try:
                 pipeline = self.pipelines[job.pipeline]
                 req = self._validate(pipeline, json.loads(job.request_json))
-                await asyncio.to_thread(timing.run, rec, self._drain_peak, job, loop, pipeline, req, ctx)
+                await on_worker(self._drain_peak, job, loop, pipeline, req, ctx)
                 end = {"status": "done", "progress": 1.0}
             except Cancelled as e:
                 _free(e)
@@ -170,7 +183,7 @@ class JobQueue:
             # go of what they held on the GPU, and before the job is reported.
             arts = self._saved.pop(id, [])
             try:
-                await asyncio.to_thread(timing.run, rec, self._tag_and_measure, loop, arts)
+                await on_worker(self._tag_and_measure, loop, arts)
             except Exception as e:
                 log.exception("tagging what job %s saved failed", id)
                 if end["status"] == "done" and any(a.pipeline == "panorama.edit" for a in arts):

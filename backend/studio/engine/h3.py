@@ -12,18 +12,19 @@ The transformer is diffusers' MiniMaxH3Transformer3DModel with four changes for 
 - attention projects q, k, v over token chunks into preallocated tensors; the attention itself runs
   whole through the selected backend (sage).
 
-The INT8 ConvRot linears are studio.engine.quant QuantLinears. The transformer stays resident in
-system RAM in one Arena (phase 8), pinned only while a job runs, and streams to the GPU block by
-block through diffusers' group offloading.
+The INT8 ConvRot linears are studio.engine.quant QuantLinears. The pinned path keeps the
+transformer in a host arena. The unpinned path reads each block's INT8 projections during its
+forward. Both use diffusers' group offloading.
 
 The encoder is never resident: for each job a meta-device Qwen3VLModel is built with 50 decoder
-layers and no final norm, and each layer (and the vision tower) is read from the mmapped file onto
+layers and no final norm, and each layer (and the vision tower) is read from the checkpoint onto
 the GPU just before it runs and freed after. Its output is the hidden state after layer 50, what
 H3 conditions on.
 """
 
 import json
 import logging
+import math
 import os
 import time
 from dataclasses import dataclass
@@ -36,7 +37,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from studio.engine import quant
-from studio.engine.lora import LoraState, read_header
+from studio.engine.lora import LoraState
 from studio.engine.wan import fill, on_gpu
 
 log = logging.getLogger(__name__)
@@ -335,54 +336,27 @@ def transformer_names(header: dict, model) -> dict[str, str]:
     return {to_model(k): k for k in header if k not in COMPUTED}
 
 
-def _stream_block_weights(block, path, weights):
-    """Read immutable INT8 weights for one block. LoRA factors stay on their modules."""
-    for layer, _ in weights:
-        layer.weight = None
-    forward = block.forward
-
-    def streamed(*args, **kwargs):
-        try:
-            # Windows can charge another whole checkpoint mapping against the process commit limit.
-            with _File(path) as checkpoint:
-                for layer, key in weights:
-                    layer.weight = nn.Parameter(checkpoint.get(key).to(layer.scale.device), requires_grad=False)
-            return forward(*args, **kwargs)
-        finally:
-            for layer, _ in weights:
-                layer.weight = None
-
-    block.forward = streamed
-
-
 def load_transformer(path: Path, config: dict, *, offload: bool = True):
-    header, _ = read_header(path)
+    with _File(path) as source:
+        header = source.header
+        stored_rope = source.get("rope.inv_freq") if "rope.inv_freq" in header else None
     if "adaln_t_table" not in header:
         raise H3LoadError(f"{path.name}: no adaln_t_table; only the curve-form (pruned) checkpoint is supported")
     model = build_transformer(config, tuple(header["adaln_t_table"]["shape"]))
     names = transformer_names(header, model)
     pin_arena = os.environ.get("STUDIO_H3_PIN_ARENA", "1") != "0"
-    # Without an arena, keep native weights file-backed until their block runs.
-    model.studio_arena = fill(model, path, names, keep_fp32=KEEP_FP32, contiguous=pin_arena,
-                              read_backend="pread" if pin_arena else "mmap")
+    # A writable checkpoint mapping reserves its full size against Windows commit.
+    model.studio_arena = fill(
+        model, path, names, keep_fp32=KEEP_FP32, contiguous=pin_arena, open_checkpoint=_File,
+        stream_blocks="transformer_blocks" if offload and not pin_arena else None,
+    )
     model.norm_out.norm.to(torch.bfloat16)  # BF16 in the file; KEEP_FP32 names only its linear
-    if "rope.inv_freq" in header:
-        from safetensors import safe_open
-
-        with safe_open(str(path), framework="pt", device="cpu", backend="pread") as f:
-            stored = f.get_tensor("rope.inv_freq")
-        if not torch.allclose(stored.float(), model.rope.inv_freq, rtol=1e-6, atol=0):
-            raise H3LoadError(f"{path.name}: rope.inv_freq differs from the config's rope_theta")
+    if stored_rope is not None and not torch.allclose(stored_rope.float(), model.rope.inv_freq, rtol=1e-6, atol=0):
+        raise H3LoadError(f"{path.name}: rope.inv_freq differs from the config's rope_theta")
     model.eval().requires_grad_(False)
     if offload:
         from diffusers.hooks import apply_group_offloading
 
-        if not pin_arena:
-            for index, block in enumerate(model.transformer_blocks):
-                weights = [(layer, names[f"transformer_blocks.{index}.{name}.weight"])
-                           for name, layer in block.named_modules()
-                           if isinstance(layer, quant.QuantLinear) and layer.format == quant.INT8]
-                _stream_block_weights(block, path, weights)
         # The refiner's two blocks (1.5 GiB) stream too rather than sit on the GPU through the
         # whole forward. Offloaded on its own: diffusers' `block_modules` nests two lazy
         # prefetch hooks that both register a `layer_execution_tracker` and fail.
@@ -404,10 +378,26 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
     return model
 
 
-# --- the encoder --------------------------------------------------------------------------------
+# --- checkpoint reads ---------------------------------------------------------------------------
 
 
-DTYPES = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "I8": torch.int8, "U8": torch.uint8}
+DTYPES = {
+    "BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "F64": torch.float64,
+    "I8": torch.int8, "I16": torch.int16, "I32": torch.int32, "I64": torch.int64,
+    "U8": torch.uint8, "U16": torch.uint16, "U32": torch.uint32, "U64": torch.uint64, "BOOL": torch.bool,
+    "F8_E4M3": torch.float8_e4m3fn, "F8_E5M2": torch.float8_e5m2,
+}
+
+
+class _TensorSlice:
+    def __init__(self, entry):
+        self.entry = entry
+
+    def get_dtype(self):
+        return self.entry["dtype"]
+
+    def get_shape(self):
+        return self.entry["shape"]
 
 
 class _File:
@@ -417,10 +407,35 @@ class _File:
 
     def __init__(self, path: Path):
         self.file = open(path, "rb")
-        n = int.from_bytes(self.file.read(8), "little")
-        self.header = json.loads(self.file.read(n))
-        self.header.pop("__metadata__", None)
-        self.base = 8 + n
+        try:
+            size = os.fstat(self.file.fileno()).st_size
+            n = int.from_bytes(self.file.read(8), "little")
+            if not 0 < n <= min(size - 8, 100_000_000):
+                raise H3LoadError(f"Invalid safetensors header length in {path}")
+            self.header = json.loads(self.file.read(n))
+            self.header.pop("__metadata__", None)
+            self.base = 8 + n
+            end = 0
+            for entry in sorted(self.header.values(), key=lambda item: item["data_offsets"]):
+                start, stop = entry["data_offsets"]
+                shape = entry["shape"]
+                dtype = DTYPES[entry["dtype"]]
+                if (type(start) is not int or type(stop) is not int or
+                        any(type(d) is not int or d < 0 for d in shape) or start != end or
+                        stop - start != math.prod(shape) * dtype.itemsize):
+                    raise H3LoadError(f"Invalid tensor layout in {path}")
+                end = stop
+            if self.base + end != size:
+                raise H3LoadError(f"Invalid safetensors data length in {path}")
+        except BaseException:
+            self.file.close()
+            raise
+
+    def get_slice(self, key):
+        return _TensorSlice(self.header[key])
+
+    def get_tensor(self, key):
+        return self.get(key)
 
     def get(self, key: str, rows: slice | None = None) -> torch.Tensor:
         entry = self.header[key]
@@ -439,6 +454,9 @@ class _File:
 
     def __exit__(self, *exc):
         self.file.close()
+
+
+# --- the encoder --------------------------------------------------------------------------------
 
 
 class _Rows(nn.Module):
@@ -751,7 +769,7 @@ def decode_audio(audio_vae, rows: torch.Tensor, frames: int) -> torch.Tensor:
 @dataclass
 class H3Models:
     transformer: Any  # MiniMaxH3Transformer3DModel, group-offloaded
-    vae: Any  # AutoencoderKLMiniMaxH3, fp16, on the CPU between uses
+    vae: Any  # AutoencoderKLMiniMaxH3, mixed fp16/fp32, on the CPU between uses
     audio_vae: Any  # AutoencoderKLMiniMaxH3Audio, float32
     tokenizer: Any
     processor: Any
@@ -792,8 +810,36 @@ def offload_all(model) -> None:
                 b.data = group.cpu_param_dict.get(b, b.data)
 
 
+def load_video_vae(folder: Path):
+    from accelerate import init_empty_weights
+    from diffusers import AutoencoderKLMiniMaxH3
+
+    index = folder / "diffusion_pytorch_model.safetensors.index.json"
+    if not index.is_file():
+        return AutoencoderKLMiniMaxH3.from_pretrained(folder, torch_dtype=torch.float16)
+    weight_map = json.loads(index.read_bytes())["weight_map"]
+    with init_empty_weights(include_buffers=False):
+        vae = AutoencoderKLMiniMaxH3.from_config(AutoencoderKLMiniMaxH3.load_config(folder))
+    state = {}
+    for shard in sorted(set(weight_map.values())):
+        if Path(shard).name != shard or not shard.endswith(".safetensors"):
+            raise H3LoadError(f"Invalid video VAE shard name: {shard}")
+        with _File(folder / shard) as source:
+            keys = {k for k, name in weight_map.items() if name == shard}
+            if set(source.header) != keys:
+                raise H3LoadError(f"Video VAE shard {shard} disagrees with its index")
+            for key in keys:
+                tensor = source.get(key)
+                if tensor.is_floating_point():
+                    keep_fp32 = any(part in vae._keep_in_fp32_modules for part in key.split("."))
+                    tensor = tensor.to(torch.float32 if keep_fp32 else torch.float16)
+                state[key] = tensor
+    vae.load_state_dict(state, strict=True, assign=True)
+    return vae
+
+
 def load(folder: Path, *, sage: bool = True) -> H3Models:
-    from diffusers import AutoencoderKLMiniMaxH3, AutoencoderKLMiniMaxH3Audio
+    from diffusers import AutoencoderKLMiniMaxH3Audio
     from transformers import AutoTokenizer, Qwen3VLProcessor
 
     from studio.engine import attention
@@ -810,8 +856,7 @@ def load(folder: Path, *, sage: bool = True) -> H3Models:
     config = json.loads((folder / "transformer/config.json").read_text(encoding="utf-8"))
     transformer = load_transformer(folder / CHECKPOINT, config)
     attention.select(transformer, sage=sage)
-    # fp32 on disk; kept in fp16, the dtype its decode autocasts to anyway.
-    vae = AutoencoderKLMiniMaxH3.from_pretrained(folder / "vae", torch_dtype=torch.float16).eval().requires_grad_(False)
+    vae = load_video_vae(folder / "vae").eval().requires_grad_(False)
     audio_vae = AutoencoderKLMiniMaxH3Audio.from_pretrained(folder / "audio_vae").eval().requires_grad_(False)
     # weight_norm's pre-hook sets each conv's `weight` as a plain attribute computed on the GPU, which
     # on_gpu cannot move back: 0.26 GiB stayed on the card after every job. Folded once, it is a parameter.

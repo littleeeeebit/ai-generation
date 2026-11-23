@@ -6,7 +6,8 @@ their files from it, so the screen's fetch command and the tool agree. Models si
 kind under <data_dir>/models (settings.py).
 """
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from studio.settings import LOCAL_MODELS, Settings
@@ -22,11 +23,21 @@ class Entry:
     sums: str | None = None  # one of `files`: the repository's SHA256SUMS, which every other file must match
     sha256: str | None = None
 
+    file_hashes: dict[str, str] | None = None
+
+    def expected_hash(self, filename: str) -> str | None:
+        return self.file_hashes[filename] if self.file_hashes is not None else self.sha256
+
     def saved(self, f: str) -> str:
         return f.rsplit("/", 1)[-1] if self.flat else f
 
 
 ENTRIES = {
+    "moge2-vitl": Entry(
+        "Comfy-Org/MoGe", "1484985258ba7ef45c314144fcf0e90924ffbf44",
+        ("geometry_estimation/moge_2_vitl_normal_fp16.safetensors",), "depth/moge2",
+        sha256="cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f",
+    ),
     "ltx23-checkpoint": Entry(
         "Lightricks/LTX-2.3-fp8", "91eda216f820e5ecb3d17dc9fe3b7cdaf56b587d",
         ("ltx-2.3-22b-dev-fp8.safetensors",), "diffusion_models/ltx-2.3",
@@ -295,6 +306,15 @@ ENTRIES = {
             *(f"tokenizer/{f}" for f in ("chat_template.jinja", "tokenizer.json", "tokenizer_config.json")),
         ),
         "diffusion_models/moss-image",
+        file_hashes={
+            "transformer/config.json": "3291c3a1c7adc22b8182a0de25ca8ec97474d72715ce84adbab09cc0be24f666",
+            "text_encoder/config.json": "b31ee18a242bcfcccbe740f825f6b1d3ae231b0655eeecb5de3e98d504b7d68c",
+            "vae/config.json": "cc77f3f0ce0357039c71018dc19edaa4fcceb0c2f7488fdc2b9c0580d6baafa1",
+            "scheduler/scheduler_config.json": "707322832cc507dfb8c51c0e0cd04d44ee2d30a9b036b6f3c47d6c17aa71adf0",
+            "tokenizer/chat_template.jinja": "a4aee8afcf2e0711942cf848899be66016f8d14a889ff9ede07bca099c28f715",
+            "tokenizer/tokenizer.json": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523",
+            "tokenizer/tokenizer_config.json": "bee8eba30f0eb4af73c0fe2cd06d0f89b657d7819941c438157ec42f7c80ea87",
+        },
     ),
     # Apache-2.0. CharRef v2: a rank-32 LoRA on MOSS-Image Base's block projections, trained in
     # ai-toolkit's edit mode; t2i.moss applies it when a reference picture is given (MOSS plan 2).
@@ -328,6 +348,67 @@ ENTRIES = {
         "vae",
     ),
 }
+
+
+FREEFIELD_USES: dict[str, tuple[str, ...]] = {}
+FREEFIELD_SHARED = {
+    "moge_2_vitl_normal_fp16": "moge2-vitl",
+    "moss_image_sft_int8_convrot": "moss-sft-int8",
+    "flux2-vae_small": "moss-vae",
+}
+for stem, asset in json.loads(Path(__file__).with_name("freefield_models.json").read_bytes()).items():
+    name = FREEFIELD_SHARED.get(stem, f"freefield-{stem}")
+    if name in ENTRIES:
+        # The MOSS checkpoint and VAE at Studio's earlier revision have the same SHA-256.
+        ENTRIES[name] = replace(ENTRIES[name], sha256=asset["sha256"])
+    else:
+        ENTRIES[name] = Entry(asset["repo"], asset["revision"], (asset["file"],),
+                              f"freefield/{asset['repo']}", sha256=asset["sha256"])
+    FREEFIELD_USES[name] = tuple(f"freefield.{app}" for app in asset["required_by"])
+
+# The quantized FLUX text encoder ships separately from its vocabulary and configuration.
+for file, digest in (
+    ("tokenizer.json", "a5d85b6dcc535e6b93115a9ef287e6132fdbf30270da6218194ba742261173c7"),
+    ("config.json", "edac7703329133edfc53e46ac0081835144c99d7eebf28b71c732694d435224d"),
+):
+    name = f"flux3-{Path(file).stem}"
+    ENTRIES[name] = Entry("Qwen/Qwen3-VL-4B-Instruct", "ebb281ec70b05090aa6165b016eac8ec08e71b17",
+                          (file,), "tokenizers/flux3", sha256=digest)
+    FREEFIELD_USES[name] = FREEFIELD_USES["freefield-qwen3vl_4b_int8_convrot"]
+
+ENTRIES["qwen2509-configs"] = Entry(
+    "Qwen/Qwen-Image-Edit-2509", "d3968ef930e841f4c73640fb8afa3b306a78167e",
+    ("transformer/config.json", "text_encoder/config.json", "vae/config.json", "processor/tokenizer.json",
+     "processor/tokenizer_config.json", "processor/preprocessor_config.json", "processor/video_preprocessor_config.json"),
+    "tokenizers/qwen2509",
+    file_hashes={
+        "transformer/config.json": "247c94f9b923a7d6b6035ca76d27b556bd0efd1a8c7672f31f037644fcce340e",
+        "text_encoder/config.json": "69d6fa84068de4839c750b05b9e9b0030240a64b22d04e012842070c32f9c029",
+        "vae/config.json": "c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65",
+        "processor/tokenizer.json": "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa",
+        "processor/tokenizer_config.json": "1b20115c83f30580a8c0fc330f47fad9222dccd4f739fe2d48e62ee93d28ac19",
+        "processor/preprocessor_config.json": "9ff8a240516e4ef986717597bb2c5fff3e4d4c0951d02b7dee949ceb369b5b03",
+        "processor/video_preprocessor_config.json": "d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb",
+    },
+)
+FREEFIELD_USES["qwen2509-configs"] = FREEFIELD_USES["freefield-qwen_image_edit_2509_fp8_e4m3fn"]
+FREEFIELD_USES["moss-configs"] = ("freefield.create-image", "freefield.moss-image")
+ENTRIES["z-image-configs"] = Entry(
+    "Tongyi-MAI/Z-Image-Turbo", "f332072aa78be7aecdf3ee76d5c247082da564a6",
+    ("transformer/config.json", "text_encoder/config.json", "vae/config.json",
+     "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"), "tokenizers/z-image",
+    file_hashes={
+        "transformer/config.json": "06d49d1ae533f825c4704cc616fc8bc7826e9d449dde292cc7a95163c69af24a",
+        "text_encoder/config.json": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a",
+        "vae/config.json": "e80af1e64a71883a9d10c3159d2e493e5934508da57852f6a180ae6ae63b14bd",
+        "tokenizer/tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "tokenizer/tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+    },
+)
+FREEFIELD_USES["z-image-configs"] = ("freefield.z-image",)
+ENTRIES["krea2-vae-config"] = replace(ENTRIES["qwen2509-configs"], files=("vae/config.json",))
+for name in ("flux3-config", "flux3-tokenizer", "krea2-vae-config"):
+    FREEFIELD_USES[name] = (*FREEFIELD_USES.get(name, ()), "freefield.styles", "freefield.style-reference")
 
 
 @dataclass(frozen=True)
@@ -366,6 +447,12 @@ class Code:
     commit: str
     dir: str  # under <data_dir>/vendor; settings.py reads it from there
 
+    def installed(self, folder: Path) -> bool:
+        try:
+            return (folder / STAMP).read_bytes().strip() == self.commit.encode("ascii")
+        except OSError:
+            return False
+
 
 CODE = {
     "moge3-code": Code("microsoft/MoGe", "74fbce054ebed49800de42d0ad0e83495065719a", "moge3"),
@@ -378,6 +465,7 @@ CODE = {
     ),
 }
 STAMP = ".commit"  # written last: a folder without it is an unfinished unpack
+FREEFIELD_DOWNLOADS = (*FREEFIELD_USES, "moge3-code", "seedvr2-code")
 
 ANIMA_PIPES = ("t2i.anima", "i2i.anima", "inpaint.anima", "detail.face", "t2v.anima_wan", "t2v.anima_h3", "comic.render")
 WAN_PIPES = ("i2v.wan22", "t2v.anima_wan")
@@ -410,12 +498,19 @@ def specs(s: Settings) -> list[Spec]:
     def fetched(name: str, title: str, family: str, pipelines=(), resident=None) -> Spec:
         e = ENTRIES[name]
         files = tuple(m / e.dir / e.saved(f) for f in e.files)
-        return Spec(name, title, family, files, pipelines, f"python tools/fetch_models.py {name}", resident)
+        return Spec(name, title, family, files, (*pipelines, *FREEFIELD_USES.get(name, ())),
+                    f"python tools/fetch_models.py {name}", resident)
 
     anima = m / ANIMA_FOLDER
     convert = "python tools/convert_anima29b.py"
     wan_parts = ("wan22-high", "wan22-low", "wan22-umt5", "wan21-vae")
     return [
+        *(fetched(name, {
+            "flux3-config": "Qwen3-VL 4B 설정", "flux3-tokenizer": "Qwen3-VL 4B 토크나이저",
+            "qwen2509-configs": "Qwen Image Edit 2509 설정과 토크나이저",
+            "krea2-vae-config": "Krea 2 VAE 설정", "z-image-configs": "Z-Image Turbo 설정과 토크나이저",
+        }.get(name, Path(ENTRIES[name].files[0]).name), "image")
+          for name in FREEFIELD_USES if name not in FREEFIELD_SHARED.values() and name != "moss-configs"),
         *(fetched(name, title, "image", ("panorama.edit",), "qwen-image-2.1" if name == "qwen21-transformer" else None)
           for name, title in (("qwen21-transformer", "Qwen-Image 2.1 (INT8 ConvRot)"),
                               ("qwen21-encoder", "Qwen3-VL 8B (INT8 ConvRot)"),
@@ -432,9 +527,10 @@ def specs(s: Settings) -> list[Spec]:
         Spec("ltx23-360vr", "LTX 2.3 360VR LoRA", "video",
              (m / CIVITAI["ltx23-360vr"].dir / CIVITAI["ltx23-360vr"].file,), (),
              "python tools/fetch_models.py ltx23-360vr"),
+        fetched("moge2-vitl", "MoGe 2 ViT-L", "image", resident="moge2-vitl"),
         fetched("moge3-vitg", "MoGe 3 ViT-G", "image", ("panorama.reconstruct",), "moge3-vitg"),
         Spec("moge3-code", "MoGe 3 추론 코드", "image", (s.data_dir / "vendor/moge3" / STAMP,),
-             ("panorama.reconstruct",), "python tools/fetch_models.py moge3-code"),
+             ("panorama.reconstruct", "freefield.depth-map"), "python tools/fetch_models.py moge3-code"),
         Spec("anima-2.9b", "Anima 2.9B (변환본)", "image",
              (anima / "modular_model_index.json", anima / BLOCK_MAP,
               *(anima / d for d in ("transformer", "text_conditioner", "text_encoder", "vae", "tokenizer",
@@ -480,7 +576,7 @@ def specs(s: Settings) -> list[Spec]:
         fetched("h3-audio-vae", "H3 소리 VAE", "video", H3_PIPES),
         fetched("h3-configs", "H3 설정, 토크나이저, 프로세서", "video", H3_PIPES),
         fetched("seedvr2", "SeedVR2 3B 가중치", "upscale", ("upscale.seedvr2",)),
-        Spec("seedvr2-code", "SeedVR2 CLI 코드", "upscale", (s.seedvr2_code_dir / STAMP,), ("upscale.seedvr2",),
+        Spec("seedvr2-code", "SeedVR2 코드", "upscale", (s.seedvr2_code_dir / STAMP,), ("upscale.seedvr2", "freefield.upscale"),
              "python tools/fetch_models.py seedvr2-code"),
         Spec("gelbooru-tags", "Gelbooru 태그 사전", "llm", (s.tags_path,), (), "python tools/fetch_gelbooru_tags.py"),
         # AGPL-3.0. Comic phase 13: scores more than one candidate per panel; one needs nothing.
@@ -505,14 +601,20 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
     out = []
     for spec in specs(s):
         files = []
-        for p in spec.files:
+        entry = ENTRIES.get(spec.name)
+        for index, p in enumerate(spec.files):
             size = _size(p)
-            files.append({"path": str(p), "present": size is not None, "size": size or 0})
-        present = all(f["present"] for f in files)
-        if (entry := ENTRIES.get(spec.name)) is not None and entry.sha256:
-            from studio.engine.comic_dependencies import valid
+            present = size is not None
+            if spec.name in FREEFIELD_USES:
+                present = p.is_file() and bool(size)
+            if spec.name in CODE:
+                present = CODE[spec.name].installed(p.parent)
+            if present and entry and (expected := entry.expected_hash(entry.files[index])):
+                from studio.engine.comic_dependencies import valid
 
-            present = present and all(valid(p, entry.sha256) for p in spec.files)
+                present = valid(p, expected)
+            files.append({"path": str(p), "present": present, "size": size or 0})
+        present = all(f["present"] for f in files)
         out.append({
             "name": spec.name, "title": spec.title, "family": spec.family, "pipelines": list(spec.pipelines),
             "files": files, "present": present, "size": sum(f["size"] for f in files),
@@ -520,6 +622,7 @@ def report(s: Settings, residency: dict[str, str], installed: list[str] | None) 
             "residency": residency.get(spec.resident) if spec.resident else None,
             "resident": spec.resident,
             "fetch": None if present else spec.fetch,
+            "downloadable": spec.name in FREEFIELD_DOWNLOADS,
         })
     for tag in LOCAL_MODELS:  # in Ollama's own store; it loads and unloads them per call
         present = installed is not None and tag in installed
