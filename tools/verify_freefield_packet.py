@@ -16,7 +16,7 @@ from PIL import Image
 from verify_world_packet import REPO, review_artifact
 
 CATALOG = "docs/verification/freefield-executions.json"
-ARCHIVE = Path("results/freefield/catalogue-images-r1.zip")
+ARCHIVE = Path("results/freefield/catalogue-images-h3-reader.zip")
 TESTS = ["backend/tests/test_freefield.py", "backend/tests/test_image_benchmark.py",
          "backend/tests/test_fetch_models.py", "backend/tests/test_freefield_evidence.py"]
 RUNTIME = ["backend/studio", "backend/pyproject.toml", "frontend", "requirements.txt", "docs/lab/inventory.json",
@@ -399,7 +399,7 @@ def check(candidate):
         assert (len(identities), total) == (237, 246)
         assert historical_memory(archive) == catalog["historical_memory"]
     print(f"Retained {len(entries)} workflows, {len(identities)} app jobs and {total} PNGs")
-    performance = review_artifact(REPO, Path("results/freefield/memory-r4.zip"))
+    performance = review_artifact(REPO, Path("results/freefield/memory-r4-h3.zip"))
     with performance.open("rb") as stream:
         assert hashlib.file_digest(stream, "sha256").hexdigest() == catalog["performance"]["archive_sha256"]
     with zipfile.ZipFile(performance) as archive:

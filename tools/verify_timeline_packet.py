@@ -12,7 +12,7 @@ from pathlib import Path
 from verify_world_packet import FREEFIELD_ONLY, review_files
 
 REPO = Path(__file__).resolve().parents[1]
-RUN = "timeline-freefield-0b535b7"
+RUN = "timeline-freefield-h3-reader-20261123"
 ARCHIVE = Path("results/panorama-timeline") / RUN / (RUN + ".zip")
 REPORT = "docs/verification/panorama-timeline.md"
 OUTPUT_PATHS = ("docs/verification/evidence/panorama-timeline/*", "artifacts/review/results/panorama-timeline/*",
