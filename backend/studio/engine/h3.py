@@ -24,6 +24,7 @@ H3 conditions on.
 
 import json
 import logging
+import math
 import os
 import time
 from dataclasses import dataclass
@@ -36,7 +37,7 @@ import torch.nn.functional as F
 from torch import nn
 
 from studio.engine import quant
-from studio.engine.lora import LoraState, read_header
+from studio.engine.lora import LoraState
 from studio.engine.wan import fill, on_gpu
 
 log = logging.getLogger(__name__)
@@ -336,7 +337,9 @@ def transformer_names(header: dict, model) -> dict[str, str]:
 
 
 def load_transformer(path: Path, config: dict, *, offload: bool = True):
-    header, _ = read_header(path)
+    with _File(path) as source:
+        header = source.header
+        stored_rope = source.get("rope.inv_freq") if "rope.inv_freq" in header else None
     if "adaln_t_table" not in header:
         raise H3LoadError(f"{path.name}: no adaln_t_table; only the curve-form (pruned) checkpoint is supported")
     model = build_transformer(config, tuple(header["adaln_t_table"]["shape"]))
@@ -344,17 +347,12 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
     pin_arena = os.environ.get("STUDIO_H3_PIN_ARENA", "1") != "0"
     # A writable checkpoint mapping reserves its full size against Windows commit.
     model.studio_arena = fill(
-        model, path, names, keep_fp32=KEEP_FP32, contiguous=pin_arena, read_backend="pread",
+        model, path, names, keep_fp32=KEEP_FP32, contiguous=pin_arena, open_checkpoint=_File,
         stream_blocks="transformer_blocks" if offload and not pin_arena else None,
     )
     model.norm_out.norm.to(torch.bfloat16)  # BF16 in the file; KEEP_FP32 names only its linear
-    if "rope.inv_freq" in header:
-        from safetensors import safe_open
-
-        with safe_open(str(path), framework="pt", device="cpu", backend="pread") as f:
-            stored = f.get_tensor("rope.inv_freq")
-        if not torch.allclose(stored.float(), model.rope.inv_freq, rtol=1e-6, atol=0):
-            raise H3LoadError(f"{path.name}: rope.inv_freq differs from the config's rope_theta")
+    if stored_rope is not None and not torch.allclose(stored_rope.float(), model.rope.inv_freq, rtol=1e-6, atol=0):
+        raise H3LoadError(f"{path.name}: rope.inv_freq differs from the config's rope_theta")
     model.eval().requires_grad_(False)
     if offload:
         from diffusers.hooks import apply_group_offloading
@@ -380,10 +378,26 @@ def load_transformer(path: Path, config: dict, *, offload: bool = True):
     return model
 
 
-# --- the encoder --------------------------------------------------------------------------------
+# --- checkpoint reads ---------------------------------------------------------------------------
 
 
-DTYPES = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "I8": torch.int8, "U8": torch.uint8}
+DTYPES = {
+    "BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32, "F64": torch.float64,
+    "I8": torch.int8, "I16": torch.int16, "I32": torch.int32, "I64": torch.int64,
+    "U8": torch.uint8, "U16": torch.uint16, "U32": torch.uint32, "U64": torch.uint64, "BOOL": torch.bool,
+    "F8_E4M3": torch.float8_e4m3fn, "F8_E5M2": torch.float8_e5m2,
+}
+
+
+class _TensorSlice:
+    def __init__(self, entry):
+        self.entry = entry
+
+    def get_dtype(self):
+        return self.entry["dtype"]
+
+    def get_shape(self):
+        return self.entry["shape"]
 
 
 class _File:
@@ -393,10 +407,35 @@ class _File:
 
     def __init__(self, path: Path):
         self.file = open(path, "rb")
-        n = int.from_bytes(self.file.read(8), "little")
-        self.header = json.loads(self.file.read(n))
-        self.header.pop("__metadata__", None)
-        self.base = 8 + n
+        try:
+            size = os.fstat(self.file.fileno()).st_size
+            n = int.from_bytes(self.file.read(8), "little")
+            if not 0 < n <= min(size - 8, 100_000_000):
+                raise H3LoadError(f"Invalid safetensors header length in {path}")
+            self.header = json.loads(self.file.read(n))
+            self.header.pop("__metadata__", None)
+            self.base = 8 + n
+            end = 0
+            for entry in sorted(self.header.values(), key=lambda item: item["data_offsets"]):
+                start, stop = entry["data_offsets"]
+                shape = entry["shape"]
+                dtype = DTYPES[entry["dtype"]]
+                if (type(start) is not int or type(stop) is not int or
+                        any(type(d) is not int or d < 0 for d in shape) or start != end or
+                        stop - start != math.prod(shape) * dtype.itemsize):
+                    raise H3LoadError(f"Invalid tensor layout in {path}")
+                end = stop
+            if self.base + end != size:
+                raise H3LoadError(f"Invalid safetensors data length in {path}")
+        except BaseException:
+            self.file.close()
+            raise
+
+    def get_slice(self, key):
+        return _TensorSlice(self.header[key])
+
+    def get_tensor(self, key):
+        return self.get(key)
 
     def get(self, key: str, rows: slice | None = None) -> torch.Tensor:
         entry = self.header[key]
@@ -415,6 +454,9 @@ class _File:
 
     def __exit__(self, *exc):
         self.file.close()
+
+
+# --- the encoder --------------------------------------------------------------------------------
 
 
 class _Rows(nn.Module):
@@ -771,7 +813,6 @@ def offload_all(model) -> None:
 def load_video_vae(folder: Path):
     from accelerate import init_empty_weights
     from diffusers import AutoencoderKLMiniMaxH3
-    from safetensors import safe_open
 
     index = folder / "diffusion_pytorch_model.safetensors.index.json"
     if not index.is_file():
@@ -783,12 +824,12 @@ def load_video_vae(folder: Path):
     for shard in sorted(set(weight_map.values())):
         if Path(shard).name != shard or not shard.endswith(".safetensors"):
             raise H3LoadError(f"Invalid video VAE shard name: {shard}")
-        with safe_open(str(folder / shard), framework="pt", device="cpu", backend="pread") as source:
+        with _File(folder / shard) as source:
             keys = {k for k, name in weight_map.items() if name == shard}
-            if set(source.keys()) != keys:
+            if set(source.header) != keys:
                 raise H3LoadError(f"Video VAE shard {shard} disagrees with its index")
-            for key in source.keys():
-                tensor = source.get_tensor(key)
+            for key in keys:
+                tensor = source.get(key)
                 if tensor.is_floating_point():
                     keep_fp32 = any(part in vae._keep_in_fp32_modules for part in key.split("."))
                     tensor = tensor.to(torch.float32 if keep_fp32 else torch.float16)

@@ -222,15 +222,19 @@ class QuantLinear(nn.Module):
         return f"in_features={self.in_features}, out_features={self.out_features}, format={self.format}{rot}"
 
 
-def stream_projections(block, path, weights):
-    """Read only the active block's original projections and retain its scales and adapters."""
+def open_projections(path):
     from safetensors import safe_open
 
+    return safe_open(str(path), framework="pt", device="cpu", backend="pread")
+
+
+def stream_projections(block, path, weights, open_checkpoint=open_projections):
+    """Read only the active block's original projections and retain its scales and adapters."""
     forward = block.forward
 
     def streamed(*args, **kwargs):
         try:
-            with safe_open(str(path), framework="pt", device="cpu", backend="pread") as source:
+            with open_checkpoint(path) as source:
                 for layer, key in weights:
                     device = layer.scale.device if layer.format == INT8 else "cuda"
                     layer.weight = nn.Parameter(source.get_tensor(key).to(device), requires_grad=False)

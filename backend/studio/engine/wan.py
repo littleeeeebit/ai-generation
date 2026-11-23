@@ -91,7 +91,7 @@ def fill(
     keep_fp32: tuple[str, ...] = (),
     dtype=None,
     contiguous: bool = True,
-    read_backend: str | None = None,
+    open_checkpoint=None,
     decoded: dict | None = None,
     stream_blocks: str | None = None,
 ) -> "Arena | None":
@@ -109,8 +109,9 @@ def fill(
 
     dtype = dtype or torch.bfloat16
     decoded = decoded or {}
-    backend = read_backend or ("mmap" if contiguous else "pread")
-    with safe_open(str(path), framework="pt", device="cpu", backend=backend) as f:
+    checkpoint = (open_checkpoint(path) if open_checkpoint else
+                  safe_open(str(path), framework="pt", device="cpu", backend="mmap" if contiguous else "pread"))
+    with checkpoint as f:
         small = {k: f.get_tensor(names[k]) for k in names if k.endswith(quant.QUANT_SUFFIXES)}
         quantized = {k.rsplit(".", 1)[0] + "." for k in small}
         # layer_format refuses a format quant does not implement
@@ -141,7 +142,7 @@ def fill(
                     layer.weight = None
                     weights.append((layer, names[key]))
                 if weights:
-                    quant.stream_projections(block, path, weights)
+                    quant.stream_projections(block, path, weights, open_checkpoint or quant.open_projections)
 
         targets = {}  # file key -> dtype in RAM; a tied weight is one file key under two model keys
         for key in have:

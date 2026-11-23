@@ -209,24 +209,24 @@ def test_loader_maps_every_key_once_and_runs(tiny):
 def test_unpinned_h3_defers_projection_reads_and_matches_resident_outputs(tmp_path, monkeypatch):
     import diffusers.hooks
     import safetensors
-    from unittest.mock import Mock
 
     path = h3_checkpoint(tmp_path)
     monkeypatch.setenv("STUDIO_H3_PIN_ARENA", "0")
     resident = h3.load_transformer(path, TINY, offload=False)
     monkeypatch.setattr(diffusers.hooks, "apply_group_offloading", lambda *args, **kwargs: None)
-    open_checkpoint = safetensors.safe_open
     reads = []
 
-    @contextlib.contextmanager
-    def observe(*args, **kwargs):
-        assert kwargs["backend"] == "pread"
-        with open_checkpoint(*args, **kwargs) as source:
-            observed = Mock(wraps=source)
-            yield observed
-            reads.extend(call.args[0] for call in observed.get_tensor.call_args_list)
+    def mapped(*args, **kwargs):
+        pytest.fail("Opening the full transformer mapping reserves its file size on Windows")
 
-    monkeypatch.setattr(safetensors, "safe_open", observe)
+    read = h3._File.get
+
+    def observe(source, key, *args):
+        reads.append(key)
+        return read(source, key, *args)
+
+    monkeypatch.setattr(safetensors, "safe_open", mapped)
+    monkeypatch.setattr(h3._File, "get", observe)
     streamed = h3.load_transformer(path, TINY)
     projections = {h3.to_file(name + ".weight") for name, layer in resident.named_modules()
                    if name.startswith("transformer_blocks.") and isinstance(layer, quant.QuantLinear)}
@@ -239,6 +239,18 @@ def test_unpinned_h3_defers_projection_reads_and_matches_resident_outputs(tmp_pa
     assert sorted(reads) == sorted(projections)
     for before, after in zip(expected, actual, strict=True):
         assert torch.equal(before, after)
+
+
+@pytest.mark.parametrize("offsets,shape,data_size", [
+    ([1, 5], [4], 5), ([0, 3], [4], 3), ([0, 4], [4], 3), ([0, 4], [4], 5),
+])
+def test_plain_checkpoint_requires_contiguous_complete_tensor_data(tmp_path, offsets, shape, data_size):
+    path = tmp_path / "weights.safetensors"
+    header = json.dumps({"weight": {"dtype": "U8", "shape": shape, "data_offsets": offsets}}).encode()
+    path.write_bytes(len(header).to_bytes(8, "little") + header + bytes(data_size))
+    with pytest.raises(h3.H3LoadError, match="layout|length"):
+        with h3._File(path):
+            pytest.fail("Invalid checkpoint accepted")
 
 
 def test_sharded_video_vae_matches_diffusers_precision_and_rejects_incomplete_index(tmp_path):
