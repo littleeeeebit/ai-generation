@@ -307,9 +307,7 @@ export default function App() {
       onDeveloper={setDeveloper}
     >
         {developer ? (
-          devView === 'PoseBenchmark'
-            ? <div className="h-full overflow-y-auto px-4 pb-8"><PoseBenchmark /></div>
-            : <ChoiceCompare />
+          devView === 'PoseBenchmark' ? <PoseBenchmark /> : <ChoiceCompare />
         ) : view === 'Gallery' ? (
           // The compose panel is a fixed column at the right edge; the gallery fills the rest and
           // the drawer docks between them. On a phone the panel stacks under the gallery.

@@ -5,6 +5,8 @@ import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
 import { COLORS, LIMBS, type Person } from '../openpose'
 import { PoseEditor } from '../PoseEditor'
+import { Icon } from '../ui/icons'
+import '../ui/pose-benchmark.css'
 import { failed, toEditable, toGT, toMap, toPerson, type GT, type Pred, type RunSample } from './pose'
 
 type Bench = components['schemas']['PoseBenchmarkOut']
@@ -42,7 +44,7 @@ export function PoseBenchmark() {
   const id = list.data[0]?.id // newest
   if (id) return <Benchmark key={id} id={id} />
   return (
-    <section aria-label="포즈 벤치마크" className="flex max-w-[640px] flex-col gap-2">
+    <section aria-label="포즈 벤치마크" className="pose-benchmark empty-bench">
       <p className="text-sm">고정 프롬프트 120장에 손으로 주석을 달고 포즈 추출기마다 점수를 냄</p>
       <Button size="sm" className="w-fit text-sm" onClick={() => void create()}>v1 벤치마크 시작</Button>
       {error && <p role="alert" className="text-xs font-medium text-destructive break-words">{error}</p>}
@@ -90,106 +92,158 @@ function Benchmark({ id }: { id: string }) {
   const chosen = picked ?? d.candidates.filter((c) => !c.excluded && !c.missing).map((c) => c.id)
 
   return (
-    <div className="flex max-w-[1200px] flex-col gap-5">
-      <section aria-label="벤치마크" className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 className="text-base font-semibold">포즈 벤치마크 · {d.corpus_id}</h2>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {frozen ? `${new Date(d.frozen!.at).toLocaleString()} 고정 · 코퍼스 ${d.frozen!.corpus_hash.slice(0, 8)} · 주석 ${d.frozen!.annotations_version.slice(0, 8)}` : '모으는 중'}
-          </span>
-        </div>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {d.counts.samples}장 중 {d.counts.generated}장 그림 · {d.counts.annotated}장 주석 (사람 {d.counts.persons}명) · 검토 {d.counts.review}장 중 {d.counts.reviewed}장 확인
-        </p>
-        {!frozen && (
-          <div className="flex flex-wrap items-center gap-2">
-            {missing > 0 && (
-              <Button size="sm" className="text-sm" disabled={drawing} onClick={() => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/generate', path))}>
-                빠진 {missing}장 그리기
-              </Button>
-            )}
-            {drawing && d.generation && (
-              <>
-                <span role="status" className="text-xs font-medium text-muted-foreground tabular-nums">그리는 중 · {Math.round(d.generation.progress * 100)}%</span>
-                <Button size="sm" variant="secondary" className="text-sm" onClick={() => void cancel(d.generation!.job_id)}>취소</Button>
-              </>
-            )}
-            <Button size="sm" variant={missing > 0 ? 'secondary' : 'default'} className="text-sm" disabled={d.blockers.length > 0}
-              onClick={() => void call(api.POST('/comic-pose-benchmarks/{bid}/freeze', { ...path, body: { expected_revision: d.revision } }))}>
-              고정
-            </Button>
-            <span className="text-xs text-muted-foreground">보정 20 / 시험 100으로 나누고 주석을 잠금</span>
-          </div>
-        )}
-        {!frozen && d.blockers.length > 0 && <ul className="list-disc pl-5 text-xs text-muted-foreground">{d.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
-        {d.generation?.error && <p className="text-xs text-destructive break-words">그리기 실패: {d.generation.error}</p>}
-        {error && <p role="alert" className="text-xs font-medium text-destructive break-words">{error}</p>}
-      </section>
-
-      <section aria-label="그림" className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-medium">그림</h3>
-          <select aria-label="보기" value={filter} onChange={(e) => setFilter(e.target.value)}
-            className="h-7 rounded-[6px] border bg-background px-1.5 text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+    <div className="pose-benchmark">
+      <aside className="sidebar" aria-label="그림 목록">
+        <div className="browser-head">
+          <div className="row between"><h2>그림</h2><span className="note">{shown.length}장</span></div>
+          <select aria-label="보기" value={filter} onChange={(e) => setFilter(e.target.value)}>
             <option value="all">전체 {d.samples.length}</option>
             <option value="todo">주석 없음 ({d.samples.length - d.counts.annotated})</option>
             <option value="review">검토 표본 ({d.counts.review})</option>
             {d.buckets.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
-          <span className="text-xs text-muted-foreground">
-            {frozen ? '주석 잠김 · ' : ''}흰 선: 주석
-          </span>
         </div>
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-3">
+        <ul className="browser-list scroll" id="browser">
           {shown.map((s) => (
-            <SampleCard key={s.id} s={s} bucket={label[s.bucket]} locked={frozen} onOpen={() => setEditing({ id: s.id, version: s.annotation_version })}
-              onReview={(reviewed) => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/{sid}/review', { params: { path: { bid: id, sid: s.id } }, body: { reviewed, expected_version: s.annotation_version } }))} />
-          ))}
-        </ul>
-      </section>
-
-      <section aria-label="추출기" className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">추출기</h3>
-        <ul className="flex flex-col gap-1">
-          {d.candidates.map((c) => (
-            <li key={c.id} className="flex flex-col gap-0.5">
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" className="accent-foreground" checked={chosen.includes(c.id)}
-                  onChange={(e) => setPicked(e.target.checked ? [...chosen, c.id] : chosen.filter((p) => p !== c.id))} />
-                {c.name}
-                <span className="text-xs text-muted-foreground">{c.excluded ? '제외' : c.missing ? '받지 않음' : '준비됨'}</span>
-              </label>
-              {c.missing && (
-                <p className="pl-6 text-xs text-muted-foreground break-words">
-                  {c.missing}{!c.excluded && c.fetch && !c.missing.includes(c.fetch) ? <> · 받기: <code className="font-mono">{c.fetch}</code></> : null}
-                </p>
-              )}
+            <li key={s.id}>
+              <button type="button" className="sample-row" aria-current={editing?.id === s.id ? 'true' : undefined}
+                aria-label={`${s.id} 주석`} disabled={frozen || s.artifact_id === null}
+                onClick={() => setEditing({ id: s.id, version: s.annotation_version })}>
+                <span className="sample-thumb"><Thumb s={s}><Overlay gt={s.annotation?.persons} /></Thumb></span>
+                <span className="sample-name">
+                  <strong>{s.id}</strong>
+                  <span className="note">{s.annotation ? `주석 ${s.annotation.persons.length}명` : '주석 없음'}{s.review ? ' · 검토 표본' : ''}</span>
+                </span>
+              </button>
             </li>
           ))}
         </ul>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" className="text-sm" disabled={!frozen || measuring || chosen.length === 0}
-            onClick={() => void call(api.POST('/comic-pose-benchmarks/{bid}/runs', { ...path, body: { candidate_ids: chosen } }))}>
-            고른 {chosen.length}개 측정
-          </Button>
-          {measuring && d.runs_job && (
-            <>
-              <span role="status" className="text-xs font-medium text-muted-foreground tabular-nums">측정 중 · {Math.round(d.runs_job.progress * 100)}%</span>
-              <Button size="sm" variant="secondary" className="text-sm" onClick={() => void cancel(d.runs_job!.job_id)}>취소</Button>
-            </>
-          )}
-          <span className="text-xs text-muted-foreground">
-            {frozen ? 'CPU에서 120장씩 차례로' : '먼저 고정'}
-          </span>
+      </aside>
+      <section className="center" aria-label="그림">
+        <div className="work-head">
+          <div className="title-line">
+            <h1>포즈 벤치마크</h1>
+            <span className="badge">{d.corpus_id}</span>
+            <span className="remaining muted" aria-live="polite">
+              {frozen
+                ? `${new Date(d.frozen!.at).toLocaleString()} 고정 · 코퍼스 ${d.frozen!.corpus_hash.slice(0, 8)} · 주석 ${d.frozen!.annotations_version.slice(0, 8)}`
+                : '모으는 중'}
+            </span>
+          </div>
+          <div className="work-tools">
+            <div className="row">
+              <span className="note">흰 선: 주석</span>
+              <span className="divider" aria-hidden="true" />
+              <span className="note tabular-nums">
+                {d.counts.samples}장 중 {d.counts.generated}장 그림 · {d.counts.annotated}장 주석 (사람 {d.counts.persons}명) · 검토 {d.counts.review}장 중 {d.counts.reviewed}장 확인
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="stage">
+          {shown.length === 0
+            ? <p className="empty muted">주석이 필요한 그림이 없습니다.</p>
+            : (
+                <ul className="sample-grid">
+                  {shown.map((s) => (
+                    <SampleCard key={s.id} s={s} bucket={label[s.bucket]} locked={frozen} onOpen={() => setEditing({ id: s.id, version: s.annotation_version })}
+                      onReview={(reviewed) => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/{sid}/review', { params: { path: { bid: id, sid: s.id } }, body: { reviewed, expected_version: s.annotation_version } }))} />
+                  ))}
+                </ul>
+              )}
         </div>
       </section>
-
-      {report && <Report report={report} buckets={d.buckets} listed={d.candidates.map((c) => c.missing)} onFailures={setFailures} />}
-      {failures && (
-        <Failures key={failures.run_id} bid={id} rid={failures.run_id!} samples={d.samples} label={label}
-          row={failures} onClose={() => setFailures(null)} />
-      )}
-
+      <aside className="inspector scroll" aria-label="벤치마크">
+        <section aria-label="데이터셋">
+          <div className="row between"><h2>데이터셋</h2><span className="badge">{frozen ? '고정됨' : '모으는 중'}</span></div>
+          <div className="progress-row">
+            <div className="status-row"><span className="status-name">그림</span><b>{d.counts.generated} / {d.counts.samples}장</b></div>
+            <div className="track" role="progressbar" aria-label="그림" aria-valuemin={0} aria-valuemax={d.counts.samples} aria-valuenow={d.counts.generated}>
+              <i style={{ width: `${d.counts.samples ? (d.counts.generated / d.counts.samples) * 100 : 0}%` }} />
+            </div>
+          </div>
+          <div className="progress-row">
+            <div className="status-row"><span className="status-name">주석 <small>사람 {d.counts.persons}명</small></span><b>{d.counts.annotated} / {d.counts.samples}장</b></div>
+            <div className="track" role="progressbar" aria-label="주석" aria-valuemin={0} aria-valuemax={d.counts.samples} aria-valuenow={d.counts.annotated}>
+              <i style={{ width: `${d.counts.samples ? (d.counts.annotated / d.counts.samples) * 100 : 0}%` }} />
+            </div>
+          </div>
+          <div className="progress-row">
+            <div className="status-row"><span className="status-name">검토 표본 확인</span><b>{d.counts.reviewed} / {d.counts.review}장</b></div>
+            <div className="track" role="progressbar" aria-label="검토 표본 확인" aria-valuemin={0} aria-valuemax={Math.max(1, d.counts.review)} aria-valuenow={d.counts.reviewed}>
+              <i style={{ width: `${d.counts.review ? (d.counts.reviewed / d.counts.review) * 100 : 0}%` }} />
+            </div>
+          </div>
+          {!frozen && (
+            <>
+              {d.blockers.length > 0 && (
+                <div className="constraint note" role="status">
+                  <Icon name="alert" />
+                  <span>{d.blockers.join(' · ')}</span>
+                </div>
+              )}
+              <div className="row wrap">
+                {missing > 0 && (
+                  <Button size="sm" className="text-sm" disabled={drawing} onClick={() => void call(api.POST('/comic-pose-benchmarks/{bid}/samples/generate', path))}>
+                    빠진 {missing}장 그리기
+                  </Button>
+                )}
+                {drawing && d.generation && (
+                  <>
+                    <span role="status" className="note tabular-nums">그리는 중 · {Math.round(d.generation.progress * 100)}%</span>
+                    <Button size="sm" variant="secondary" className="text-sm" onClick={() => void cancel(d.generation!.job_id)}>취소</Button>
+                  </>
+                )}
+                <Button size="sm" variant={missing > 0 ? 'secondary' : 'default'} className="text-sm primary wide" disabled={d.blockers.length > 0}
+                  onClick={() => void call(api.POST('/comic-pose-benchmarks/{bid}/freeze', { ...path, body: { expected_revision: d.revision } }))}>
+                  <Icon name="lock" />고정
+                </Button>
+              </div>
+              <p className="note lock-note">보정 20장 / 시험 100장으로 나누고 주석을 잠급니다.</p>
+            </>
+          )}
+          {d.generation?.error && <p className="note invalid">그리기 실패: {d.generation.error}</p>}
+          {error && <p role="alert" className="invalid">{error}</p>}
+        </section>
+        <section aria-label="추출기">
+          <h2><Icon name="pose" />추출기</h2>
+          <ul className="extractors">
+            {d.candidates.map((c) => (
+              <li key={c.id}>
+                <label className="extractor">
+                  <input type="checkbox" className="candidate" checked={chosen.includes(c.id)}
+                    onChange={(e) => setPicked(e.target.checked ? [...chosen, c.id] : chosen.filter((p) => p !== c.id))} />
+                  <span>{c.name}</span>
+                  <span className="note">{c.excluded ? '제외' : c.missing ? '받지 않음' : '준비됨'}</span>
+                </label>
+                {c.missing && (
+                  <p className="note">
+                    {c.missing}{!c.excluded && c.fetch && !c.missing.includes(c.fetch) ? <> · 받기: <code className="font-mono">{c.fetch}</code></> : null}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="measure-zone">
+            <Button size="sm" className="text-sm primary wide" disabled={!frozen || measuring || chosen.length === 0}
+              onClick={() => void call(api.POST('/comic-pose-benchmarks/{bid}/runs', { ...path, body: { candidate_ids: chosen } }))}>
+              고른 {chosen.length}개 측정
+            </Button>
+            {measuring && d.runs_job && (
+              <div className="row between">
+                <span role="status" className="note tabular-nums">측정 중 · {Math.round(d.runs_job.progress * 100)}%</span>
+                <Button size="sm" variant="secondary" className="text-sm" onClick={() => void cancel(d.runs_job!.job_id)}>취소</Button>
+              </div>
+            )}
+            <p className="note" id="measureReason">{frozen ? 'CPU에서 120장씩 차례로' : '먼저 데이터셋을 고정하세요.'}</p>
+          </div>
+        </section>
+        {report && <Report report={report} buckets={d.buckets} listed={d.candidates.map((c) => c.missing)} onFailures={setFailures} />}
+        {failures && (
+          <Failures key={failures.run_id} bid={id} rid={failures.run_id!} samples={d.samples} label={label}
+            row={failures} onClose={() => setFailures(null)} />
+        )}
+      </aside>
       {edited && edited.artifact_id !== null && (
         <PoseEditor
           image={edited.artifact_id}
@@ -214,6 +268,7 @@ function Benchmark({ id }: { id: string }) {
         />
       )}
     </div>
+
   )
 }
 
