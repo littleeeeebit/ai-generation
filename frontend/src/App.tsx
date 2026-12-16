@@ -108,6 +108,7 @@ export default function App() {
   const [freefield, setFreefield] = useDraft<FreefieldDraft>('freefield', { id: 'create-image', values: {} })
   const [opened, setOpened] = useState<Artifact | null>(null)
   // Developer mode swaps the header's list for the measurement screens; each mode keeps its own view.
+  const [comicScreen, setComicScreen] = useState<'comics' | 'comic-editor'>('comics')
   const [developer, setDeveloper] = useDraft('developer', false)
   const [devView, setDevView] = useDraft<DeveloperView>('devView', 'PoseBenchmark')
   const at = developer ? devView : view
@@ -288,7 +289,7 @@ export default function App() {
             : 'gallery'
       : view === 'Freefield' ? 'freefield'
         : view === 'Panorama' ? 'panorama'
-          : view === 'Comics' ? 'comics'
+          : view === 'Comics' ? comicScreen
             : view === 'Characters' ? 'characters'
               : view === 'LoRAs' ? 'loras'
                 : view === 'Models' ? 'models'
@@ -300,7 +301,7 @@ export default function App() {
       view={at}
       developer={developer}
       health={h}
-      top={!['settings', 'models', 'layout-comparison', 'freefield'].includes(screen)}
+      top={!['settings', 'models', 'layout-comparison', 'freefield', 'comic-editor'].includes(screen)}
       header={screen === 'loras' ? <span className="mobile-name phone-only">LoRA</span> : undefined}
       onNavigate={(v) => (developer ? setDevView(v as DeveloperView) : setView(v as NormalView))}
       onDeveloper={setDeveloper}
@@ -403,7 +404,7 @@ export default function App() {
         ) : view === 'Panorama' ? (
           <Panorama onModels={() => setView('Models')} />
         ) : view === 'Comics' ? (
-          <Comics />
+          <Comics onScreen={setComicScreen} />
         ) : view === 'Characters' ? (
           <Characters />
         ) : view === 'LoRAs' ? (

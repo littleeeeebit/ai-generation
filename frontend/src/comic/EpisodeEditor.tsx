@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, Check, ChevronDown, Crosshair, FlipHorizontal2, ImageUp, Images, LayoutGrid, LockOpen, Maximize2, MessageSquare, Palette, Play, Plus, Redo2, RefreshCw, RotateCcw, Settings2, Trash2, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, Crosshair, FlipHorizontal2, ImageUp, Images, LayoutGrid, LockOpen, Maximize2, MessageSquare, Palette, Play, Plus, RefreshCw, RotateCcw, Settings2, Trash2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, baseUrl, errorText, locationsQuery, loraLabel, onEvent, posesQuery, posterUrl, type Location } from '../api'
 import type { components } from '../api/schema'
@@ -21,6 +21,8 @@ import {
 import { CandidatePicker } from './CandidatePicker'
 import { CastPanel } from './CastPanel'
 import { Dependencies } from './Dependencies'
+import { Icon } from '../ui/icons'
+import '../ui/comic-editor.css'
 import { useDependencies } from './useComicDependencies'
 import { ExportPanel } from './ExportPanel'
 import { LayoutPicker, LayoutThumb, Suggestions, type Filters, type Generated, type LayoutStage, type Template } from './LayoutPicker'
@@ -127,6 +129,8 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
   const [scriptStep, setScriptStep] = useState<ScriptStep>('beats')
   // The settings column: frequent work in tabs, the rest in one 고급 fold, its sections by name.
   const [tab, setTab] = useState<Tab>('selected')
+  // The cast, situation and run controls live in the episode settings fold the header toggles.
+  const [setup, setSetup] = useState(false)
   const column = useRef<HTMLElement>(null)
   const advanced = useRef<HTMLDetailsElement>(null)
   const sections = useRef<Record<string, HTMLElement | null>>({})
@@ -930,16 +934,33 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
     <WithRunner episode={base} beatsDraft={beatsDraft} save={save} onServer={absorb} onReload={reload} readinessVersion={dependencies.version} dependencyBlocked={dependencies.blocked}
       onSent={(sent) => setBeatsDraft((d) => (d && JSON.stringify(beatsForm(base, d)) === JSON.stringify(sent) ? null : d))}>
       {(runner) => (
-    // each scroller is `relative`: an sr-only label inside takes it as its containing block instead of
-    // <main>, which it stretched into a second, document-wide scrollbar (found in the live check)
-    <div className="relative flex h-full flex-col gap-4 overflow-y-auto px-4 pb-8 lg:flex-row lg:overflow-hidden lg:pb-0">
-      <div className="relative flex min-w-0 flex-1 flex-col lg:overflow-y-auto">
-        {/* From 1440px the column takes the width the settings column leaves; narrower, a centred 768. */}
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 lg:pb-8 min-[1440px]:max-w-none">
-          <header className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" className="text-sm" onClick={onBack}><ArrowLeft />만화</Button>
-            <h1 className="min-w-0 text-base font-semibold break-words">{draft.title}</h1>
-          </header>
+    <>
+      <header className="top" data-ui-shell="header">
+        <div className="brand"><Icon name="mark" /><span>studio</span></div>
+        <span className="mobile-name phone-only">만화</span>
+        <div className="episode-row" role="group" aria-label="에피소드">
+          <button type="button" className="back" aria-label="만화로 돌아가기" onClick={onBack}>
+            <Icon name="back" /><span className="pc-only">만화</span>
+          </button>
+          <span className="line pc-only" aria-hidden="true" />
+          <h1 className="episode-title">{draft.title}</h1>
+          <button type="button" className="episode-toggle" aria-label="에피소드 설정" aria-expanded={setup} aria-controls="setup"
+            onClick={() => setSetup((v) => !v)}>
+            <Icon name="edit" /><span className="setup-text">에피소드 설정</span><Icon name="chevron" />
+          </button>
+          <div className="grow" />
+          <div className="tools pc-only">
+            <button type="button" className="icon ghost" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!history.past.length} onClick={() => travel('past')}><Icon name="undo" /></button>
+            <button type="button" className="icon ghost" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" disabled={!history.future.length} onClick={() => travel('future')}><Icon name="redo" /></button>
+          </div>
+          <span className="line pc-only" aria-hidden="true" />
+          <small className="history-label saved-state" aria-live="polite" id="save-state">{changed ? '저장 안 됨' : `저장됨 · ${base.revision}판`}</small>
+          <button type="button" className="secondary save" disabled={busy || !changed} onClick={() => void act(async () => { await save() })}>
+            <Icon name="check" />저장
+          </button>
+        </div>
+      </header>
+      <div className="banner-stack">
           {conflict && (
             <div role="alert" className="space-y-2 rounded-[6px] border border-destructive/50 p-2 text-xs font-medium">
               <p className="text-destructive">다른 창에서 저장함 ({conflict.revision}판). 고친 내용은 고를 때까지 여기 남음.</p>
@@ -967,7 +988,14 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             </div>
           )}
 
-          <Dependencies state={dependencies} />
+      </div>
+      <section className="readiness" aria-label="만화 모델 준비"><Dependencies state={dependencies} /></section>
+      <section id="setup" className="setup" hidden={!setup} aria-label="에피소드 설정">
+        <div className="dialog-title">
+          <h2>에피소드 설정</h2>
+          <button type="button" className="icon ghost" aria-label="에피소드 설정 닫기" onClick={() => setSetup(false)}><Icon name="close" /></button>
+        </div>
+        <div className="setup-grid">
           <CastPanel key={id} episode={base} onServer={absorb} onReload={reload} generationBlocked={dependencies.blocked} beforeAction={(revision) => save(draft, revision)}
             baselines={{ male: draft.settings.male_baseline ?? '', female: draft.settings.female_baseline ?? '' }}
             onBaseline={(gender, value) => setSettings({ [`${gender}_baseline`]: value }, `${gender}_baseline`)} />
@@ -983,37 +1011,47 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
           </section>
 
           <RunControl r={runner} asked={renderStop} shown={form.lead_ids?.length ? [] : [NO_LEAD]} onScript={() => openStage(run?.current_stage ?? 'beats')} onTarget={showTarget} />
-
-          <section ref={pagesRef} aria-label="쪽" className="flex scroll-mt-2 flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-1">
-              <ol aria-label="쪽 목록" className="flex flex-wrap gap-1">
+        </div>
+      </section>
+      <div className="editor">
+        <aside ref={pagesRef} className="sequence" aria-label="쪽">
+          <div className="section-heading">
+            <h2>쪽</h2>
+            <button type="button" className="icon ghost" aria-label="뒤에 쪽 추가" title="뒤에 쪽 추가" disabled={draft.pages.length >= MAX_PAGES} onClick={addPage}><Icon name="plus" /></button>
+          </div>
+          <ol id="page-list" className="page-list" aria-label="쪽 목록">
                 {draft.pages.map((p, i) => {
                   const art = inOrder(p.panels).find((q) => q.image_id != null)?.image_id
                   return (
                     <li key={p.id}>
-                      <button type="button" aria-current={i === pageIx ? 'page' : undefined}
-                        className="flex h-8 items-center gap-1.5 rounded-[6px] pr-2 pl-1 text-xs font-medium text-muted-foreground tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
-                        onClick={() => showPage(i)}>
-                        <span className="grid h-6 w-[17px] shrink-0 place-items-center overflow-hidden rounded-[3px] bg-card">
+                      <button type="button" className="mini-page" aria-current={i === pageIx ? 'page' : undefined} onClick={() => showPage(i)}>
+                        <span className="mini-paper">
                           {art != null && <img src={posterUrl(art)} alt="" className="size-full object-cover" />}
                         </span>
-                        {i + 1}쪽
+                        <span>{i + 1}쪽</span>
                       </button>
                     </li>
                   )
                 })}
-              </ol>
-              <div className="ml-auto flex items-center gap-1">
-                <Button size="icon" variant="ghost" className="size-7" aria-label="되돌리기" title="되돌리기 (Ctrl+Z)" disabled={!history.past.length} onClick={() => travel('past')}><Undo2 /></Button>
-                <Button size="icon" variant="ghost" className="size-7" aria-label="다시 하기" title="다시 하기 (Ctrl+Shift+Z)" disabled={!history.future.length} onClick={() => travel('future')}><Redo2 /></Button>
-                <Button size="sm" variant="secondary" className="text-sm" disabled={busy || !changed} onClick={() => void act(async () => { await save() })}>저장</Button>
-                <span className="text-xs font-medium text-muted-foreground tabular-nums">{changed ? '저장 안 됨' : `저장됨 · ${base.revision}판`}</span>
-              </div>
-            </div>
+          </ol>
+          <div className="page-actions" role="group" aria-label="쪽 순서">
+            <button type="button" className="icon ghost" aria-label="앞으로" title="앞으로" disabled={pageIx === 0} onClick={() => movePage(-1)}><Icon name="up" /></button>
+            <button type="button" className="icon ghost" aria-label="뒤로" title="뒤로" disabled={pageIx === draft.pages.length - 1} onClick={() => movePage(1)}><Icon name="down" /></button>
+            <button type="button" className="icon ghost" aria-label="쪽 삭제" title="쪽 삭제 (되돌리기로 살림)" disabled={draft.pages.length === 1} onClick={deletePage}><Icon name="trash" /></button>
+          </div>
+        </aside>
+        <section className="art-area" aria-label="쪽 편집">
+          <div className="art-tools">
+            <h2 className="page-number">{pageIx + 1}쪽</h2>
+            <span className="line" aria-hidden="true" />
+            <button type="button" className="layout secondary" aria-pressed={!!picking}
+              onClick={() => (picking ? setPicking(null) : pickLayout())}><Icon name="grid" />레이아웃 고르기</button>
+            <small className="information" id="page-info">{page.panels.length}컷 · {page.panels.some((q) => q.lines.some((l) => l.text.trim())) ? `대사 ${page.panels.reduce((n, q) => n + q.lines.filter((l) => l.text.trim()).length, 0)}개` : '대사 없음'}</small>
+          </div>
             {/* Always in the layout, so a note coming or going never moves the page below it. */}
             <p role={note?.error ? 'alert' : 'status'} className={`min-h-4 text-xs font-medium break-words ${note?.error ? 'text-destructive' : 'text-muted-foreground'}`}>{note?.text}</p>
             {gateAsk(runner)}
-            <div ref={canvasRef} className="flex w-full flex-col items-center gap-2">
+            <div ref={canvasRef} className="stage">
               {width > 0 && (
                 <PageCanvas key={page.id} svg={preview?.page === page.id ? preview.svg : null} page={page} lettered={lettered} width={width}
                   selected={selected} badges={badges} flagged={flagged} occupancy={occupancy} placing={placing} onSelect={setSelected} onChange={onCanvas} />
@@ -1054,15 +1092,12 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
                 onPlace={() => void placeBalloons(page.id)}
               />
             )}
-          </section>
-        </div>
-      </div>
-
-      {/* Frequent work in three tabs; everything rarely touched under one 고급 fold, whose defaults apply unopened. */}
-      <aside ref={column} aria-label="설정" className="relative shrink-0 lg:w-[440px] lg:overflow-y-auto">
-        <div className="flex min-h-full flex-col gap-3 lg:pr-1 lg:pb-8">
-          <div className="sticky top-0 z-10 bg-background pb-1">
-            <div role="tablist" aria-label="설정" className="flex h-7 rounded-[6px] bg-muted p-0.5"
+        </section>
+        {/* Frequent work in three tabs; everything rarely touched under one 고급 fold, whose defaults apply unopened. */}
+        <aside ref={column} aria-label="설정" className="inspector">
+          <div className="inspector-body">
+          <div className="inspector-top">
+            <div role="tablist" aria-label="설정" className="tabs"
               onKeyDown={(e) => {
                 const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
                 if (!by) return
@@ -1079,6 +1114,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               ))}
             </div>
           </div>
+          <div className="inspector-inner">
           {tabPanel('selected', <>
             {!chosen && <p className="text-xs text-muted-foreground">고른 것 없음</p>}
             {chosen && selected?.kind === 'panel' && 'polygon' in chosen && (
@@ -1155,14 +1191,6 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             )}
           </>)}
           {tabPanel('page', <>
-            <div role="group" aria-label={`${pageIx + 1}쪽`} className="flex flex-wrap items-center gap-1">
-              <Button size="icon" variant="ghost" className="size-7" aria-label="뒤에 쪽 추가" title="뒤에 쪽 추가" disabled={draft.pages.length >= MAX_PAGES} onClick={addPage}><Plus /></Button>
-              <Button size="icon" variant="ghost" className="size-7" aria-label="앞으로" title="앞으로" disabled={pageIx === 0} onClick={() => movePage(-1)}><ArrowUp /></Button>
-              <Button size="icon" variant="ghost" className="size-7" aria-label="뒤로" title="뒤로" disabled={pageIx === draft.pages.length - 1} onClick={() => movePage(1)}><ArrowDown /></Button>
-              <Button size="icon" variant="ghost" className="size-7" aria-label="쪽 삭제" title="쪽 삭제 (되돌리기로 살림)" disabled={draft.pages.length === 1} onClick={deletePage}><Trash2 /></Button>
-              <Button size="sm" variant={picking ? 'secondary' : 'ghost'} className="ml-auto text-sm" aria-pressed={!!picking}
-                onClick={() => (picking ? setPicking(null) : pickLayout())}><LayoutGrid />레이아웃 고르기</Button>
-            </div>
             <LayoutLine page={page} source={layoutSource} choice={accepted?.choice} />
             {picking && (
               <section aria-label={`${pageIx + 1}쪽 레이아웃`} className="flex flex-col gap-2">
@@ -1211,7 +1239,7 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
             <ScriptEditor episode={base} jobs={jobs} onServer={absorb} onReload={reload} step={scriptStep} setStep={setScriptStep}
               beatsDraft={beatsDraft} setBeatsDraft={setBeatsDraft} />
           ))}
-          <details ref={advanced} className="group/a mt-auto border-t">
+          <details ref={advanced} className="group/a fold">
             <summary className="flex h-9 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none group-open/a:text-foreground [&::-webkit-details-marker]:hidden">
               <Settings2 className="size-4" />고급<ChevronDown className="ml-auto size-4 transition-transform group-open/a:rotate-180" />
             </summary>
@@ -1398,9 +1426,11 @@ export function EpisodeEditor({ id, onBack }: { id: string; onBack: () => void }
               </>)}
             </div>
           </details>
-        </div>
-      </aside>
-    </div>
+          </div>
+          </div>
+        </aside>
+      </div>
+    </>
       )}
     </WithRunner>
   )

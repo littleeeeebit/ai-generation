@@ -1,0 +1,20 @@
+/* The comic model readiness strip: one notice, the recovery buttons, then a diagnosis fold. */
+.comic-deps{display:flex;align-items:center;gap:16px;flex-wrap:wrap;min-width:0;width:100%;font-size:14px}
+.comic-deps .notice{display:flex;align-items:center;gap:10px;min-width:0}
+.comic-deps .notice svg{width:19px;height:19px;color:var(--ui-muted)}
+.comic-deps .notice strong{font-size:16px;font-weight:550}
+.comic-deps .notice small{white-space:nowrap}
+.comic-deps .recover{display:flex;gap:8px;align-items:center;margin-left:auto}
+.comic-deps .recover button{padding-inline:12px}
+.comic-deps .download{display:flex;align-items:center;gap:10px;min-width:0;flex-basis:100%}
+.comic-deps .download progress{flex:1;min-width:80px}
+.comic-deps .invalid{color:var(--ui-error);flex-basis:100%;margin:0}
+.comic-deps .diagnose{flex:none;min-width:0;color:var(--ui-muted);order:3}
+.comic-deps .diagnose summary{cursor:pointer;font-size:14px}
+.comic-deps .diagnose[open]{flex-basis:100%}
+.comic-deps .diagnose p{margin:6px 0 0;overflow-wrap:anywhere;font-size:14px}
+.comic-deps .diagnose .missing{color:var(--ui-error)}
+@media(max-width:767px){
+ .comic-deps{gap:8px}
+ .comic-deps .recover{margin-left:0;flex-wrap:wrap}
+}

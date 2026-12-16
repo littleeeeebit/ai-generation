@@ -1,0 +1,436 @@
+html[data-screen="comic-editor"]{--inspector:clamp(370px,25.4vw,490px);--sequence:148px;--edge:clamp(24px,2vw,38px);--episode-height:var(--ui-header-height)}
+html[data-screen="comic-editor"] .workspace{position:relative}
+html[data-screen="comic-editor"] .workspace>.top{height:var(--episode-height);padding-inline:var(--edge);border-bottom:1px solid var(--ui-border);min-width:0}
+html[data-screen="comic-editor"] .episode-row{display:contents}
+html[data-screen="comic-editor"] .episode-title{font-weight:650}
+html[data-screen="comic-editor"] .rail .dev:focus-visible{outline-offset:-3px}
+html[data-screen="comic-editor"] .rail .system .hardware{font-weight:550}
+html[data-screen="comic-editor"] .rail .gpu{max-width:145px}
+html[data-screen="comic-editor"] .rail .menu-button{display:none}
+@media(min-width:768px) and (max-width:1023px){html[data-screen="comic-editor"] .rail .menu-button{display:flex;margin:0 auto 8px}
+html[data-screen="comic-editor"] .rail .menu-button span{display:none}}
+html[data-screen="comic-editor"] .row, html[data-screen="comic-editor"] .tools, html[data-screen="comic-editor"] .group-title, html[data-screen="comic-editor"] .readiness, html[data-screen="comic-editor"] .zoom, html[data-screen="comic-editor"] .page-actions, html[data-screen="comic-editor"] .section-heading, html[data-screen="comic-editor"] .advanced-line, html[data-screen="comic-editor"] .check, html[data-screen="comic-editor"] .form-buttons{display:flex;align-items:center;gap:12px}
+html[data-screen="comic-editor"] .tools, html[data-screen="comic-editor"] .zoom, html[data-screen="comic-editor"] .page-actions{gap:3px}
+html[data-screen="comic-editor"] .grow{flex:1;min-width:0}
+html[data-screen="comic-editor"] .push{margin-left:auto}
+html[data-screen="comic-editor"] .line{height:24px;width:1px;background:var(--ui-input);flex:none;margin:0 8px}
+html[data-screen="comic-editor"] .back{padding-left:0;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .top .back svg{width:18px}
+html[data-screen="comic-editor"] .top .line{margin:0}
+html[data-screen="comic-editor"] .top .save{min-width:88px}
+html[data-screen="comic-editor"] .top .episode-toggle{margin-left:8px}
+html[data-screen="comic-editor"] .top .episode-toggle .setup-icon{display:none}
+html[data-screen="comic-editor"] #advanced .dialog-title{position:sticky;top:-22px;z-index:2;background:var(--ui-surface);padding-block:8px}
+html[data-screen="comic-editor"] .icon:disabled{opacity:1;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .icon:not(:disabled){color:var(--ui-accent)}
+html[data-screen="comic-editor"] .icon svg{width:19px;height:19px}
+html[data-screen="comic-editor"] .readiness{padding:5px var(--edge);min-height:52px;border-bottom:1px solid var(--ui-border);background:var(--ui-surface);flex:none;gap:16px}
+html[data-screen="comic-editor"] .readiness .notice{display:flex;align-items:center;gap:10px}
+html[data-screen="comic-editor"] .notice strong{font-size:16px;font-weight:550}
+html[data-screen="comic-editor"] .notice svg{width:19px}
+html[data-screen="comic-editor"] .recover{display:flex;gap:8px;align-items:center;margin-left:auto}
+html[data-screen="comic-editor"] .recover button{padding-inline:12px}
+html[data-screen="comic-editor"] .recover svg{width:17px;height:17px}
+html[data-screen="comic-editor"] .editor{display:grid;grid-template-columns:var(--sequence) minmax(0,1fr) var(--inspector);flex:1;min-height:0}
+html[data-screen="comic-editor"] .sequence{border-right:1px solid var(--ui-border);display:flex;flex-direction:column;min-height:0;padding:0 16px 20px;overflow:auto}
+html[data-screen="comic-editor"] .sequence .section-heading{min-height:54px;justify-content:space-between;gap:4px}
+html[data-screen="comic-editor"] .sequence h2{font-size:18px}
+html[data-screen="comic-editor"] .page-list{display:grid;gap:14px;align-content:start}
+html[data-screen="comic-editor"] .mini-page{display:flex;flex-direction:column;width:100%;padding:7px 7px 5px;gap:6px;border:1px solid transparent;color:var(--ui-muted);border-radius:var(--ui-radius-md)}
+html[data-screen="comic-editor"] .mini-page[aria-current=page]{background:var(--ui-surface-2);border-color:var(--ui-accent);color:var(--ui-ink)}
+html[data-screen="comic-editor"] .mini-page svg{width:100%;height:auto;aspect-ratio:1702/2400;stroke:none;display:block;background:white}
+html[data-screen="comic-editor"] .mini-page span{font-size:14px;font-weight:600}
+html[data-screen="comic-editor"] .sequence .page-actions{margin-top:12px;justify-content:center}
+html[data-screen="comic-editor"] .sequence .page-actions button{min-width:34px;width:34px}
+html[data-screen="comic-editor"] .art-area{min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+html[data-screen="comic-editor"] .art-tools{display:flex;align-items:center;gap:12px;min-height:54px;padding:0 24px;flex:none;border-bottom:1px solid var(--ui-border)}
+html[data-screen="comic-editor"] .art-tools h2{white-space:nowrap}
+html[data-screen="comic-editor"] .art-tools .information{margin-left:auto}
+html[data-screen="comic-editor"] .art-tools .layout{padding:8px 12px}
+html[data-screen="comic-editor"] .art-tools .layout svg{width:18px}
+html[data-screen="comic-editor"] .stage{flex:1;min-height:0;min-width:0;overflow:auto;display:flex;background:#101010;position:relative;isolation:isolate;overscroll-behavior:contain;scrollbar-color:var(--ui-chart-3) var(--ui-bg)}
+html[data-screen="comic-editor"] .paper{margin:auto;position:relative;flex:none;aspect-ratio:1702/2400;background:white;box-shadow:0 4px 28px #000a;overflow:hidden;line-height:0}
+html[data-screen="comic-editor"] .paper>svg{display:block;stroke:none;width:100%;height:100%;pointer-events:none}
+html[data-screen="comic-editor"] .paper .hit{position:absolute;padding:0;min-height:0;border:0;border-radius:0;background:transparent;color:var(--ui-on-accent)}
+html[data-screen="comic-editor"] .paper .hit:hover:not(:disabled), html[data-screen="comic-editor"] .paper .hit:active:not(:disabled){background:transparent;color:var(--ui-on-accent)}
+html[data-screen="comic-editor"] .paper .hit:hover{background:transparent;box-shadow:inset 0 0 0 2px #fff9}
+html[data-screen="comic-editor"] .paper .hit[aria-pressed=true]{background:transparent;outline:2px solid #fff;box-shadow:inset 0 0 0 2px #171717,0 0 0 4px #171717;outline-offset:0}
+html[data-screen="comic-editor"] .paper .hit:focus-visible{outline:3px solid #fff;outline-offset:-5px}
+html[data-screen="comic-editor"] .paper .letter{position:absolute;background:white;color:#171717;border:2px solid #171717;border-radius:50%;font-weight:600;line-height:1.3;padding:3%;display:grid;place-items:center;text-align:center;max-width:38%;min-height:10%;pointer-events:none}
+html[data-screen="comic-editor"] .paper .sound{position:absolute;color:#171717;-webkit-text-stroke:1px white;font-weight:900;transform:rotate(-12deg);line-height:1.1;pointer-events:none}
+html[data-screen="comic-editor"] .viewbar{min-height:54px;padding:0 24px;border-top:1px solid var(--ui-border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+html[data-screen="comic-editor"] .zoom output{min-width:62px;text-align:center;font:500 14px/20px var(--ui-font-mono)}
+html[data-screen="comic-editor"] .zoom button{min-width:36px;width:36px}
+html[data-screen="comic-editor"] .zoom .fit{width:auto;gap:7px;padding-inline:10px;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .zoom .fit svg{width:17px}
+html[data-screen="comic-editor"] .inspector{border-left:1px solid var(--ui-border);min-width:0;display:flex;flex-direction:column;min-height:0;background:var(--ui-surface)}
+html[data-screen="comic-editor"] .inspector-top{padding:20px 24px 0;flex:none}
+html[data-screen="comic-editor"] .inspector-top .tabs{background:var(--ui-bg);gap:4px}
+html[data-screen="comic-editor"] .inspector-top .tabs button[aria-selected=true]{background:var(--ui-surface-2);color:var(--ui-ink);box-shadow:inset 0 0 0 1px var(--ui-control)}
+html[data-screen="comic-editor"] .inspector textarea, html[data-screen="comic-editor"] .inspector input:not([type=checkbox]), html[data-screen="comic-editor"] .inspector select{background-color:var(--ui-bg)}
+html[data-screen="comic-editor"] .inspector-top .tabs button{font-size:16px;font-weight:550;min-height:40px}
+html[data-screen="comic-editor"] .inspector-inner{min-height:0;overflow:auto;padding:0 24px 24px;flex:1;scrollbar-width:thin;scrollbar-color:var(--ui-chart-4) transparent}
+html[data-screen="comic-editor"] .inspector-group{border-bottom:1px solid var(--ui-border);padding:22px 0 24px}
+html[data-screen="comic-editor"] .inspector-group:last-child{border-bottom:0}
+html[data-screen="comic-editor"] .group-title{gap:10px;margin-bottom:12px;min-height:38px}
+html[data-screen="comic-editor"] .group-title h2, html[data-screen="comic-editor"] .group-title h3{font-size:20px;line-height:28px;font-weight:650}
+html[data-screen="comic-editor"] .group-title .icon{width:36px;min-width:36px;min-height:36px;border:1px solid var(--ui-control);color:var(--ui-accent);background:var(--ui-bg)}
+html[data-screen="comic-editor"] .group-title .icon svg{width:17px}
+html[data-screen="comic-editor"] .group-title small{margin-left:auto}
+html[data-screen="comic-editor"] .group-title .count{font-weight:400;color:var(--ui-muted);font-size:16px}
+html[data-screen="comic-editor"] .balloon-action{width:100%;justify-content:center;min-height:44px}
+html[data-screen="comic-editor"] .balloon-action:disabled{background:var(--ui-surface-2);border-color:var(--ui-input)}
+html[data-screen="comic-editor"] .cut-list{display:grid;gap:6px}
+html[data-screen="comic-editor"] .cut-list .cut:focus-visible{outline-offset:1px}
+html[data-screen="comic-editor"] .inspector-group>.cut-list, html[data-screen="comic-editor"] .inspector-group>#lines, html[data-screen="comic-editor"] .inspector-group>#sounds{min-width:0}
+html[data-screen="comic-editor"] .inspector-group .add-action{min-height:var(--ui-target)}
+html[data-screen="comic-editor"] .cut{display:grid;grid-template-columns:74px minmax(0,1fr) 18px;gap:14px;text-align:left;width:100%;padding:10px 8px;align-items:center;font-size:16px;line-height:24px;font-weight:400}
+html[data-screen="comic-editor"] .cut .preview{width:74px;height:56px;stroke:none;border-radius:var(--ui-radius-sm);overflow:hidden}
+html[data-screen="comic-editor"] .cut .arrow{width:17px;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .cut[aria-pressed=true]{border-color:var(--ui-control);background:var(--ui-surface-2)}
+html[data-screen="comic-editor"] .cut .cut-label{overflow-wrap:anywhere}
+html[data-screen="comic-editor"] .cut:hover .arrow{color:var(--ui-ink)}
+html[data-screen="comic-editor"] .empty-label{padding-left:8px;color:var(--ui-muted);font-size:16px;line-height:24px}
+html[data-screen="comic-editor"] .add-action{justify-content:flex-start;padding:7px 8px;color:var(--ui-muted);font-size:16px;gap:10px}
+html[data-screen="comic-editor"] .add-action svg{width:18px}
+html[data-screen="comic-editor"] .advanced-line{flex:none;padding:6px 24px;border-top:1px solid var(--ui-border);background:var(--ui-surface);justify-content:space-between}
+@media(min-width:768px){html[data-screen="comic-editor"] .advanced-line{min-height:54px}}
+html[data-screen="comic-editor"] .advanced-line button{padding:7px 6px;font-size:16px}
+html[data-screen="comic-editor"] .advanced-line button:last-child{font-size:14px;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .advanced-line button svg{width:18px}
+html[data-screen="comic-editor"] .stack{display:grid;gap:14px;min-width:0}
+html[data-screen="comic-editor"] .stack>*{min-width:0}
+html[data-screen="comic-editor"] .field{display:grid;gap:7px;font-size:14px;line-height:21px;color:var(--ui-muted);min-width:0}
+html[data-screen="comic-editor"] .field input, html[data-screen="comic-editor"] .field select, html[data-screen="comic-editor"] .field textarea{color:var(--ui-ink)}
+html[data-screen="comic-editor"] .check{min-height:40px;cursor:pointer;gap:10px}
+html[data-screen="comic-editor"] .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+html[data-screen="comic-editor"] .form-buttons{flex-wrap:wrap;gap:8px}
+html[data-screen="comic-editor"] .form-buttons button{flex:1}
+html[data-screen="comic-editor"] .fold{border-top:1px solid var(--ui-border);padding:6px 0}
+html[data-screen="comic-editor"] .fold>summary{font-weight:550;justify-content:space-between;min-height:50px;padding:0 4px}
+html[data-screen="comic-editor"] .fold[open]>summary{margin-bottom:12px}
+html[data-screen="comic-editor"] .fold>.stack{padding:0 4px 16px}
+html[data-screen="comic-editor"] .fold summary small{margin-left:auto;font-weight:400}
+html[data-screen="comic-editor"] .editor-field{display:grid;gap:12px;margin-top:12px;padding:12px 8px;border-top:1px solid var(--ui-border)}
+html[data-screen="comic-editor"] .editor-field textarea{min-height:94px}
+html[data-screen="comic-editor"] .editor-field .row{justify-content:space-between}
+html[data-screen="comic-editor"] .editor-field .row button{padding:6px}
+html[data-screen="comic-editor"] .script-steps{display:grid;margin:18px 0 0;gap:5px}
+html[data-screen="comic-editor"] .script-steps button{justify-content:space-between;padding:12px;font-size:16px;min-height:50px}
+html[data-screen="comic-editor"] .script-steps [aria-pressed=true]{background:var(--ui-surface-2);border-color:var(--ui-control)}
+html[data-screen="comic-editor"] .script-steps button svg{width:17px}
+html[data-screen="comic-editor"] .script-body{border-top:1px solid var(--ui-border);padding:20px 0;margin-top:14px}
+html[data-screen="comic-editor"] .script-body h3{font-size:18px}
+html[data-screen="comic-editor"] .script-body textarea{min-height:150px}
+html[data-screen="comic-editor"] .script-body .technical{font-size:14px}
+html[data-screen="comic-editor"] #setup{position:absolute;z-index:6;top:var(--episode-height);left:0;right:0;max-height:calc(100% - var(--episode-height));padding:24px var(--edge) 28px;background:var(--ui-surface);border-block:1px solid var(--ui-input);box-shadow:0 24px 45px #0008;overflow:auto}
+html[data-screen="comic-editor"] .setup-grid{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1fr);gap:22px 32px;align-items:start}
+html[data-screen="comic-editor"] .setup-grid .wide{grid-column:2/-1}
+html[data-screen="comic-editor"] .setup-grid h2{padding-top:5px}
+html[data-screen="comic-editor"] .setup-grid textarea{background:var(--ui-bg)}
+html[data-screen="comic-editor"] .setup-grid .count-field{width:80px}
+html[data-screen="comic-editor"] .setup-grid .row{flex-wrap:wrap}
+html[data-screen="comic-editor"] .setup-grid .count-field input{background:var(--ui-bg)}
+html[data-screen="comic-editor"] .setup-grid .situation-actions{display:flex;gap:12px;align-items:center;justify-content:space-between}
+html[data-screen="comic-editor"] #report{width:min(1140px,calc(100vw - 64px));padding:28px 32px}
+html[data-screen="comic-editor"] #report .dialog-title{margin-bottom:8px}
+html[data-screen="comic-editor"] #report .report-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:18px 0}
+html[data-screen="comic-editor"] .report-root{background:var(--ui-bg);padding:12px 16px;margin:14px 0;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+html[data-screen="comic-editor"] .report-row{display:grid;grid-template-columns:172px 155px minmax(0,1fr);gap:16px;align-items:baseline;padding:14px 4px;border-bottom:1px solid var(--ui-border);font-size:14px;line-height:21px}
+html[data-screen="comic-editor"] .report-row code{color:var(--ui-accent);user-select:text;line-height:21px;word-break:break-all;min-width:0;max-width:100%}
+html[data-screen="comic-editor"] .report-root code{min-width:0;max-width:100%;user-select:text;overflow-wrap:anywhere}
+html[data-screen="comic-editor"] .report-row>strong{font-weight:600}
+html[data-screen="comic-editor"] #diagnostics{min-width:0}
+html[data-screen="comic-editor"] .report-heading{color:var(--ui-muted);font-size:14px}
+html[data-screen="comic-editor"] .report-row .error{font-size:14px}
+html[data-screen="comic-editor"] #advanced{width:min(640px,calc(100vw - 32px))}
+html[data-screen="comic-editor"] #advanced .dialog-title, html[data-screen="comic-editor"] #exportDialog .dialog-title{margin-bottom:18px}
+html[data-screen="comic-editor"] #advanced .fold>summary{font-size:18px;min-height:58px}
+html[data-screen="comic-editor"] #advanced .tabs button, html[data-screen="comic-editor"] #exportDialog .tabs button{padding-inline:8px}
+html[data-screen="comic-editor"] #advanced input:not([type=checkbox]), html[data-screen="comic-editor"] #advanced textarea, html[data-screen="comic-editor"] #advanced select, html[data-screen="comic-editor"] #exportDialog select{background-color:var(--ui-bg)}
+html[data-screen="comic-editor"] .scene-list{display:grid;gap:6px}
+html[data-screen="comic-editor"] .scene-list button{justify-content:flex-start}
+html[data-screen="comic-editor"] .scene-list [aria-pressed=true]{border-color:var(--ui-control);background:var(--ui-surface-2)}
+html[data-screen="comic-editor"] .layout-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+html[data-screen="comic-editor"] .layout-options button{padding:12px;flex-direction:column;border:1px solid var(--ui-control)}
+html[data-screen="comic-editor"] .layout-options button[aria-pressed=true]{border-color:var(--ui-ink);background:var(--ui-surface-2)}
+html[data-screen="comic-editor"] .diagram{width:100%;aspect-ratio:1702/2400;display:grid;gap:5px;padding:7px;background:white;grid-template-rows:repeat(2,1fr)}
+html[data-screen="comic-editor"] .diagram i{display:grid;place-items:center;background:#ccc;border:2px solid #171717;color:#171717;font-style:normal}
+html[data-screen="comic-editor"] .diagram.tall{grid-template-rows:2fr 1fr}
+html[data-screen="comic-editor"] .diagram.short{grid-template-rows:1fr 2fr}
+html[data-screen="comic-editor"] .dialog-footer{margin-top:18px;display:flex;justify-content:flex-end;gap:10px}
+html[data-screen="comic-editor"] .dialog-footer button{min-width:88px}
+html[data-screen="comic-editor"] #toast{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);background:var(--ui-surface-2);border:1px solid var(--ui-control);border-radius:var(--ui-radius-md);padding:12px 20px;z-index:12;max-width:calc(100vw - 32px);box-shadow:0 8px 22px #0009}
+html[data-screen="comic-editor"] .sheet-handle, html[data-screen="comic-editor"] .sheet-close{display:none}
+html[data-screen="comic-editor"] .episode-title{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-screen="comic-editor"] .inspector-top .tabs button{border-radius:var(--ui-radius-sm)}
+html[data-screen="comic-editor"] .inspector-top .tabs button[aria-selected=true]{font-weight:700}
+html[data-screen="comic-editor"] .inspector-group .cut, html[data-screen="comic-editor"] .inspector-group .add-action{border-radius:var(--ui-radius-sm)}
+html[data-screen="comic-editor"] .group-title .icon:hover:not(:disabled){border-color:var(--ui-ink)}
+html[data-screen="comic-editor"] #pagesDialog .dialog-footer .icon{min-width:var(--ui-target);width:var(--ui-target);padding:0}
+html[data-screen="comic-editor"] #pagesDialog .dialog-footer{flex-wrap:wrap}
+html[data-screen="comic-editor"] #report code{font-size:var(--ui-text-meta)}
+@media(min-width:768px){html[data-screen="comic-editor"] .app{min-height:100vh;min-height:100dvh}
+html[data-screen="comic-editor"] .top .episode-title{flex-shrink:1}
+html[data-screen="comic-editor"] .top .episode-toggle, html[data-screen="comic-editor"] .top .save, html[data-screen="comic-editor"] .top #episode-export, html[data-screen="comic-editor"] .top .tools, html[data-screen="comic-editor"] .top .back{flex-shrink:0}
+html[data-screen="comic-editor"] .inspector-top .tabs button{padding-block:7px}
+html[data-screen="comic-editor"] .cut .cut-label{word-break:normal}
+html[data-screen="comic-editor"] .sequence .page-actions button{min-height:36px}}
+@media(min-width:768px) and (max-width:1450px){html[data-screen="comic-editor"]{--sequence:116px;--inspector:365px;--edge:24px}
+html[data-screen="comic-editor"] .sequence{padding-inline:12px}
+html[data-screen="comic-editor"] .sequence .page-actions{gap:0;margin-inline:-5px}
+html[data-screen="comic-editor"] .sequence .page-actions button{width:32px;min-width:32px}
+html[data-screen="comic-editor"] .inspector-inner, html[data-screen="comic-editor"] .inspector-top, html[data-screen="comic-editor"] .advanced-line{padding-inline:18px}
+html[data-screen="comic-editor"] .art-tools, html[data-screen="comic-editor"] .viewbar{padding-inline:16px}
+html[data-screen="comic-editor"] .top .episode-toggle{margin-left:0}
+html[data-screen="comic-editor"] .readiness{gap:10px}
+html[data-screen="comic-editor"] .readiness .notice small{display:none}
+html[data-screen="comic-editor"] .recover{gap:4px}
+html[data-screen="comic-editor"] .recover button{padding-inline:10px}
+html[data-screen="comic-editor"] .cut{grid-template-columns:62px minmax(0,1fr) 16px;gap:10px}
+html[data-screen="comic-editor"] .cut .preview{width:62px;height:50px}}
+@media(min-width:768px) and (max-width:1190px){html[data-screen="comic-editor"]{--sequence:92px;--inspector:326px;--edge:16px}
+html[data-screen="comic-editor"] .top{gap:10px}
+html[data-screen="comic-editor"] .top .back span, html[data-screen="comic-editor"] .top .history-label, html[data-screen="comic-editor"] .top .episode-toggle .chev, html[data-screen="comic-editor"] .top .export-text, html[data-screen="comic-editor"] .art-tools .information, html[data-screen="comic-editor"] .viewbar .dim{display:none}
+html[data-screen="comic-editor"] .top button{padding-inline:8px}
+html[data-screen="comic-editor"] .top .save{min-width:64px}
+html[data-screen="comic-editor"] .top h1{font-size:24px}
+html[data-screen="comic-editor"] .sequence{padding-inline:8px}
+html[data-screen="comic-editor"] .sequence h2{font-size:16px}
+html[data-screen="comic-editor"] .sequence .section-heading{gap:0}
+html[data-screen="comic-editor"] .sequence .section-heading button{min-width:32px;width:32px}
+html[data-screen="comic-editor"] .sequence .page-actions{flex-wrap:wrap}
+html[data-screen="comic-editor"] .mini-page{padding:5px}
+html[data-screen="comic-editor"] .art-tools, html[data-screen="comic-editor"] .viewbar{padding-inline:12px}
+html[data-screen="comic-editor"] .art-tools{gap:5px}
+html[data-screen="comic-editor"] .art-tools h2{font-size:17px}
+html[data-screen="comic-editor"] .art-tools .layout{margin-left:auto;padding-inline:6px}
+html[data-screen="comic-editor"] .zoom .fit span{display:none}
+html[data-screen="comic-editor"] .zoom .fit{min-width:32px;padding-inline:6px}
+html[data-screen="comic-editor"] .viewbar{justify-content:center}
+html[data-screen="comic-editor"] .inspector-inner, html[data-screen="comic-editor"] .inspector-top, html[data-screen="comic-editor"] .advanced-line{padding-inline:14px}
+html[data-screen="comic-editor"] .inspector-top .tabs button{padding-inline:4px;font-size:15px}
+html[data-screen="comic-editor"] .readiness{gap:6px;padding-inline:16px}
+html[data-screen="comic-editor"] .readiness .notice{gap:6px}
+html[data-screen="comic-editor"] .notice strong{font-size:14px}
+html[data-screen="comic-editor"] .recover button{font-size:14px;padding-inline:7px;gap:5px}
+html[data-screen="comic-editor"] .recover button svg:not(.chev){display:none}
+html[data-screen="comic-editor"] .group-title h2{font-size:17px}
+html[data-screen="comic-editor"] .cut{font-size:15px}
+html[data-screen="comic-editor"] .setup-grid{grid-template-columns:105px minmax(0,1fr) minmax(0,1fr);gap:16px}}
+@media(max-width:767px){html[data-screen="comic-editor"] .workspace{min-width:0;overflow:hidden}
+html[data-screen="comic-editor"] .workspace>.top{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-rows:var(--ui-header-height) auto;align-items:center;column-gap:12px;row-gap:0;padding:0 var(--ui-gutter);height:auto;border:0;background:var(--ui-bg);flex:none}
+html[data-screen="comic-editor"] .top .hardware{justify-self:end}
+html[data-screen="comic-editor"] .episode-row{display:flex;grid-column:1/-1;align-items:center;gap:2px;margin-inline:calc(-1 * var(--ui-gutter));padding:5px 10px;height:56px;min-width:0;border-top:1px solid var(--ui-border)}
+html[data-screen="comic-editor"] .top .episode-row h1{font-size:24px;font-weight:700;line-height:30px;letter-spacing:-.055em;padding-left:0;border-left:0}
+html[data-screen="comic-editor"] .episode-row button{padding:0;min-height:44px;min-width:44px;flex:none}
+html[data-screen="comic-editor"] .episode-row .back{width:44px;margin-left:-6px;color:var(--ui-accent)}
+html[data-screen="comic-editor"] .episode-row .back svg{width:23px;height:23px}
+html[data-screen="comic-editor"] .episode-row h1{flex:0 1 auto;min-width:0}
+html[data-screen="comic-editor"] .episode-row .grow{flex:1}
+html[data-screen="comic-editor"] .top .episode-toggle{margin:0;width:44px;min-width:44px;color:var(--ui-accent)}
+html[data-screen="comic-editor"] .top .episode-toggle .setup-icon{display:block;width:20px;height:20px}
+html[data-screen="comic-editor"] .top .episode-toggle .setup-text, html[data-screen="comic-editor"] .top .episode-toggle .chev, html[data-screen="comic-editor"] .top .export-text, html[data-screen="comic-editor"] .top .save svg{display:none}
+html[data-screen="comic-editor"] .top .history-label{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+html[data-screen="comic-editor"] .top #episode-export{order:1;width:44px;min-width:44px;min-height:44px;background:transparent;color:var(--ui-accent);border-color:transparent}
+html[data-screen="comic-editor"] .top #episode-export:hover{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="comic-editor"] .top .save{order:2;margin-left:4px;min-width:57px;min-height:44px;background:var(--ui-accent);color:var(--ui-accent-ink);border-color:var(--ui-accent);font-weight:700;font-size:16px}
+html[data-screen="comic-editor"] .top .save:hover:not(:disabled){background:var(--ui-ink);color:var(--ui-accent-ink)}
+html[data-screen="comic-editor"] .top .save:active:not(:disabled){background:var(--ui-chart-4);color:var(--ui-ink)}
+html[data-screen="comic-editor"] #advanced .dialog-title{top:-16px}
+html[data-screen="comic-editor"] .readiness{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:0 12px 8px;padding:4px 8px 3px;border:1px solid var(--ui-input);border-radius:var(--ui-radius-md);background:var(--ui-surface);min-height:0;flex:none}
+html[data-screen="comic-editor"] .readiness .notice{padding:4px 3px 0;gap:8px;min-height:28px}
+html[data-screen="comic-editor"] .notice strong{font-size:16px;font-weight:600;line-height:24px;white-space:nowrap}
+html[data-screen="comic-editor"] .notice svg{width:18px;height:18px}
+html[data-screen="comic-editor"] .recover{gap:2px;justify-content:space-between;min-width:0;margin:0;width:100%;flex-wrap:nowrap}
+html[data-screen="comic-editor"] .recover button{min-height:44px;padding:0 6px;gap:3px;font-size:15px;line-height:22px;border:0;background:transparent;white-space:nowrap;color:var(--ui-accent)}
+html[data-screen="comic-editor"] .recover button:first-child{font-weight:650;color:var(--ui-ink);text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--ui-control)}
+html[data-screen="comic-editor"] .recover button:last-child{padding-inline:5px;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .recover svg{width:16px;height:16px}
+html[data-screen="comic-editor"] .recover button:not(:last-child) svg, html[data-screen="comic-editor"] .recover .report-label{display:none}
+html[data-screen="comic-editor"] .editor{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 80px;min-height:0;min-width:0;flex:1;position:static}
+html[data-screen="comic-editor"] .sequence, html[data-screen="comic-editor"] .art-tools, html[data-screen="comic-editor"] .viewbar{display:none}
+html[data-screen="comic-editor"] .art-area{grid-column:1;grid-row:1;min-height:0;min-width:0}
+html[data-screen="comic-editor"] .phone-main-tools{align-items:center;flex:none;height:50px;padding:2px 10px;gap:0;background:var(--ui-bg);border-block:1px solid var(--ui-border)}
+html[data-screen="comic-editor"] .phone-main-tools button{padding:0;height:44px;min-height:44px;gap:5px;border:0;flex-shrink:0;background:transparent;color:var(--ui-accent)}
+html[data-screen="comic-editor"] .phone-main-tools button.icon{width:44px;min-width:44px}
+html[data-screen="comic-editor"] .phone-main-tools button svg{width:20px;height:20px}
+html[data-screen="comic-editor"] .phone-main-tools button:disabled{opacity:.5;color:var(--ui-muted)}
+html[data-screen="comic-editor"] .phone-main-tools .page-pick{width:64px;min-width:64px;justify-content:flex-start;font-size:16px;font-weight:650;padding-left:7px;white-space:nowrap}
+html[data-screen="comic-editor"] .phone-main-tools .page-pick svg{width:15px;height:15px}
+html[data-screen="comic-editor"] .phone-main-tools .line{height:19px;width:1px;margin:0 4px;background:var(--ui-border)}
+html[data-screen="comic-editor"] .phone-main-tools .zoom-value{width:44px;min-width:44px;text-align:center;font:600 14px/20px var(--ui-font-mono);letter-spacing:-.035em}
+html[data-screen="comic-editor"] .stage{background-color:var(--ui-surface);background-image:radial-gradient(circle,rgb(255 255 255/.095) .8px,transparent 1px);background-size:16px 16px;scrollbar-width:thin}
+html[data-screen="comic-editor"] .paper{box-shadow:0 8px 20px #0008}
+html[data-screen="comic-editor"] .inspector{grid-column:1;grid-row:2;min-height:0;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:19px minmax(0,1fr);column-gap:6px;padding:0 12px 8px;border:1px solid var(--ui-input);border-width:1px 0 0;border-radius:17px 17px 0 0;background:var(--ui-surface);box-shadow:0 -5px 20px #0003;position:relative;z-index:2}
+html[data-screen="comic-editor"] .sheet-handle{display:block;grid-column:1/-1;align-self:start;margin:7px auto 8px;width:38px;height:4px;border-radius:8px;background:var(--ui-control)}
+html[data-screen="comic-editor"] .inspector-top{display:flex;align-items:center;gap:5px;padding:0;min-width:0}
+html[data-screen="comic-editor"] .inspector-top .tabs{display:flex;flex:1;min-width:0;padding:3px;gap:2px;background:var(--ui-bg);border-radius:var(--ui-radius-md)}
+html[data-screen="comic-editor"] .inspector-top .tabs button{min-height:44px;min-width:0;padding:0 3px;flex:1 1 auto;font-size:16px;line-height:22px;white-space:nowrap;font-weight:550}
+html[data-screen="comic-editor"] .inspector-top .tabs button[aria-selected=true]{background:var(--ui-accent);color:var(--ui-accent-ink);border-color:var(--ui-accent);box-shadow:none;font-weight:700}
+html[data-screen="comic-editor"] .inspector:not(.open) .inspector-inner{display:none}
+html[data-screen="comic-editor"] .inspector:not(.open) .advanced-line{align-self:center;padding:0;border:0;gap:4px;min-width:0}
+html[data-screen="comic-editor"] .inspector:not(.open) .advanced-line button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 6px;border:1px solid var(--ui-input);border-radius:var(--ui-radius-sm);background:var(--ui-surface-2);color:var(--ui-ink);font-size:16px;line-height:22px;white-space:nowrap;gap:0}
+html[data-screen="comic-editor"] .inspector:not(.open) .advanced-line button svg{display:none}
+html[data-screen="comic-editor"] .inspector:not(.open) .advanced-line button:active{background:var(--ui-chart-4)}
+html[data-screen="comic-editor"] .inspector.open{display:grid;position:absolute;z-index:8;inset:auto 0 0;height:min(71dvh,100%);max-height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:19px auto minmax(0,1fr) auto;padding:0 16px;box-shadow:0 -20px 100px #000c}
+html[data-screen="comic-editor"] .inspector.open .sheet-close{display:inline-flex;flex:none;width:44px;min-width:44px;min-height:44px}
+html[data-screen="comic-editor"] .inspector.open .inspector-inner{padding-inline:0;overscroll-behavior:contain;min-width:0}
+html[data-screen="comic-editor"] .inspector.open .advanced-line{margin-inline:-16px;padding:7px 16px;gap:8px}
+html[data-screen="comic-editor"] .inspector.open .advanced-line button{min-height:44px;color:var(--ui-ink)}
+html[data-screen="comic-editor"] .inspector.open .writing-open{border:1px solid var(--ui-input);background:var(--ui-surface-2);padding-inline:12px}
+html[data-screen="comic-editor"] .phone-page-tools{align-items:center;justify-content:space-between;gap:8px;padding:14px 0;border-bottom:1px solid var(--ui-border)}
+html[data-screen="comic-editor"] .phone-page-tools .secondary{justify-content:flex-start;flex:1}
+html[data-screen="comic-editor"] .phone-page-tools .icon{border:1px solid var(--ui-control)}
+html[data-screen="comic-editor"] .inspector-inner{padding:0 16px 20px}
+html[data-screen="comic-editor"] .inspector-group{padding:17px 0 20px}
+html[data-screen="comic-editor"] .group-title{margin-bottom:10px}
+html[data-screen="comic-editor"] .group-title .icon{min-width:44px;width:44px;min-height:44px}
+html[data-screen="comic-editor"] .group-title h2, html[data-screen="comic-editor"] .group-title h3{font-size:19px}
+html[data-screen="comic-editor"] .advanced-line{padding:7px 16px}
+html[data-screen="comic-editor"] .advanced-line button:last-child{font-size:16px}
+html[data-screen="comic-editor"] .cut{grid-template-columns:64px minmax(0,1fr) 16px;gap:10px;padding:9px 5px}
+html[data-screen="comic-editor"] .cut .preview{width:64px;height:53px}
+html[data-screen="comic-editor"] .empty-label, html[data-screen="comic-editor"] .add-action{font-size:16px}
+html[data-screen="comic-editor"] .field{font-size:16px;line-height:24px}
+html[data-screen="comic-editor"] .check{min-height:46px}
+html[data-screen="comic-editor"] .form-buttons button{font-size:15px;padding-inline:8px}
+html[data-screen="comic-editor"] .inspector .tabs button{padding-inline:5px}
+html[data-screen="comic-editor"] .inspector .editor-field{padding-inline:0}
+html[data-screen="comic-editor"] .inspector textarea, html[data-screen="comic-editor"] .inspector input:not([type=checkbox]), html[data-screen="comic-editor"] .inspector select{background-color:var(--ui-bg)}
+html[data-screen="comic-editor"] #setup{position:fixed;inset:auto 0 calc(var(--ui-bottom-height) + env(safe-area-inset-bottom));border-radius:var(--ui-radius-lg) var(--ui-radius-lg) 0 0;max-height:min(82dvh,calc(100dvh - var(--ui-bottom-height) - env(safe-area-inset-bottom)));padding:16px;box-shadow:0 -140px 0 100vh #0008;z-index:10;overscroll-behavior:contain}
+html[data-screen="comic-editor"] #setup .dialog-title{position:sticky;top:-16px;background:var(--ui-surface);z-index:1;padding-block:6px}
+html[data-screen="comic-editor"] #setup .dialog-title h2{font-size:22px}
+html[data-screen="comic-editor"] #setup .dialog-title button{min-width:44px}
+html[data-screen="comic-editor"] .form-buttons, html[data-screen="comic-editor"] .row, html[data-screen="comic-editor"] .stack, html[data-screen="comic-editor"] .inspector-group, html[data-screen="comic-editor"] .editor-field{min-width:0}
+html[data-screen="comic-editor"] .inspector .form-buttons{flex-wrap:wrap}
+html[data-screen="comic-editor"] .inspector .form-buttons button{white-space:normal}
+html[data-screen="comic-editor"] #pagesDialog .dialog-footer{gap:6px;justify-content:space-between}
+html[data-screen="comic-editor"] #pagesDialog .dialog-footer .secondary{padding-inline:9px;min-width:0}
+html[data-screen="comic-editor"] #pagesDialog .dialog-footer .icon{min-width:44px;width:44px}
+html[data-screen="comic-editor"] #exportDialog .tabs button{padding-inline:4px;min-width:0;font-size:15px}
+html[data-screen="comic-editor"] #report .report-row code{font-size:14px}
+html[data-screen="comic-editor"] #report .report-actions{flex-wrap:wrap}
+html[data-screen="comic-editor"] .phone-page-list{min-width:0}
+html[data-screen="comic-editor"] .phone-page-list .mini-page{min-width:0}
+html[data-screen="comic-editor"] .inspector .cut-label{word-break:normal}
+html[data-screen="comic-editor"] .script-body textarea.technical{font-size:16px;line-height:24px}
+html[data-screen="comic-editor"] .setup-grid{grid-template-columns:1fr;gap:16px}
+html[data-screen="comic-editor"] .setup-grid .wide{grid-column:auto}
+html[data-screen="comic-editor"] .setup-grid .count-field{width:88px}
+html[data-screen="comic-editor"] .setup-grid .situation-actions{flex-wrap:wrap}
+html[data-screen="comic-editor"] #report, html[data-screen="comic-editor"] #advanced{width:100%;padding:16px}
+html[data-screen="comic-editor"] #report .report-actions{gap:6px}
+html[data-screen="comic-editor"] #report .report-actions button{font-size:15px;padding-inline:10px}
+html[data-screen="comic-editor"] .report-heading{display:none}
+html[data-screen="comic-editor"] .report-row{grid-template-columns:minmax(0,1fr);gap:6px;padding:15px 0}
+html[data-screen="comic-editor"] .report-row strong{font-size:16px}
+html[data-screen="comic-editor"] .report-row code{font-size:14px;line-height:21px}
+html[data-screen="comic-editor"] #report .report-root{min-width:0;overflow-wrap:anywhere}
+html[data-screen="comic-editor"] .report-root{padding:12px;gap:8px}
+html[data-screen="comic-editor"] .report-root code{word-break:break-all}
+html[data-screen="comic-editor"] .layout-options{gap:8px}
+html[data-screen="comic-editor"] .layout-options button{padding:7px;font-size:14px}
+html[data-screen="comic-editor"] .phone-page-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+html[data-screen="comic-editor"] .phone-page-list .mini-page{padding:6px}
+html[data-screen="comic-editor"] .form-buttons button, html[data-screen="comic-editor"] .dialog-footer button{min-height:46px}
+html[data-screen="comic-editor"] #toast{bottom:85px;white-space:normal;width:max-content}}
+@media(max-width:359px){html[data-screen="comic-editor"] .workspace>.top{column-gap:10px}
+html[data-screen="comic-editor"] .top .mobile-name{padding-left:9px}
+html[data-screen="comic-editor"] .episode-row{padding-inline:5px;gap:1px}
+html[data-screen="comic-editor"] .episode-row .back{margin-left:-4px}
+html[data-screen="comic-editor"] .episode-row h1{font-size:24px}
+html[data-screen="comic-editor"] .top .save{min-width:48px;margin-left:2px}
+html[data-screen="comic-editor"] .readiness{margin-inline:8px}
+html[data-screen="comic-editor"] .recover button{padding-inline:4px;font-size:14px}
+html[data-screen="comic-editor"] .recover button:last-child svg{display:none}
+html[data-screen="comic-editor"] .phone-main-tools{padding-inline:2px}
+html[data-screen="comic-editor"] .phone-main-tools .line{display:none}
+html[data-screen="comic-editor"] .phone-main-tools .page-pick{width:52px;min-width:52px;padding-left:3px;gap:2px}
+html[data-screen="comic-editor"] .inspector:not(.open){padding-inline:7px;column-gap:4px}
+html[data-screen="comic-editor"] .inspector:not(.open) .advanced-line button{padding-inline:4px;font-size:15px}
+html[data-screen="comic-editor"] .inspector:not(.open) .inspector-top .tabs button{padding-inline:2px;font-size:15px}
+html[data-screen="comic-editor"] .inspector.open{padding-inline:12px}
+html[data-screen="comic-editor"] .inspector.open .advanced-line{margin-inline:-12px;padding-inline:12px}
+html[data-screen="comic-editor"] .inspector .cut{grid-template-columns:56px minmax(0,1fr) 14px;gap:8px}
+html[data-screen="comic-editor"] .inspector .cut .preview{width:56px;height:50px}
+html[data-screen="comic-editor"] .two{grid-template-columns:1fr}
+html[data-screen="comic-editor"] .layout-options button{padding:6px}
+html[data-screen="comic-editor"] #advanced .tabs button, html[data-screen="comic-editor"] #exportDialog .tabs button{padding-inline:3px}
+html[data-screen="comic-editor"] #pagesDialog .dialog-footer{gap:3px}
+html[data-screen="comic-editor"] .phone-page-list{gap:6px}}
+@media(max-height:650px) and (max-width:767px){html[data-screen="comic-editor"] .episode-row{height:46px;padding-block:1px}
+html[data-screen="comic-editor"] .readiness{margin-bottom:4px}
+html[data-screen="comic-editor"] .readiness .notice{padding-top:0;min-height:24px}
+html[data-screen="comic-editor"] .inspector.open{height:min(80dvh,100%)}}
+/* The episode editor fills the workspace: header, readiness, the setup fold, then the three columns. */
+html[data-screen="comic-editor"] .workspace{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:var(--ui-bg)}
+html[data-screen="comic-editor"] .workspace>.top{flex:none}
+html[data-screen="comic-editor"] .episode-row{display:flex;align-items:center;gap:12px;flex:1;min-width:0}
+html[data-screen="comic-editor"] .episode-row .episode-title{font-size:20px;line-height:28px;font-weight:650;overflow-wrap:anywhere;min-width:0}
+html[data-screen="comic-editor"] .episode-row .back{color:var(--ui-muted)}
+html[data-screen="comic-editor"] .episode-row .episode-toggle{color:var(--ui-muted)}
+html[data-screen="comic-editor"] .episode-row .tools{display:flex;align-items:center;gap:3px}
+html[data-screen="comic-editor"] .episode-row .saved-state{color:var(--ui-muted);font-size:14px;white-space:nowrap}
+html[data-screen="comic-editor"] .banner-stack{display:grid;gap:8px;padding:0 var(--edge) 8px}
+html[data-screen="comic-editor"] .banner-stack:empty{display:none}
+html[data-screen="comic-editor"] .banner-stack>*{padding:8px 12px;border:1px solid var(--ui-border);border-radius:var(--ui-radius-sm);background:var(--ui-surface);font-size:14px}
+html[data-screen="comic-editor"] .setup{flex:none;max-height:60vh;overflow-y:auto;border-bottom:1px solid var(--ui-border);background:var(--ui-surface);padding:12px var(--edge) 20px}
+html[data-screen="comic-editor"] .setup .dialog-title{padding-left:0}
+html[data-screen="comic-editor"] .setup .dialog-title h2{font-size:20px;font-weight:650}
+html[data-screen="comic-editor"] .setup-grid{display:grid;gap:18px;padding-top:8px}
+html[data-screen="comic-editor"] .mini-page .mini-paper{display:block;width:100%;aspect-ratio:1702/2400;overflow:hidden;background:white;border-radius:4px}
+html[data-screen="comic-editor"] .mini-page .mini-paper img{width:100%;height:100%;object-fit:cover}
+html[data-screen="comic-editor"] .art-area .stage{padding:0}
+html[data-screen="comic-editor"] .inspector-inner{display:flex;flex-direction:column;gap:12px}
+html[data-screen="comic-editor"] .inspector-inner>.fold{margin-top:auto}
+html[data-screen="comic-editor"] .inspector .tabs button{flex:1;min-height:40px}
+html[data-screen="comic-editor"] .editor>.sequence,.editor>.art-area,.editor>.inspector{min-height:0}
+@media(max-width:1023px){
+ html[data-screen="comic-editor"] .editor{display:flex;flex-direction:column;overflow-y:auto;min-height:0}
+ html[data-screen="comic-editor"] .sequence{border-right:0;border-bottom:1px solid var(--ui-border);overflow:visible;padding-bottom:12px}
+ html[data-screen="comic-editor"] .page-list{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));display:grid;gap:10px}
+ html[data-screen="comic-editor"] .art-area{overflow:visible}
+ html[data-screen="comic-editor"] .inspector{border-left:0;border-top:1px solid var(--ui-border);overflow:visible}
+ html[data-screen="comic-editor"] .inspector-inner{overflow:visible}
+ html[data-screen="comic-editor"] .stage{overflow:visible}
+ html[data-screen="comic-editor"] .paper{margin:0 auto}
+}
+
+/* The settings column scrolls as one pane, so its tab bar sticks while the panels move under it. */
+html[data-screen="comic-editor"] .inspector{overflow-y:auto}
+html[data-screen="comic-editor"] .inspector-inner{overflow:visible;flex:none}
+html[data-screen="comic-editor"] .inspector-top{position:sticky;top:0;z-index:2;background:var(--ui-surface);padding-top:12px}
+
+html[data-screen="comic-editor"] .inspector-body{display:flex;flex-direction:column;min-height:0;flex:1}
+
+/* The readiness strip stays one compact band above the columns, whatever it reports. */
+html[data-screen="comic-editor"] .readiness{max-height:190px;overflow-y:auto;align-items:flex-start}
+html[data-screen="comic-editor"] .readiness>section{border:0;background:transparent;padding:0;min-width:0;width:100%}
+@media(max-width:1023px){
+ html[data-screen="comic-editor"] .readiness{max-height:150px}
+}
+
+/* Below 1024 the three columns stack in one scroller; the page strip keeps its thumbnails. */
+@media(max-width:1023px){
+ html[data-screen="comic-editor"] .editor{display:flex;flex-direction:column;overflow-y:auto;min-height:0}
+ html[data-screen="comic-editor"] .sequence{display:flex;flex:none;overflow:visible;border-right:0;border-bottom:1px solid var(--ui-border)}
+ html[data-screen="comic-editor"] .art-area{flex:none;min-height:auto;overflow:visible}
+ html[data-screen="comic-editor"] .art-area .stage{flex:none;overflow:visible;background:transparent;padding:8px 16px}
+ html[data-screen="comic-editor"] .inspector{flex:none;overflow:visible;border-left:0;border-top:1px solid var(--ui-border)}
+ html[data-screen="comic-editor"] .page-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:10px;padding:0 16px}
+ html[data-screen="comic-editor"] .section-heading{padding:0 16px}
+ html[data-screen="comic-editor"] .page-actions{justify-content:flex-start;padding:10px 16px}
+}
+html[data-screen="comic-editor"] .readiness{max-height:none;overflow:visible}
+
+/* On a phone the episode row fits one line: the back arrow, the title, settings, 저장 and 내보내기. */
+@media(max-width:767px){
+ html[data-screen="comic-editor"] .top{gap:8px;padding:0 12px}
+ html[data-screen="comic-editor"] .episode-row{gap:6px}
+ html[data-screen="comic-editor"] .episode-row .episode-title{font-size:17px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ html[data-screen="comic-editor"] .episode-row .saved-state,
+ html[data-screen="comic-editor"] .episode-row .setup-text{display:none}
+ html[data-screen="comic-editor"] .episode-row .save{padding:6px 10px;min-width:0}
+ html[data-screen="comic-editor"] .episode-row .episode-toggle{padding:6px 8px}
+}

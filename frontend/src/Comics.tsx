@@ -27,7 +27,7 @@ const AREAS = [
  *  (phase 22); or the inputs a creator curates: the location sheets their scenes use, the layout
  *  library and the pose library (phase 16). The layout chooser comparison and the pose benchmark
  *  are developer-mode screens. */
-export function Comics() {
+export function Comics({ onScreen }: { onScreen?: (screen: 'comics' | 'comic-editor') => void } = {}) {
   const { data: episodes = [], isSuccess } = useQuery(episodesQuery)
   const qc = useQueryClient()
   const [open, setOpen] = useState<string | null>(null)
@@ -35,11 +35,8 @@ export function Comics() {
   const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'poses'>('episodes')
   const [filters, setFilters] = useState<Filters>({ count: null, shape: null, order: null })
   // The editor is its own screen inside the workspace; the shell's screen key follows it.
-  useEffect(() => {
-    if (!open) return
-    document.documentElement.dataset.screen = 'comic-editor'
-    return () => { document.documentElement.dataset.screen = 'comics' }
-  }, [open])
+  useEffect(() => { onScreen?.(open ? 'comic-editor' : 'comics') }, [open, onScreen])
+  useEffect(() => () => onScreen?.('comics'), [onScreen])
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
   const area = AREAS.find((a) => a.id === tab)!
   return (
