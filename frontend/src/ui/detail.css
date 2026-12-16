@@ -504,3 +504,9 @@ html[data-screen="image-details"] .browser{background:var(--ui-bg)}
  html[data-screen="image-details"] .browser{flex:none;display:flex;flex-direction:column;min-height:0}
  html[data-screen="image-details"] .detail{flex:none;height:auto}
 }
+
+@media(max-width:767px){
+ html[data-screen="image-details"] .browser{flex:0 0 auto!important;height:auto!important;overflow:visible}
+ html[data-screen="image-details"] .gallery-body{flex:0 0 auto!important}
+ html[data-screen="image-details"] .detail{height:auto;overflow:visible}
+}
