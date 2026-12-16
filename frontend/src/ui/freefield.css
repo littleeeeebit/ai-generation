@@ -1,0 +1,932 @@
+html[data-screen="freefield"]{--ui-control-border:var(--ui-control);--ui-selected:rgb(255 255 255/.095);--ui-hover:rgb(255 255 255/.055);--ui-body-size:16px;--ui-body-height:24px;--ui-meta-size:var(--ui-text-meta);--ui-meta-height:20px;--ui-title-size:26px;--ui-title-height:32px;--ui-section-size:18px;--ui-section-height:26px;--ui-bottom:0px;--ff-control-height:40px}
+@media(max-width:767px){html[data-screen="freefield"]{--ff-control-height:44px;--ui-bottom:calc(var(--ui-bottom-height) + env(safe-area-inset-bottom))}}
+html[data-screen="freefield"]{overflow:hidden}
+html[data-screen="freefield"] svg.defs{position:absolute;width:0;height:0;overflow:hidden}
+html[data-screen="freefield"] svg.art, html[data-screen="freefield"] svg.defs{stroke:none;fill:initial;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter}
+html[data-screen="freefield"] svg.icon{width:18px;height:18px;min-width:0;color:inherit;flex:none;stroke-width:1.7}
+html[data-screen="freefield"] ::selection{color:var(--ui-bg);background:var(--ui-accent)}
+html[data-screen="freefield"] *{scrollbar-width:thin;scrollbar-color:var(--ui-chart-3) transparent}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h1, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h2, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h3, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) p, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) ul, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) fieldset{padding:0;margin:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h1, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h2, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h3{font-family:var(--ui-font-heading);font-weight:600;letter-spacing:-.035em}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h1, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h2{font-size:var(--ui-title-size);line-height:var(--ui-title-height)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h3{font-size:var(--ui-section-size);line-height:var(--ui-section-height)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) p, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) li, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) label, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) small, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .note{word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h1, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h2, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) h3{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea{touch-action:manipulation}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button:focus-visible, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary:focus-visible{outline:2px solid var(--ui-ink);outline-offset:3px}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button[aria-expanded=true]:not(:disabled){color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) fieldset{border:0;min-width:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea{appearance:none;color:inherit;font:inherit;letter-spacing:inherit;border:0;margin:0;min-width:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=checkbox]{cursor:pointer}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ui-target);padding:0 15px;border-radius:var(--ui-radius-sm);background:transparent;font-weight:550;line-height:1.4;text-decoration:none;color:inherit;-webkit-tap-highlight-color:transparent;transition:background .12s,border-color .12s,color .12s}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea{-webkit-appearance:none;-webkit-tap-highlight-color:transparent}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button:focus-visible, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:focus-visible, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:focus-visible, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea:focus-visible, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary:focus-visible{outline:2px solid var(--ui-focus);outline-offset:3px}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button:active:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button.ghost:active:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button.primary:active:not(:disabled){background:var(--ui-chart-4);color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button.ghost{background:transparent;border:1px solid transparent;color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button.ghost:hover:not(:disabled){background:var(--ui-surface-2);border-color:transparent;color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button.icon{width:40px;min-width:40px;padding:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) svg{display:block;flex:none;width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) svg.art, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) svg.defs{stroke:none;fill:initial;stroke-width:1;stroke-linecap:butt;stroke-linejoin:miter}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .sprite{position:absolute;width:0;height:0;overflow:hidden}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) p{max-width:72ch;text-wrap:pretty;word-break:keep-all;overflow-wrap:anywhere}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button:hover:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary:hover, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .button:hover{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button:active:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .button:active{box-shadow:inset 0 0 0 1px var(--ui-muted);background:var(--ui-surface)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) button:disabled, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:disabled, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:disabled{cursor:not-allowed;color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) :focus-visible{outline:2px solid var(--ui-ink);outline-offset:3px}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea{background-color:var(--ui-bg);border:1px solid var(--ui-control);box-shadow:inset 0 1px 2px rgb(0 0 0/.15);border-radius:var(--ui-radius-sm);padding:6px 11px;width:100%;max-width:100%;height:var(--ff-control-height)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:hover:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:not([type=checkbox]):hover{background-color:var(--ui-surface-2);border-color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:active:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:not([type=checkbox]):focus-visible{border-color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:disabled, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:disabled, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea:disabled{background-color:var(--ui-surface-2);border-color:var(--ui-input);color:var(--ui-muted);cursor:not-allowed}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:hover:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:hover:not(:disabled), html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea:hover:not(:disabled){border-color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input:focus, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select:focus, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea:focus{border-color:var(--ui-accent);outline:2px solid var(--ui-focus);outline-offset:1px}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input::placeholder, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea::placeholder{opacity:1;color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input::-webkit-inner-spin-button, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input::-webkit-outer-spin-button{appearance:none;margin:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=number]{-moz-appearance:textfield}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) textarea{display:block;height:132px;resize:vertical;padding:14px 16px;line-height:1.65;overflow-wrap:anywhere}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) select{padding-right:35px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23e5e5e5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;text-overflow:ellipsis}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) option, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) optgroup{background:var(--ui-surface);color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) option:checked{background:var(--ui-surface-2)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=checkbox], html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=radio]{position:relative;width:21px;height:21px;flex:none;padding:0;margin:0;border:1px solid var(--ui-control);border-radius:6px;display:inline-grid;place-items:center;background:var(--ui-bg)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=radio]{border-radius:50%}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=checkbox]:checked, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=radio]:checked{background:var(--ui-accent);border-color:var(--ui-accent)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .check>svg.icon{position:absolute;width:17px;height:17px;left:2px;pointer-events:none;color:var(--ui-accent-ink);stroke-width:2.5;visibility:hidden}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .check input:checked+svg{visibility:visible}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .check:hover input{border-color:var(--ui-ink)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=radio]:checked:after{content:"";width:8px;height:8px;border-radius:50%;background:var(--ui-bg)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=file]{height:auto;padding:6px;font-size:13px;overflow:hidden}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) input[type=file]::file-selector-button{background:var(--ui-surface-2);color:var(--ui-ink);padding:6px 10px;border:1px solid var(--ui-input);border-radius:var(--ui-radius-sm);font:inherit;cursor:pointer}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) svg.icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) svg.defs{position:absolute;width:0;height:0;overflow:hidden}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) [hidden]{display:none!important}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) ::selection{color:var(--ui-bg);background:var(--ui-accent)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) *{scrollbar-width:thin;scrollbar-color:var(--ui-chart-3) transparent}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .muted, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) small, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .note{color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) small, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .note{font-size:var(--ui-meta-size);line-height:var(--ui-meta-height)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .mono, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) code{font-family:var(--ui-font-mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;word-break:normal;font-size:var(--ui-text-meta);letter-spacing:-.025em}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .row{display:flex;align-items:center;gap:8px;min-width:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .between{justify-content:space-between}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .grow{flex:1;min-width:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .stack{display:grid;gap:16px;min-width:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .field{display:flex;flex-direction:column;gap:7px;min-width:0}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .field>label, html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .label{font-weight:500}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .check{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:600;position:relative}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .outline{border:1px solid var(--ui-control);background:var(--ui-surface);border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .outline:hover:not(:disabled){border-color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .primary{background:var(--ui-accent);color:var(--ui-on-accent);font-weight:600;border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .primary:hover:not(:disabled){background:var(--ui-ink);color:var(--ui-bg)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .primary:disabled{background:var(--ui-surface-2);color:var(--ui-muted);box-shadow:inset 0 0 0 1px var(--ui-border)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .icon-button{width:var(--ui-target);min-width:var(--ui-target);min-height:var(--ui-target);padding:0;flex:none;color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .card{background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius-lg)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .badge{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--ui-surface-2);border:1px solid var(--ui-border);border-radius:var(--ui-radius-sm);font-size:var(--ui-text-meta);line-height:1.4;padding:4px 9px;font-weight:550;color:var(--ui-accent)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .tabs{display:flex;gap:3px;align-items:center}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .tabs button{color:var(--ui-muted);white-space:nowrap;padding:5px 13px;min-height:32px}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .tabs [aria-current=page], html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .tabs [aria-selected=true], html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) .tabs [aria-pressed=true]{background:var(--ui-surface-2);color:var(--ui-ink);font-weight:600}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary{list-style:none;justify-content:flex-start;padding:4px 0;width:100%}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary::-webkit-details-marker{display:none}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary:hover{background:transparent}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) summary .chevron{margin-left:auto;color:var(--ui-muted)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) details[open]>summary .chevron{transform:rotate(180deg)}
+html[data-screen="freefield"] :where(:is(#workform,#browser,#browserDialog,#modelDialog,#resultDialog)) details>p{max-width:72ch;margin:4px 0 10px;color:var(--ui-muted);font-size:13px;line-height:20px}
+html[data-screen="freefield"] .row{display:flex;align-items:center;gap:8px;min-width:0}
+html[data-screen="freefield"] .between{justify-content:space-between}
+html[data-screen="freefield"] .grow{flex:1;min-width:0}
+html[data-screen="freefield"] .stack{display:grid;gap:16px;min-width:0}
+html[data-screen="freefield"] .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+html[data-screen="freefield"] .field{display:flex;flex-direction:column;gap:7px;min-width:0}
+html[data-screen="freefield"] .field>label, html[data-screen="freefield"] .label{font-weight:500}
+html[data-screen="freefield"] .check{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-weight:600;position:relative}
+html[data-screen="freefield"] .check>svg.icon{display:none}
+html[data-screen="freefield"] .outline{border:1px solid var(--ui-control);background:var(--ui-surface);border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] .outline:hover:not(:disabled){border-color:var(--ui-muted)}
+html[data-screen="freefield"] .icon-button{width:var(--ui-target);min-width:var(--ui-target);min-height:var(--ui-target);padding:0;flex:none;color:var(--ui-muted)}
+html[data-screen="freefield"] summary .chevron{margin-left:auto;color:var(--ui-muted)}
+html[data-screen="freefield"] details[open]>summary .chevron{transform:rotate(180deg)}
+html[data-screen="freefield"] summary{justify-content:flex-start}
+html[data-screen="freefield"] button.ghost{color:var(--ui-muted)}
+html[data-screen="freefield"] button.ghost:hover:not(:disabled){color:var(--ui-ink)}
+html[data-screen="freefield"] button, html[data-screen="freefield"] summary, html[data-screen="freefield"] label, html[data-screen="freefield"] li, html[data-screen="freefield"] small, html[data-screen="freefield"] .note{text-wrap:pretty}
+html[data-screen="freefield"] p{max-width:72ch}
+html[data-screen="freefield"] #workform h3{font-size:18px;line-height:26px;font-weight:600}
+html[data-screen="freefield"] #workform .mono, html[data-screen="freefield"] #modelDialog .mono{font-size:14px;overflow-wrap:anywhere;word-break:normal}
+html[data-screen="freefield"] [data-ui-shell=main]{min-height:0;min-width:0;overflow:hidden}
+html[data-screen="freefield"] .sidebar{min-width:0;background:var(--ui-surface);border-right:1px solid var(--ui-border);display:flex;flex-direction:column;min-height:0}
+html[data-screen="freefield"] .scroll{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scroll-padding:16px}
+html[data-screen="freefield"] .searchbox{position:relative}
+html[data-screen="freefield"] .searchbox svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--ui-muted);pointer-events:none}
+html[data-screen="freefield"] .searchbox input{padding-left:36px}
+html[data-screen="freefield"] .searchbox input::-webkit-search-cancel-button{appearance:none}
+html[data-screen="freefield"] .navrow{display:flex;width:100%;justify-content:flex-start;text-align:left;font-weight:400;padding:6px 11px;color:var(--ui-accent);gap:11px;position:relative}
+html[data-screen="freefield"] .navrow>svg:first-child{color:var(--ui-muted)}
+html[data-screen="freefield"] .navrow[aria-current=true]{background:var(--ui-selected);color:var(--ui-ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--ui-input)}
+html[data-screen="freefield"] .navrow[aria-current=true]:hover:not(:disabled){background:rgb(255 255 255/.13)}
+html[data-screen="freefield"] .navrow[aria-current=true] .end{display:grid;place-items:center;color:var(--ui-ink)}
+html[data-screen="freefield"] .navrow>span:not(.end){min-width:0;overflow-wrap:anywhere}
+html[data-screen="freefield"] .navrow[aria-current=true]>svg{color:var(--ui-ink)}
+html[data-screen="freefield"] .navrow:hover:not([aria-current=true]){background:var(--ui-hover)}
+html[data-screen="freefield"] .navrow .end{margin-left:auto}
+html[data-screen="freefield"] .navrow .end svg{width:16px}
+html[data-screen="freefield"] dialog{overscroll-behavior:contain}
+html[data-screen="freefield"] .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+html[data-screen="freefield"] .dialog-head h2, html[data-screen="freefield"] .dialog-head h3{font-size:22px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}
+html[data-screen="freefield"] .dialog-body>*{min-width:0}
+html[data-screen="freefield"] .dialog-body p{color:var(--ui-muted);line-height:1.7}
+html[data-screen="freefield"] .dialog-body code{font-size:14px}
+html[data-screen="freefield"] .dialog-body .primary{justify-content:center}
+html[data-screen="freefield"] #menuDialog .hardware{color:var(--ui-muted)}
+html[data-screen="freefield"] #menuDialog .gpu{display:block;margin-top:3px}
+html[data-screen="freefield"] .menu-group{display:grid;gap:3px;border-top:1px solid var(--ui-border);padding:12px 0}
+html[data-screen="freefield"] .menu-group .note{padding:0 12px 4px}
+html[data-screen="freefield"] .menu-group button, html[data-screen="freefield"] .menu-group summary{justify-content:flex-start;text-align:left;width:100%;min-height:44px;padding:0 12px}
+html[data-screen="freefield"] .menu-group summary{font-weight:600}
+html[data-screen="freefield"] .menu-group summary svg:last-child{margin-left:auto}
+html[data-screen="freefield"] .menu-group details button{padding-left:40px;font-size:15px}
+html[data-screen="freefield"] .menu-group .hardware{padding:10px 12px;white-space:normal}
+html[data-screen="freefield"] .menu-group button[aria-current=page]{color:var(--ui-ink);background:var(--ui-surface-2)}
+html[data-screen="freefield"] .menu-group .dev{color:var(--ui-ink)}
+html[data-screen="freefield"] .menu-group .dev[aria-checked=true]{color:var(--ui-accent-ink)}
+html[data-screen="freefield"] .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:767px){html[data-screen="freefield"] .desktop-only{display:none!important}
+html[data-screen="freefield"] .dialog-body code, html[data-screen="freefield"] .model-list li code{font-size:var(--ui-text-meta);overflow-wrap:anywhere}
+html[data-screen="freefield"] .menu-group details button{font-size:16px}
+html[data-screen="freefield"] #workform button:not(.look), html[data-screen="freefield"] #workform summary, html[data-screen="freefield"] #workform select, html[data-screen="freefield"] #workform input:not([type=checkbox]), html[data-screen="freefield"] #browser button, html[data-screen="freefield"] #browser select, html[data-screen="freefield"] #browser input{min-height:44px;font-size:16px}
+html[data-screen="freefield"] #workform input[type=file]{font-size:16px;padding:5px;height:auto}
+html[data-screen="freefield"] #workform input[type=file]::file-selector-button{min-height:44px;padding:8px 12px}
+html[data-screen="freefield"] .pair{gap:10px}
+html[data-screen="freefield"] .tabs button, html[data-screen="freefield"] .dev, html[data-screen="freefield"] .navrow{min-height:44px}
+html[data-screen="freefield"] .dialog-head{margin-bottom:12px}
+html[data-screen="freefield"] details>p{font-size:16px;line-height:24px}}
+html[data-screen="freefield"]{--ff-catalogue-width:256px;--ui-inspector-width:440px;--ff-pane-inset:22px}
+@media(max-width:1500px){html[data-screen="freefield"]{--ff-catalogue-width:232px;--ui-inspector-width:360px;--ff-pane-inset:20px}}
+html[data-screen="freefield"] .workspace{display:grid;grid-template-columns:var(--ff-catalogue-width) minmax(0,1fr);grid-template-rows:var(--ui-header-height) minmax(0,1fr);isolation:isolate}
+html[data-screen="freefield"] .workspace>.top{grid-column:1;grid-row:1;min-width:0;justify-content:space-between;background:var(--ui-surface);border-right:1px solid var(--ui-border);padding:0 16px 0 20px}
+html[data-screen="freefield"] .workspace>.top h1{font-size:23px;line-height:30px;font-weight:700;letter-spacing:-.035em}
+html[data-screen="freefield"] #browserDock{grid-column:1;grid-row:2}
+html[data-screen="freefield"] #workform{grid-column:2;grid-row:1/-1;--ui-gutter:var(--ff-pane-inset)}
+html[data-screen="freefield"] #headerCategory{display:none}
+html[data-screen="freefield"] #sheetWorkflow{display:none}
+html[data-screen="freefield"] #sheetBrowser #sheetWorkflow{display:block}
+html[data-screen="freefield"] #sheetWorkflow select{height:46px;width:100%;font-size:16px}
+html[data-screen="freefield"] #catalogueWorkflow{flex-shrink:0}
+html[data-screen="freefield"] #catalogueWorkflow svg{width:19px;height:19px}
+html[data-screen="freefield"] #browserDock .browser-head{padding:0 16px 13px;gap:12px}
+html[data-screen="freefield"] #browserDock .searchbox input, html[data-screen="freefield"] #sheetBrowser .searchbox input{padding-left:37px;background-color:var(--ui-bg)}
+html[data-screen="freefield"] #browserDock .category select{height:40px;background-color:var(--ui-surface-2)}
+html[data-screen="freefield"] #browserDock .catalogue{padding:0 12px 24px}
+html[data-screen="freefield"] #browserDock .catalogue summary{padding-inline:10px}
+html[data-screen="freefield"] #browserDock .catalogue .navrow{font-size:14px;line-height:20px;gap:9px;padding-inline:9px}
+html[data-screen="freefield"] #browserDock .catalogue .navrow .badge{font-size:13px}
+html[data-screen="freefield"] #browserDock .catalogue .navrow>svg{width:16px;height:16px}
+html[data-screen="freefield"] #browserDock .catalogue .navrow .end{flex:none}
+html[data-screen="freefield"] #browserDock .catalogue .navrow .end svg{width:15px;height:15px}
+html[data-screen="freefield"] #browserDock .catalogue .navrow[aria-current=true]{background:var(--ui-surface-2);box-shadow:inset 0 0 0 1px var(--ui-input)}
+html[data-screen="freefield"] #browserDock .catalogue .navrow[aria-current=true]:hover{background:var(--ui-chart-4)}
+html[data-screen="freefield"] #browserDock .catalogue details{margin-bottom:10px}
+html[data-screen="freefield"] #browserDock .catalogue .group-items{gap:2px}
+html[data-screen="freefield"] #browserDock .catalogue summary:focus-visible{outline-offset:-2px}
+html[data-screen="freefield"] #browserDock .catalogue summary .chevron{margin-left:auto}
+html[data-screen="freefield"] #browserDock .catalogue summary:hover{background:var(--ui-surface-2)}
+html[data-screen="freefield"] #browserDock .catalogue .navrow:not([aria-current=true]):hover{background:var(--ui-hover)}
+html[data-screen="freefield"] #catalogueButton{border:0;border-radius:0;position:relative;padding:0 0 0 13px;font-size:16px;line-height:20px;font-weight:650;letter-spacing:-.025em;min-height:44px}
+html[data-screen="freefield"] #catalogueButton::before{content:'';position:absolute;left:0;height:20px;width:1px;background:var(--ui-input)}
+html[data-screen="freefield"] #catalogueButton:hover:not(:disabled){background:transparent;color:var(--ui-accent)}
+html[data-screen="freefield"] #catalogueButton:focus-visible{outline-offset:-3px;border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] #catalogueWorkflow:has(select:focus-visible){outline:2px solid var(--ui-focus);outline-offset:2px}
+html[data-screen="freefield"] #workform .check input[type=checkbox]{background-color:var(--ui-bg);border:1px solid var(--ui-muted);border-radius:5px;box-shadow:none;padding:0}
+html[data-screen="freefield"] #workform .check input[type=checkbox]:checked{background:var(--ui-accent) var(--ui-check) center/18px no-repeat;border-color:var(--ui-accent)}
+html[data-screen="freefield"] #workform .check input[type=checkbox]:checked:hover{background-color:var(--ui-ink)}
+html[data-screen="freefield"] #workform .check>svg{display:none}
+html[data-screen="freefield"] #workform select, html[data-screen="freefield"] #browser select{background-image:var(--ui-arrow);background-repeat:no-repeat;background-size:18px;background-position:right 10px center}
+html[data-screen="freefield"] #workform .seed-box input{padding-right:42px}
+html[data-screen="freefield"] #workform .inspector select, html[data-screen="freefield"] #workform .inspector input:not([type=checkbox]){background-color:var(--ui-bg)}
+html[data-screen="freefield"] #workform .inspector .aspect-field select{padding-left:37px}
+html[data-screen="freefield"] #workform input:not([type=checkbox]):focus-visible, html[data-screen="freefield"] #workform select:focus-visible{outline:2px solid var(--ui-focus);outline-offset:2px}
+html[data-screen="freefield"] #workform .prompt-box textarea{border:0;box-shadow:none;background:transparent}
+html[data-screen="freefield"] #workform .prompt-box textarea:focus-visible{outline:0}
+html[data-screen="freefield"] #workform .prompt-tools .check:has(input:focus-visible){outline-offset:2px}
+html[data-screen="freefield"] #workform .prompt-tools .check input:focus-visible{outline:0}
+html[data-screen="freefield"] #workform .prompt-tools .count{font-size:14px}
+html[data-screen="freefield"] #workform .prompt-tools .info{background:transparent}
+html[data-screen="freefield"] #workform .info[aria-expanded=true]{color:var(--ui-ink);background:var(--ui-surface-2)}
+html[data-screen="freefield"] #workform .description summary{padding-inline:0}
+html[data-screen="freefield"] #workform .description summary:hover{background:transparent}
+html[data-screen="freefield"] #workform .tuning summary{padding-inline:0}
+html[data-screen="freefield"] #workform .tuning summary:hover{background:transparent}
+html[data-screen="freefield"] #workform .model-list{padding:0}
+html[data-screen="freefield"] #managementList{padding:0;list-style:none}
+html[data-screen="freefield"] #workform .model-toggle .chevron{margin-left:auto}
+html[data-screen="freefield"] #workform .look .sample>svg.art{min-width:0}
+html[data-screen="freefield"] #workform .look .sample>.icon{min-width:0}
+html[data-screen="freefield"] #workform .look .tick svg{min-width:0}
+html[data-screen="freefield"] #menuDialog .destinations button{white-space:normal}
+html[data-screen="freefield"] #menuDialog .destinations button svg{width:18px;height:18px;min-width:0}
+html[data-screen="freefield"] #menuDialog .destinations button[aria-current=page]{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="freefield"] #menuDialog .destinations{padding-bottom:12px}
+html[data-screen="freefield"] #menuDialog .menu-group:last-child{padding-bottom:0}
+html[data-screen="freefield"] #menuDialog .dev .switch{margin-left:auto;flex-shrink:0}
+html[data-screen="freefield"] #menuDialog .dev[aria-checked=true]{background:transparent;color:var(--ui-ink)}
+html[data-screen="freefield"] #menuDialog .dev[aria-checked=true] .switch{background:var(--ui-accent)}
+html[data-screen="freefield"] #menuDialog .menu-group .dev:after{display:none}
+html[data-screen="freefield"] #menuDialog .menu-group .hardware{padding-inline:12px}
+@media(min-width:768px) and (max-width:1279px){html[data-screen="freefield"] .workspace>.top{grid-column:1/-1;justify-content:flex-start;background:var(--ui-bg);border-right:0;border-bottom:1px solid var(--ui-border);padding:0 var(--ui-gutter);gap:12px}
+html[data-screen="freefield"] .workspace>.top h1{margin-right:auto;font-size:24px}
+html[data-screen="freefield"] #workform{grid-column:1;grid-row:2;--ui-gutter:20px}
+html[data-screen="freefield"] #headerCategory{display:block;width:156px;min-width:0}
+html[data-screen="freefield"] #headerCategory select{padding-left:36px;padding-right:28px;background-position:right 7px center}
+html[data-screen="freefield"] #headerCategory .category:has(option[value=smoke]:checked)>svg{display:none}
+html[data-screen="freefield"] #headerCategory .category:has(option[value=smoke]:checked) select{padding-left:12px}
+html[data-screen="freefield"] .workspace>.top #catalogueWorkflow{width:clamp(180px,25vw,290px);height:40px;display:block}
+html[data-screen="freefield"] .workspace>.top #catalogueWorkflow>svg{display:none}
+html[data-screen="freefield"] .workspace>.top #catalogueWorkflow select{position:static;opacity:1;width:100%;height:40px;padding:8px 34px 8px 12px;background-color:var(--ui-surface)}
+html[data-screen="freefield"]{--ui-inspector-width:324px}}
+@media(min-width:768px) and (max-width:1023px){html[data-screen="freefield"]{--ui-inspector-width:300px}
+html[data-screen="freefield"] #workform{--ui-gutter:16px}
+html[data-screen="freefield"] .workspace>.top{padding-inline:16px}
+html[data-screen="freefield"] .workspace>.top #catalogueWorkflow{width:205px}
+html[data-screen="freefield"] .rail .dev{min-height:44px}}
+@media(max-width:767px){html[data-screen="freefield"] .workspace>.top{grid-column:1;grid-row:1;justify-content:flex-start;padding:0 var(--ui-gutter);border-right:0;background:var(--ui-bg)}
+html[data-screen="freefield"] #catalogueWorkflow, html[data-screen="freefield"] #headerCategory{display:none}
+html[data-screen="freefield"] #workform{grid-column:1;grid-row:2;--ui-gutter:16px}
+html[data-screen="freefield"] #workform .model-toggle .chevron{margin-left:0}
+html[data-screen="freefield"] #workform .seed-box input{padding-right:48px}
+html[data-screen="freefield"] #workform .inspector .aspect-field select{padding-left:10px}
+html[data-screen="freefield"] #workform .check input[type=checkbox]{width:22px;height:22px}
+html[data-screen="freefield"] #workform .inspector select{background-position:right 7px center;background-size:15px}
+html[data-screen="freefield"] #workform .tuning input:not([type=checkbox]){background-color:var(--ui-surface)}
+html[data-screen="freefield"] #workform .prompt-tools .count{font-size:14px}
+html[data-screen="freefield"] #workform .description summary{min-height:44px}
+html[data-screen="freefield"] #workform .tuning summary{min-height:49px}
+html[data-screen="freefield"] #workform .action-inner .run{min-height:58px;font-size:17px}
+html[data-screen="freefield"] #workform .action-inner .recover{min-height:58px}
+html[data-screen="freefield"] #workform .action-inner .model-toggle{font-size:15px}
+html[data-screen="freefield"] #workform .prompt-group .section-head h3, html[data-screen="freefield"] #workform .look-area .section-head h3, html[data-screen="freefield"] #workform .output-board .section-head h3{font-size:16px;line-height:24px}
+html[data-screen="freefield"] #workform .prompt-group .section-head, html[data-screen="freefield"] #workform .output-board .section-head{min-width:0}
+html[data-screen="freefield"] #workform .prompt-group textarea{font-size:18px}
+html[data-screen="freefield"] #workform .check{min-height:44px}
+html[data-screen="freefield"] #workform .tuning .pair{gap:14px}
+html[data-screen="freefield"] #sheetBrowser .category select, html[data-screen="freefield"] #sheetBrowser .searchbox input, html[data-screen="freefield"] #sheetWorkflow select{min-height:46px;font-size:16px}
+html[data-screen="freefield"] #menuDialog .destinations button{font-size:16px;min-height:46px}
+html[data-screen="freefield"] #menuDialog .destinations{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:355px){html[data-screen="freefield"] #workform{--ui-gutter:12px}
+html[data-screen="freefield"] #catalogueButton{padding-left:9px}
+html[data-screen="freefield"] #workform .action-inner .model-toggle{font-size:14px}
+html[data-screen="freefield"] .workspace>.top{gap:10px;padding-inline:12px}
+html[data-screen="freefield"] .bottom button{letter-spacing:-.04em}}
+@media(min-width:768px){html[data-screen="freefield"] #workform .editor{padding:26px clamp(24px,1.9vw,36px) 36px}
+html[data-screen="freefield"] #workform .look-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(136px,calc(16.66% - 13px))),1fr));gap:18px 15px}
+html[data-screen="freefield"] #workform .look .sample{border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] #workform .look-text{font-size:14px;line-height:21px}
+html[data-screen="freefield"] #workform .look:hover:not(:disabled) .sample{border-color:var(--ui-accent)}
+html[data-screen="freefield"] #workform .look[aria-pressed=true] .sample{border-color:var(--ui-ink);box-shadow:0 0 0 1px var(--ui-ink)}
+html[data-screen="freefield"] #workform .prompt-box textarea{height:clamp(156px,21vh,232px)}
+html[data-screen="freefield"] #workform .prompt-group .section-head{margin-bottom:12px}
+html[data-screen="freefield"] #workform .inspector{padding:28px var(--ui-gutter) 20px}
+html[data-screen="freefield"] #workform .inspector .section-head{margin-bottom:20px}
+html[data-screen="freefield"] #workform .inspector .frame-preview{height:clamp(170px,24vh,258px)}
+html[data-screen="freefield"] #workform .inspector .field{gap:6px}
+html[data-screen="freefield"] #workform .inspector select, html[data-screen="freefield"] #workform .inspector input:not([type=checkbox]){height:40px;min-height:40px}
+html[data-screen="freefield"] #workform .look-native select{height:40px;min-height:40px}
+html[data-screen="freefield"] #workform .task-head{margin-bottom:26px}
+html[data-screen="freefield"] #workform #workflowTitle{font-size:28px;line-height:36px}
+html[data-screen="freefield"] #workform .tuning{padding-top:12px}
+html[data-screen="freefield"] #workform .action-area{padding-bottom:20px}
+html[data-screen="freefield"] #workform .action-inner{gap:12px}
+html[data-screen="freefield"] #workform .action-inner .run{min-height:50px;border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] #workform .action-inner .recover{min-height:42px;border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] #workform .action-area .model-list{max-height:268px}
+html[data-screen="freefield"] #workform .model-list .mono{font-size:14px;line-height:20px}
+html[data-screen="freefield"] #workform .model-toggle{font-size:16px}
+html[data-screen="freefield"] #workform .requirement{font-size:15px}
+html[data-screen="freefield"] #workform .model-list li{padding:9px 0}
+html[data-screen="freefield"] #workform .model-list li:first-child{padding-top:0}}
+@media(min-width:768px) and (max-width:1279px){html[data-screen="freefield"] #workform .editor{padding-inline:var(--ui-gutter)}
+html[data-screen="freefield"] #workform .look-grid{gap:15px 12px}
+html[data-screen="freefield"] #workform .look-area{grid-template-columns:minmax(0,1fr) minmax(0,160px)}
+html[data-screen="freefield"] #workform .tuning .pair{grid-template-columns:minmax(0,1fr);gap:14px}
+html[data-screen="freefield"] #workform .action-inner .recover{font-size:14px}
+html[data-screen="freefield"] #workform .inspector .frame-preview{height:clamp(144px,22vh,210px)}}
+@media(min-width:768px) and (max-width:900px){html[data-screen="freefield"] #workform .look-area{grid-template-columns:minmax(0,1fr) minmax(0,145px);column-gap:5px}
+html[data-screen="freefield"] #workform .look-area .section-head{gap:0}
+html[data-screen="freefield"] #workform .look-area .section-head h3{font-size:16px}
+html[data-screen="freefield"] #workform .prompt-box textarea{font-size:16px}
+html[data-screen="freefield"] #workform .inspector .pair{gap:8px}
+html[data-screen="freefield"] #workform .inspector .aspect-field select{padding-left:11px}
+html[data-screen="freefield"] #workform .aspect-icon{display:none}
+html[data-screen="freefield"] #workform .inspector .label-row{font-size:14px}}
+@media(min-width:768px) and (max-height:850px){html[data-screen="freefield"] #workform .editor{padding-top:22px}
+html[data-screen="freefield"] #workform .task-head{margin-bottom:18px}
+html[data-screen="freefield"] #workform .prompt-box textarea{height:clamp(140px,19vh,190px)}
+html[data-screen="freefield"] #workform .inspector{padding-top:22px}
+html[data-screen="freefield"] #workform .inspector .frame-preview{height:clamp(150px,22vh,210px)}}
+html[data-screen="freefield"] .workspace, html[data-screen="freefield"] .workspace>*{min-width:0;min-height:0}
+html[data-screen="freefield"] #browser{display:contents}
+html[data-screen="freefield"] #workflowPicker{display:flex;align-items:center;min-width:0;position:relative;gap:7px}
+html[data-screen="freefield"] #workflowPicker>svg{display:none}
+html[data-screen="freefield"] #categoryHost{min-width:0}
+html[data-screen="freefield"] #workflowPicker:focus-within{outline:2px solid var(--ui-focus);outline-offset:3px;border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] #workflowTitle{font-size:26px;line-height:32px;font-weight:700;letter-spacing:-.04em}
+html[data-screen="freefield"] .output-board{min-width:0}
+html[data-screen="freefield"] .frame-art{display:none}
+html[data-screen="freefield"] #modelDialog .dialog-body>.primary{width:100%;min-height:48px}
+html[data-screen="freefield"] #modelDialog .row strong{min-width:0;overflow-wrap:anywhere}
+html[data-screen="freefield"] #modelDialog .badge{flex:none}
+html[data-screen="freefield"] #modelDialog .model-list{scrollbar-gutter:auto}
+html[data-screen="freefield"] #modelDialog .model-list .mono{overflow-wrap:anywhere;word-break:normal}
+html[data-screen="freefield"] #modelDialog .model-list li{min-width:0}
+html[data-screen="freefield"] #menuDialog .dialog-body{gap:0}
+html[data-screen="freefield"] #routeGroups{min-width:0}
+html[data-screen="freefield"] #menuDialog .menu-group>button{font-size:16px}
+html[data-screen="freefield"] #menuDialog .menu-group .dev{justify-content:flex-start}
+html[data-screen="freefield"] #menuDialog .menu-group .dev .switch{margin-left:auto;display:flex}
+html[data-screen="freefield"] #menuDialog .menu-group .dev[aria-checked=true] .switch{background:var(--ui-accent)}
+html[data-screen="freefield"] #menuDialog .hardware{font-size:var(--ui-text-meta)}
+html[data-screen="freefield"] #menuDialog .hardware .gpu{display:inline}
+html[data-screen="freefield"] #browserDialog .browser-head{min-width:0}
+html[data-screen="freefield"] #browserDialog .category select{height:46px}
+html[data-screen="freefield"] #browserDialog .searchbox input{height:46px}
+html[data-screen="freefield"] #browserDialog .catalogue summary{font-size:var(--ui-text-meta)}
+html[data-screen="freefield"] #browserDialog .catalogue{overflow:visible}
+html[data-screen="freefield"] #browserDialog .navrow{white-space:normal}
+html[data-screen="freefield"] #browserDialog .navrow span{overflow-wrap:anywhere}
+html[data-screen="freefield"] #browserDialog .catalogue-title h1{font-size:20px}
+@media(min-width:768px){html[data-screen="freefield"] .workspace{font-size:15px;line-height:22px}
+html[data-screen="freefield"] .workspace button:not(.look):not(.info):not(.icon-button):not(.run):not(.recover):not(.model-toggle){min-height:36px}
+html[data-screen="freefield"] .workspace select, html[data-screen="freefield"] .workspace input:not([type=checkbox]):not([type=file]){height:36px}
+html[data-screen="freefield"] .workspace .check{min-height:36px}
+html[data-screen="freefield"] .workspace .check input{width:19px;height:19px}
+html[data-screen="freefield"] .workspace .check>svg.icon{width:15px;height:15px;left:2px}
+html[data-screen="freefield"] .workspace .prompt-box{border-radius:14px}
+html[data-screen="freefield"] .workspace .look .sample, html[data-screen="freefield"] .workspace .look{border-radius:9px}
+html[data-screen="freefield"] .workspace .catalogue summary{min-height:36px;font-size:14px}
+html[data-screen="freefield"] .workspace .catalogue .navrow{padding:6px 11px}
+html[data-screen="freefield"] .workspace .catalogue .navrow .badge{font-size:14px}
+html[data-screen="freefield"] .workspace .browser-head .category select, html[data-screen="freefield"] .workspace .searchbox input{border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] .workspace .description summary{min-height:32px}
+html[data-screen="freefield"] .workspace .section-head h3{font-weight:650}
+html[data-screen="freefield"] .workspace .model-toggle{min-height:36px}
+html[data-screen="freefield"] .workspace .tuning summary{min-height:36px}
+html[data-screen="freefield"] .workspace .action-area .mono{font-size:14px;line-height:19px;letter-spacing:-.035em}
+html[data-screen="freefield"] .workspace .action-area .model-list li{gap:3px}
+html[data-screen="freefield"] .workspace .run{min-height:46px}
+html[data-screen="freefield"] .workspace .recover{min-height:40px}
+html[data-screen="freefield"] .workspace .dimensions{font-size:14px}
+html[data-screen="freefield"] .workspace .seed-box .icon-button{min-height:36px;width:36px;min-width:36px}
+html[data-screen="freefield"] .workspace .frame-preview{border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] .workspace .look-native select{height:36px;border-radius:var(--ui-radius-md)}}
+html[data-screen="freefield"] .browser-head{display:grid;gap:12px;padding:22px 16px 16px}
+html[data-screen="freefield"] .browser-head h1{font-size:21px;line-height:28px;letter-spacing:-.5px;font-weight:700}
+html[data-screen="freefield"] .browser-head h1 svg{width:22px;height:22px}
+html[data-screen="freefield"] .category{position:relative}
+html[data-screen="freefield"] .category>svg{position:absolute;top:50%;left:12px;transform:translateY(-50%);pointer-events:none}
+html[data-screen="freefield"] .category select{padding-left:39px;background-color:var(--ui-surface-2);font-weight:500}
+html[data-screen="freefield"] .catalogue{padding:0 12px 24px;flex:1}
+html[data-screen="freefield"] .catalogue details{margin:0 0 8px}
+html[data-screen="freefield"] .catalogue summary{padding:4px 11px;color:var(--ui-muted);font-size:var(--ui-text-meta);line-height:20px;font-weight:550}
+html[data-screen="freefield"] .catalogue summary svg{width:15px;height:15px}
+html[data-screen="freefield"] .catalogue .navrow{min-height:36px;font-size:14px;line-height:20px}
+html[data-screen="freefield"] .catalogue .navrow>.icon{width:17px;height:17px}
+html[data-screen="freefield"] .catalogue .navrow .badge{font-size:var(--ui-text-meta);line-height:18px;padding:0 5px;flex:none}
+html[data-screen="freefield"] .catalogue .navrow:focus-visible{outline-offset:-2px}
+html[data-screen="freefield"] .catalogue summary:hover{background:var(--ui-hover);color:var(--ui-ink)}
+html[data-screen="freefield"] .catalogue .group-items{display:grid;gap:2px}
+html[data-screen="freefield"] .catalogue .empty{padding:20px 10px}
+html[data-screen="freefield"] .catalogue-title{display:flex;align-items:center;justify-content:space-between}
+html[data-screen="freefield"] .workflow-select{position:relative;width:34px;height:34px;display:grid;place-items:center;color:var(--ui-muted);border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] .workflow-select select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;padding:0}
+html[data-screen="freefield"] .workflow-select:has(select:focus-visible){outline:2px solid var(--ui-ink)}
+html[data-screen="freefield"] .workflow-select:hover{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="freefield"] #workform{min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) var(--ui-inspector-width);grid-template-rows:minmax(0,1fr) auto}
+html[data-screen="freefield"] .editor{grid-row:1/3;padding:26px clamp(24px,2.15vw,42px) 36px}
+html[data-screen="freefield"] .task-head{margin-bottom:26px}
+html[data-screen="freefield"] .task-heading{display:flex;align-items:center;gap:10px;min-width:0}
+html[data-screen="freefield"] .task-heading h2{overflow-wrap:anywhere}
+html[data-screen="freefield"] .task-heading .switch-workflow{display:none}
+html[data-screen="freefield"] .description summary{min-height:32px;font-size:15px;line-height:22px;color:var(--ui-muted);font-weight:400;width:fit-content;max-width:100%;gap:7px}
+html[data-screen="freefield"] .description summary span{min-width:0;text-wrap:pretty}
+html[data-screen="freefield"] .description .chevron{width:15px;height:15px}
+html[data-screen="freefield"] .description summary:hover{color:var(--ui-ink)}
+html[data-screen="freefield"] .description p{padding:12px 16px;background:var(--ui-surface);border:1px solid var(--ui-border);border-radius:var(--ui-radius-md);margin:6px 0;max-width:70ch;font-size:var(--ui-body-size);line-height:var(--ui-body-height)}
+html[data-screen="freefield"] .task-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+html[data-screen="freefield"] .editor .section-head, html[data-screen="freefield"] .inspector .section-head{display:flex;align-items:center;gap:5px;margin-bottom:12px;min-height:32px}
+html[data-screen="freefield"] .section-head .note{margin-left:auto}
+html[data-screen="freefield"] .info{display:inline-flex;align-items:center;justify-content:center;min-height:32px;width:32px;padding:0;color:var(--ui-muted);border-radius:50%}
+html[data-screen="freefield"] .info svg{width:16px;height:16px}
+html[data-screen="freefield"] .helptext{margin:0 0 12px;color:var(--ui-muted);font-size:14px;line-height:22px;max-width:73ch}
+html[data-screen="freefield"] .prompt-box{background:var(--ui-surface);border:1px solid var(--ui-control-border);border-radius:var(--ui-radius-lg);overflow:hidden;box-shadow:0 2px 5px rgb(0 0 0/.12)}
+html[data-screen="freefield"] .prompt-box:hover{border-color:var(--ui-muted)}
+html[data-screen="freefield"] .prompt-box:focus-within{border-color:var(--ui-accent);box-shadow:0 0 0 2px var(--ui-focus)}
+html[data-screen="freefield"] .prompt-box textarea{border:0;box-shadow:none;background:transparent;min-height:118px;height:clamp(150px,19vh,228px);padding:18px 20px;font-size:18px;line-height:29px;letter-spacing:.002em;resize:vertical;border-radius:0}
+html[data-screen="freefield"] .prompt-box textarea:focus, html[data-screen="freefield"] .prompt-box textarea:hover{outline:0;box-shadow:none;background:transparent}
+html[data-screen="freefield"] .prompt-box textarea::selection{background:var(--ui-accent);color:var(--ui-accent-ink)}
+html[data-screen="freefield"] .prompt-tools .check:hover{color:var(--ui-ink)}
+html[data-screen="freefield"] .prompt-tools .check:has(input:focus-visible){outline:2px solid var(--ui-ink);outline-offset:3px;border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] .prompt-tools{display:flex;align-items:center;min-height:53px;border-top:1px solid var(--ui-border);padding:7px 15px 7px 19px;gap:3px}
+html[data-screen="freefield"] .prompt-tools .count{margin-left:auto;white-space:nowrap}
+html[data-screen="freefield"] .prompt-tools:has(input:not(:checked)) .count{color:var(--ui-muted);background:transparent}
+html[data-screen="freefield"] .prompt-tools .check{font-size:15px}
+html[data-screen="freefield"] .prompt-tools .info{margin-left:0}
+html[data-screen="freefield"] .prompt-box .helptext{padding:0 18px}
+html[data-screen="freefield"] .prompt-expand{display:flex;align-items:center;gap:8px}
+html[data-screen="freefield"] .look-area{margin-top:28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,220px);gap:14px 16px;align-items:center;min-width:0}
+html[data-screen="freefield"] .editor .look-area .section-head{grid-column:1;grid-row:1;margin-bottom:0}
+html[data-screen="freefield"] .look-area>.helptext{grid-column:1/-1;margin:0}
+html[data-screen="freefield"] .look-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px 12px;min-width:0;width:100%;align-items:start}
+html[data-screen="freefield"] .look{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:start;align-items:stretch;gap:8px;background:none;padding:0;min-width:0;width:100%;min-height:0;font-size:14px;font-weight:400;text-align:left;color:var(--ui-muted);border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] .look:hover:not(:disabled), html[data-screen="freefield"] .look:active:not(:disabled){background:none;box-shadow:none}
+html[data-screen="freefield"] .look .sample{position:relative;display:grid;place-items:center;overflow:hidden;aspect-ratio:18/11;width:100%;min-width:0;min-height:0;background:var(--ui-surface);border-radius:var(--ui-radius-md);border:1px solid var(--ui-input)}
+html[data-screen="freefield"] .look .sample>svg.art{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;stroke:none;fill:initial}
+html[data-screen="freefield"] .look .sample>svg.art, html[data-screen="freefield"] .mobile-sample svg.art{stroke-linecap:butt;stroke-linejoin:miter}
+html[data-screen="freefield"] .look:focus-visible{outline-offset:4px}
+html[data-screen="freefield"] .look:focus-visible .sample{border-color:var(--ui-ink)}
+html[data-screen="freefield"] .look:active:not(:disabled) .sample{box-shadow:inset 0 0 0 2px var(--ui-accent)}
+html[data-screen="freefield"] .look:hover:not(:disabled) .look-text{color:var(--ui-ink)}
+html[data-screen="freefield"] .look .sample>.icon{width:28px;height:28px;color:var(--ui-muted);stroke-width:1.3}
+html[data-screen="freefield"] .look[aria-pressed=true]{color:var(--ui-ink);font-weight:600}
+html[data-screen="freefield"] .look[aria-pressed=true] .sample{border-color:var(--ui-ink);box-shadow:0 0 0 1px var(--ui-ink)}
+html[data-screen="freefield"] .look:hover:not([aria-pressed=true]) .sample{border-color:var(--ui-muted)}
+html[data-screen="freefield"] .look[aria-pressed=true]:hover .sample{border-color:var(--ui-ink)}
+html[data-screen="freefield"] .look .tick{position:absolute;right:8px;top:8px;width:20px;height:20px;border-radius:50%;display:none;place-items:center;background:var(--ui-ink);color:var(--ui-bg)}
+html[data-screen="freefield"] .look .tick svg{width:14px;height:14px;stroke-width:2.5}
+html[data-screen="freefield"] .look[aria-pressed=true] .tick{display:grid}
+html[data-screen="freefield"] .look-text{display:block;min-width:0;max-width:100%;padding-inline:2px;line-height:22px;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
+html[data-screen="freefield"] .look-native{grid-column:2;grid-row:1;position:relative;min-width:0;width:100%}
+html[data-screen="freefield"] .look-native select{display:block;width:100%;min-width:0;padding-left:45px;background-color:var(--ui-surface);font-size:14px}
+html[data-screen="freefield"] .mobile-sample{display:grid;place-items:center;position:absolute;top:50%;transform:translateY(-50%);left:8px;width:28px;height:22px;overflow:hidden;border-radius:4px;background:var(--ui-surface-2);pointer-events:none;color:var(--ui-muted)}
+html[data-screen="freefield"] .mobile-sample svg.art{display:block;width:100%;height:100%}
+html[data-screen="freefield"] .mobile-sample svg.icon{width:16px;height:16px}
+html[data-screen="freefield"] .inspector{background:var(--ui-surface);border-left:1px solid var(--ui-border);padding:26px var(--ui-gutter) 20px;grid-column:2;grid-row:1}
+html[data-screen="freefield"] .inspector .section-head{margin-bottom:20px}
+html[data-screen="freefield"] .inspector .section-head>svg{margin-right:4px}
+html[data-screen="freefield"] .inspector .field{gap:5px}
+html[data-screen="freefield"] .label-row{display:flex;align-items:center;justify-content:flex-start;gap:2px;min-height:32px}
+html[data-screen="freefield"] .label-row .info{width:32px;height:32px}
+html[data-screen="freefield"] .info[aria-expanded=true]{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="freefield"] .info:hover:not(:disabled){background:rgb(255 255 255/.1)}
+html[data-screen="freefield"] .frame-preview{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;height:clamp(174px,23vh,245px);border-radius:var(--ui-radius-md);background:radial-gradient(circle at center,rgba(255,255,255,.1) .8px,transparent 1px) 0 0/12px 12px,var(--ui-bg);border:1px solid var(--ui-border);margin-bottom:16px;position:relative}
+html[data-screen="freefield"] .frame-well{height:65%;width:80%;position:relative;display:grid;place-items:center}
+html[data-screen="freefield"] .frame{position:relative;display:grid;place-items:center;background:var(--ui-surface-2);border:1px solid var(--ui-muted);background-image:linear-gradient(90deg,transparent calc(33.333% - .5px),var(--ui-border) 33.333%,transparent calc(33.333% + .5px),transparent calc(66.666% - .5px),var(--ui-border) 66.666%,transparent calc(66.666% + .5px)),linear-gradient(transparent calc(33.333% - .5px),var(--ui-border) 33.333%,transparent calc(33.333% + .5px),transparent calc(66.666% - .5px),var(--ui-border) 66.666%,transparent calc(66.666% + .5px));width:140px;height:140px}
+html[data-screen="freefield"] .frame>i{position:absolute;width:9px;height:9px;border-color:var(--ui-ink);border-style:solid;border-width:0}
+html[data-screen="freefield"] .frame>i:nth-child(1){left:-2px;top:-2px;border-left-width:2px;border-top-width:2px}
+html[data-screen="freefield"] .frame>i:nth-child(2){right:-2px;top:-2px;border-right-width:2px;border-top-width:2px}
+html[data-screen="freefield"] .frame>i:nth-child(3){left:-2px;bottom:-2px;border-left-width:2px;border-bottom-width:2px}
+html[data-screen="freefield"] .frame>i:nth-child(4){right:-2px;bottom:-2px;border-right-width:2px;border-bottom-width:2px}
+html[data-screen="freefield"] .frame>span{font:500 15px var(--ui-font-mono);background:var(--ui-surface-2);padding:2px 5px}
+html[data-screen="freefield"] .dimensions{font:13px/18px var(--ui-font-mono);color:var(--ui-accent)}
+html[data-screen="freefield"] .aspect-field{position:relative}
+html[data-screen="freefield"] .aspect-field select{padding-left:37px}
+html[data-screen="freefield"] .aspect-icon{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;border:1.5px solid var(--ui-accent);border-radius:2px;pointer-events:none}
+html[data-screen="freefield"] .tuning{border-top:1px solid var(--ui-border);margin-top:24px;padding-top:12px}
+html[data-screen="freefield"] .tuning summary{gap:9px}
+html[data-screen="freefield"] .tuning summary>.tuning-icon{display:none}
+html[data-screen="freefield"] .tuning summary>.tuning-label{white-space:nowrap}
+html[data-screen="freefield"] .stepper{display:flex;align-items:center;gap:6px;min-width:0}
+html[data-screen="freefield"] .stepper input{text-align:center;min-width:0}
+html[data-screen="freefield"] .stepper button{display:none}
+html[data-screen="freefield"] #seedHelp{font-size:var(--ui-text-meta);line-height:1.55;text-wrap:pretty;padding-top:5px}
+html[data-screen="freefield"] .tuning summary .note{margin-left:auto;font-weight:400}
+html[data-screen="freefield"] .tuning summary .chevron{margin-left:2px;width:16px}
+html[data-screen="freefield"] .tuning .pair{margin-top:12px}
+html[data-screen="freefield"] .seed-box{position:relative}
+html[data-screen="freefield"] .seed-box input{padding-right:36px}
+html[data-screen="freefield"] .seed-box button{position:absolute;right:0;top:0}
+html[data-screen="freefield"] .seed-box .random-label{position:absolute;left:12px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:15px}
+html[data-screen="freefield"] .seed-box.random input:not(:focus){color:transparent}
+html[data-screen="freefield"] .seed-box:not(.random) .random-label, html[data-screen="freefield"] .seed-box:focus-within .random-label{display:none}
+html[data-screen="freefield"] .seed-box:focus-within input{color:var(--ui-ink)!important}
+html[data-screen="freefield"] .action-area{grid-row:2;grid-column:2;background:var(--ui-surface);border-left:1px solid var(--ui-border);padding:0 var(--ui-gutter) var(--ui-gutter);max-height:55dvh;overflow:auto}
+html[data-screen="freefield"] .action-inner{border-top:1px solid var(--ui-border);padding-top:15px;display:grid;gap:12px;min-width:0}
+html[data-screen="freefield"] .action-area .requirement{font-weight:600}
+html[data-screen="freefield"] .action-area .requirement>div{word-break:keep-all}
+html[data-screen="freefield"] .action-area .run:disabled{border:1px solid rgb(255 255 255/.22);box-shadow:none}
+html[data-screen="freefield"] .action-area .run:not(:disabled){background:var(--ui-accent);color:var(--ui-accent-ink);border:1px solid var(--ui-accent);font-weight:700}
+html[data-screen="freefield"] .action-area .run:not(:disabled):hover{background:var(--ui-ink);border-color:var(--ui-ink)}
+html[data-screen="freefield"] .model-toggle{display:flex;align-items:center;gap:9px;padding:0;justify-content:flex-start;width:100%}
+html[data-screen="freefield"] .model-toggle:hover:not(:disabled){background:var(--ui-hover)}
+html[data-screen="freefield"] .model-toggle:focus-visible{outline-offset:2px}
+html[data-screen="freefield"] .model-toggle[aria-expanded=true]{font-weight:600}
+html[data-screen="freefield"] .model-toggle[aria-expanded=true]>.icon:first-child{color:var(--ui-accent)}
+html[data-screen="freefield"] .model-toggle .chevron{margin-left:auto;width:16px;height:16px;color:var(--ui-muted)}
+html[data-screen="freefield"] .model-toggle[aria-expanded=true] .chevron{transform:rotate(180deg)}
+html[data-screen="freefield"] .model-list{list-style:none;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;max-height:220px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+html[data-screen="freefield"] .model-list li{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:4px;padding:10px 0;border-bottom:1px solid var(--ui-border)}
+html[data-screen="freefield"] .model-list li:last-child{border-bottom:0}
+html[data-screen="freefield"] .model-list .mono{line-height:19px;color:var(--ui-accent);white-space:normal;overflow-wrap:anywhere;word-break:normal}
+html[data-screen="freefield"] .model-list li[data-missing] .mono{color:var(--ui-ink)}
+html[data-screen="freefield"] .model-list .missing-status{display:flex;align-items:center;gap:6px;color:var(--ui-ink);font-weight:550}
+html[data-screen="freefield"] .model-list .missing-status svg{color:var(--ui-error)}
+html[data-screen="freefield"] .model-list .missing-status svg{width:15px;height:15px}
+@media(min-width:1280px) and (min-height:1000px){html[data-screen="freefield"] .action-area .model-list{max-height:250px}
+html[data-screen="freefield"] .action-area .model-list li{padding-block:8px}}
+html[data-screen="freefield"] .model-list li:first-child{padding-top:0}
+html[data-screen="freefield"] .requirement{display:flex;align-items:flex-start;gap:9px;color:var(--ui-accent);font-size:14px;line-height:22px}
+html[data-screen="freefield"] .requirement>svg{color:var(--ui-error);margin-top:2px;width:17px;height:17px}
+html[data-screen="freefield"] .requirement .mono{display:block;margin-top:3px;color:var(--ui-muted)}
+html[data-screen="freefield"] .recover{width:100%;justify-content:space-between;gap:8px;font-size:14px;padding:9px 12px;line-height:20px;text-align:left;border-color:var(--ui-input);background:var(--ui-surface-2)}
+html[data-screen="freefield"] .recover>span{min-width:0;overflow-wrap:anywhere;word-break:break-all}
+html[data-screen="freefield"] .recover:hover:not(:disabled){border-color:var(--ui-muted);background:rgb(255 255 255/.12)}
+html[data-screen="freefield"] .recover:focus-visible{outline-offset:2px}
+html[data-screen="freefield"] .recover .file{overflow-wrap:anywhere;word-break:normal}
+html[data-screen="freefield"] .requirement>div{min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+html[data-screen="freefield"] .action-inner>*{min-width:0}
+html[data-screen="freefield"] .action-area .recover{border-color:var(--ui-control-border)}
+html[data-screen="freefield"] .run{width:100%;min-height:46px;font-size:16px;font-weight:600}
+html[data-screen="freefield"] .run:disabled{background:var(--ui-surface-2);color:var(--ui-muted);box-shadow:inset 0 0 0 1px var(--ui-input)}
+html[data-screen="freefield"] .run:not(:disabled){box-shadow:0 1px 3px rgb(0 0 0/.3)}
+html[data-screen="freefield"] .run svg{width:17px;height:17px}
+html[data-screen="freefield"] .job{display:grid;gap:8px}
+html[data-screen="freefield"] .progress{height:5px;border-radius:4px;background:var(--ui-bg);overflow:hidden}
+html[data-screen="freefield"] .progress>div{height:100%;background:var(--ui-progress)}
+html[data-screen="freefield"] .extra-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+html[data-screen="freefield"] .extra-inputs:empty{display:none}
+html[data-screen="freefield"] .extra-inputs .wide{grid-column:1/-1}
+html[data-screen="freefield"] .media-field{border-radius:var(--ui-radius-md);border:1px dashed var(--ui-muted);padding:16px;display:grid;gap:12px;align-content:start;background:var(--ui-surface)}
+html[data-screen="freefield"] .media-field .file-row{display:grid;gap:8px;min-width:0}
+html[data-screen="freefield"] .media-field img{max-width:100%;max-height:240px;object-fit:contain;border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] .media-field label{font-size:16px;font-weight:500}
+html[data-screen="freefield"] .extra-output{display:grid;gap:16px;margin-top:16px}
+html[data-screen="freefield"] .extra-output:empty{display:none}
+html[data-screen="freefield"] #result{margin-top:28px;max-width:100%}
+html[data-screen="freefield"] #result canvas{display:block;max-width:100%;height:auto;border-radius:var(--ui-radius-md);margin:12px 0}
+html[data-screen="freefield"] .multiple{display:flex;gap:6px;flex-wrap:wrap}
+html[data-screen="freefield"] .multiple [aria-pressed=true]{background:var(--ui-accent);color:var(--ui-on-accent)}
+html[data-screen="freefield"] #sheetBrowser .browser-head{padding:0 0 12px}
+html[data-screen="freefield"] #sheetBrowser .catalogue{padding:0 0 12px}
+html[data-screen="freefield"] #sheetBrowser .catalogue .navrow{min-height:44px;font-size:16px}
+html[data-screen="freefield"] #sheetBrowser .workflow-select{width:44px;height:44px}
+html[data-screen="freefield"] #sheetBrowser h1{font-size:18px}
+html[data-screen="freefield"] #sheetBrowser .catalogue summary{min-height:44px}
+html[data-screen="freefield"] #sheetBrowser .catalogue .group-items{gap:3px}
+html[data-screen="freefield"] #modelDialog .model-list{max-height:none}
+html[data-screen="freefield"] #modelDialog .model-list li{padding:14px 0}
+html[data-screen="freefield"] #modelDialog .model-list .mono{font-size:14px}
+html[data-screen="freefield"] #modelDialog .dialog-body{display:grid;gap:14px}
+html[data-screen="freefield"] #modelDialog .dialog-body>button{justify-self:end}
+html[data-screen="freefield"] #toast{position:fixed;left:50%;bottom:calc(var(--ui-bottom) + 16px);transform:translateX(-50%);padding:12px 16px;background:var(--ui-surface-2);border:1px solid var(--ui-input);border-radius:var(--ui-radius-md);font-size:14px;width:max-content;max-width:calc(100% - 32px);z-index:8;box-shadow:0 8px 32px #0009}
+@media(min-width:1600px){html[data-screen="freefield"] .catalogue .navrow{font-size:15px}
+html[data-screen="freefield"] .look-grid{gap:18px 15px}
+html[data-screen="freefield"] .look{font-size:15px}}
+@media(max-width:1550px){html[data-screen="freefield"] .look-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:1360px){html[data-screen="freefield"] .look-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:1279px){html[data-screen="freefield"] .workspace{grid-template-columns:minmax(0,1fr)}
+html[data-screen="freefield"] #browserDock{display:none}
+html[data-screen="freefield"] .task-heading .switch-workflow{display:flex}
+html[data-screen="freefield"] .editor{padding-inline:var(--ui-gutter)}
+html[data-screen="freefield"] .look-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:768px) and (max-width:1023px){html[data-screen="freefield"]{--ui-inspector-width:324px;--ui-gutter:16px}
+html[data-screen="freefield"] .look-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+html[data-screen="freefield"] .extra-inputs{grid-template-columns:1fr}
+html[data-screen="freefield"] .prompt-box textarea{font-size:16px}
+html[data-screen="freefield"] .task-heading h2{font-size:22px}}
+@media(max-width:767px){html[data-screen="freefield"]{--ui-gutter:16px}
+html[data-screen="freefield"] .workspace{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:var(--ui-header-height) minmax(0,1fr);min-height:0;overflow:hidden}
+html[data-screen="freefield"] #workform{height:100%;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;position:relative;overflow:hidden}
+html[data-screen="freefield"] #mobileScroll{display:flex;flex-direction:column;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-block:12px;padding:10px var(--ui-gutter);gap:10px;scrollbar-width:thin;scrollbar-color:var(--ui-control) transparent}
+html[data-screen="freefield"] #mobileScroll>*{min-width:0;flex:none}
+html[data-screen="freefield"] .editor, html[data-screen="freefield"] .inspector{padding:0;overflow:visible;min-width:0}
+html[data-screen="freefield"] .editor{display:flex;flex-direction:column;gap:10px}
+html[data-screen="freefield"] .editor>*{min-width:0;flex:none}
+html[data-screen="freefield"] .task-head{margin:0;min-width:0}
+html[data-screen="freefield"] .task-heading{display:flex;align-items:center;position:relative;gap:10px;min-height:46px;padding:0;min-width:0}
+html[data-screen="freefield"] .task-heading .switch-workflow{display:none}
+html[data-screen="freefield"] .task-heading .category{flex:none;width:111px;position:relative}
+html[data-screen="freefield"] .task-heading .category>svg{left:11px;width:17px;height:17px;color:var(--ui-muted)}
+html[data-screen="freefield"] .task-heading .category select{height:44px;padding-left:33px;padding-right:25px;background-position:right 8px center;background-color:var(--ui-surface);border:1px solid var(--ui-control);border-radius:24px;font-weight:600;font-size:16px}
+html[data-screen="freefield"] .task-heading .category select:focus-visible{outline-offset:2px}
+html[data-screen="freefield"] .task-heading .category:has(option[value=smoke]:checked){width:156px}
+html[data-screen="freefield"] .task-heading .category:has(option[value=smoke]:checked)>svg{display:none}
+html[data-screen="freefield"] .task-heading .category:has(option[value=smoke]:checked) select{padding-left:12px}
+html[data-screen="freefield"] #workflowPicker{min-height:44px;max-width:100%;width:fit-content;min-width:0;gap:7px;flex:0 1 auto}
+html[data-screen="freefield"] #workflowPicker>svg{display:block;width:19px;height:19px;color:var(--ui-muted);stroke-width:1.8;pointer-events:none}
+html[data-screen="freefield"] #workflowPicker #workflowTitle{font-size:26px;font-weight:700;line-height:1.2;letter-spacing:-.045em;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:2px}
+html[data-screen="freefield"] #workflowPicker #workflow{position:absolute;inset:0;opacity:0;cursor:pointer;height:100%;width:100%;padding:0;min-height:44px}
+html[data-screen="freefield"] #workflowPicker:has(select:active) #workflowTitle{color:var(--ui-accent)}
+html[data-screen="freefield"] #workflowPicker:has(select:focus-visible){outline:2px solid var(--ui-focus);outline-offset:3px}
+html[data-screen="freefield"] .task-heading:has(option[value=smoke]:checked), html[data-screen="freefield"] .task-heading:has(#workflowTitle[data-long=true]){flex-wrap:wrap;row-gap:3px}
+html[data-screen="freefield"] .task-heading:has(option[value=smoke]:checked) #workflowPicker, html[data-screen="freefield"] .task-heading:has(#workflowTitle[data-long=true]) #workflowPicker{flex-basis:100%;width:100%}
+html[data-screen="freefield"] #workflowPicker #workflowTitle[data-long=true]{white-space:normal;overflow-wrap:anywhere}
+html[data-screen="freefield"] .task-heading:has(#draftBadge:not([hidden])){flex-wrap:wrap;row-gap:3px}
+html[data-screen="freefield"] .description summary{font-size:16px;line-height:24px;min-height:44px;margin-top:0;gap:5px;letter-spacing:-.035em;padding:0;max-width:100%;width:fit-content}
+html[data-screen="freefield"] .description summary span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-screen="freefield"] .description p{padding:12px 16px;margin:0 0 10px;border:0;border-left:2px solid var(--ui-control);border-radius:0 var(--ui-radius-sm) var(--ui-radius-sm) 0;font-size:16px;line-height:24px}
+html[data-screen="freefield"] .description .chevron{flex:none;width:17px;height:17px}
+html[data-screen="freefield"] .editor .section-head, html[data-screen="freefield"] .inspector .section-head{min-height:24px;margin-bottom:0;gap:0}
+html[data-screen="freefield"] .section-head .note{font-size:var(--ui-text-meta);line-height:20px}
+html[data-screen="freefield"] .info, html[data-screen="freefield"] .label-row .info{width:44px;min-width:44px;min-height:44px;height:44px;padding:0;flex:none;border:0}
+html[data-screen="freefield"] .info svg, html[data-screen="freefield"] .info svg.icon{width:17px;height:17px}
+html[data-screen="freefield"] .info:focus-visible{outline-offset:-3px}
+html[data-screen="freefield"] .helptext{font-size:16px;line-height:24px;text-wrap:pretty}
+html[data-screen="freefield"] #mainInputs{min-width:0}
+html[data-screen="freefield"] #mainInputs:empty{display:none}
+html[data-screen="freefield"] .prompt-group{position:relative;display:flex;flex-direction:column;min-width:0;border:1px solid var(--ui-control);border-radius:var(--ui-radius-lg);background:var(--ui-surface);overflow:hidden}
+html[data-screen="freefield"] .prompt-group:hover{border-color:var(--ui-muted)}
+html[data-screen="freefield"] .prompt-group:focus-within{border-color:var(--ui-ink);box-shadow:0 0 0 1px var(--ui-ink)}
+html[data-screen="freefield"] .editor .prompt-group>.section-head{display:flex;align-items:center;gap:8px;padding:13px 15px 0;min-height:37px;margin:0}
+html[data-screen="freefield"] .prompt-group .section-head h3{font-size:16px;line-height:24px;font-weight:650;letter-spacing:-.015em}
+html[data-screen="freefield"] .prompt-group .section-head .note{margin-left:auto;font-size:var(--ui-text-meta);letter-spacing:-.025em}
+html[data-screen="freefield"] .prompt-group .prompt-box, html[data-screen="freefield"] .prompt-group .prompt-box:focus-within{border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible}
+html[data-screen="freefield"] .prompt-group .prompt-box textarea{font-size:18px;font-weight:450;line-height:1.5;height:90px;min-height:90px;resize:none;padding:9px 15px 12px;letter-spacing:-.018em;background:transparent;caret-color:var(--ui-ink);scrollbar-color:var(--ui-control) transparent}
+html[data-screen="freefield"] .prompt-tools{min-height:50px;padding:0 14px;gap:0;border-top:1px solid var(--ui-border)}
+html[data-screen="freefield"] .prompt-tools .check{font-size:16px;gap:9px;font-weight:600;white-space:nowrap;flex-shrink:0}
+html[data-screen="freefield"] .prompt-tools .count{display:inline-flex;align-items:center;margin-left:auto;padding:3px 7px;border-radius:var(--ui-radius-sm);border:1px solid var(--ui-border);background:var(--ui-surface-2);font-size:var(--ui-text-meta);font-family:var(--ui-font-mono);font-weight:550;color:var(--ui-accent);letter-spacing:-.025em;line-height:1.35;white-space:nowrap}
+html[data-screen="freefield"] .prompt-tools .info{margin-left:0}
+html[data-screen="freefield"] .prompt-box .helptext{padding:0 15px;margin-bottom:12px}
+html[data-screen="freefield"] .look-area{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-rows:auto;align-items:center;gap:0 8px;margin:0;min-height:49px}
+html[data-screen="freefield"] .editor .look-area .section-head{grid-column:1;grid-row:1;gap:0;margin:0;min-height:44px}
+html[data-screen="freefield"] .look-area .section-head h3{font-size:16px;line-height:24px;font-weight:600;white-space:nowrap;letter-spacing:-.015em}
+html[data-screen="freefield"] .look-area>.helptext{grid-column:1/-1;grid-row:2;margin:8px 0 2px}
+html[data-screen="freefield"] .look-grid{display:none}
+html[data-screen="freefield"] .look-native{grid-column:2;grid-row:1;justify-self:end;position:relative;width:100%;max-width:210px;height:46px;margin:0;min-width:0}
+html[data-screen="freefield"] .look-native select{height:46px;padding-left:37px;padding-right:35px;background-color:var(--ui-surface);border-radius:var(--ui-radius-md);font-size:16px;font-weight:550}
+html[data-screen="freefield"] .mobile-sample{height:18px;width:18px;left:11px;border-radius:50%;background:transparent}
+html[data-screen="freefield"] .mobile-sample svg.icon{width:17px;height:17px}
+html[data-screen="freefield"] .mobile-sample:has(.art){border:1px solid var(--ui-muted)}
+html[data-screen="freefield"] .inspector{background:var(--ui-bg);border:0;margin:0;padding:0;min-width:0}
+html[data-screen="freefield"] .output-board{display:grid;grid-template-columns:68px minmax(0,1fr);grid-template-rows:auto auto;column-gap:11px;row-gap:3px;border:1px solid var(--ui-border);border-radius:var(--ui-radius-lg);background:var(--ui-surface);padding:10px 12px 12px;min-width:0}
+html[data-screen="freefield"] .output-board:has(.frame-preview[hidden]){grid-template-columns:minmax(0,1fr)}
+html[data-screen="freefield"] .inspector .section-head{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:24px;margin:0}
+html[data-screen="freefield"] .inspector .section-head>svg{display:none}
+html[data-screen="freefield"] .inspector .section-head h3{font-size:16px;line-height:24px;font-weight:650;letter-spacing:-.025em}
+html[data-screen="freefield"] .inspector .section-head .dimensions{margin-left:auto;font-size:var(--ui-text-meta);line-height:20px;color:var(--ui-ink);font-weight:500;letter-spacing:-.035em;white-space:nowrap;gap:5px;align-items:baseline}
+html[data-screen="freefield"] .inspector .section-head .dimensions .unit{color:var(--ui-muted);font-weight:400}
+html[data-screen="freefield"] .frame-preview{display:grid;place-items:center;align-self:end;width:100%;height:77px;min-height:0;gap:0;margin:0;background:var(--ui-bg);border:1px solid var(--ui-input);border-radius:var(--ui-radius-sm);position:relative;overflow:hidden}
+html[data-screen="freefield"] .frame-preview .frame-well{width:100%;height:100%;display:grid;place-items:center}
+html[data-screen="freefield"] .frame-preview .frame{position:relative;display:block;width:48px;height:48px;border:0;outline:1px solid var(--ui-muted);box-shadow:none;background:var(--ui-bg)}
+html[data-screen="freefield"] .frame-preview .frame>i{width:7px;height:7px;z-index:1}
+html[data-screen="freefield"] .frame-preview .frame>i:nth-child(1){border-width:1px 0 0 1px}
+html[data-screen="freefield"] .frame-preview .frame>i:nth-child(2){border-width:1px 1px 0 0}
+html[data-screen="freefield"] .frame-preview .frame>i:nth-child(3){border-width:0 0 1px 1px}
+html[data-screen="freefield"] .frame-preview .frame>i:nth-child(4){border-width:0 1px 1px 0}
+html[data-screen="freefield"] .frame-art{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:hidden;stroke-width:1;stroke-linecap:butt;stroke-linejoin:round;pointer-events:none}
+html[data-screen="freefield"] .frame-preview .dimensions, html[data-screen="freefield"] .frame-preview #frameRatio{display:none}
+html[data-screen="freefield"] #outputInputs{min-width:0;align-self:end}
+html[data-screen="freefield"] #outputInputs>.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html[data-screen="freefield"] #outputInputs .field{gap:0;min-width:0}
+html[data-screen="freefield"] #outputInputs .label-row{display:flex;align-items:center;gap:0;height:44px;min-height:44px;font-size:16px;font-weight:600;letter-spacing:-.04em;white-space:nowrap}
+html[data-screen="freefield"] #outputInputs .label-row label{min-width:0}
+html[data-screen="freefield"] #outputInputs .label-row .info{margin-left:auto;flex-shrink:0}
+html[data-screen="freefield"] #outputInputs .label-row .info:focus-visible{outline-offset:-3px}
+html[data-screen="freefield"] #outputInputs select, html[data-screen="freefield"] #outputInputs input{height:45px;font-size:16px;font-weight:550;padding:0 24px 0 10px;background-color:var(--ui-bg);border-radius:var(--ui-radius-sm);background-position:right 7px center;background-size:15px 15px}
+html[data-screen="freefield"] #outputInputs input{padding-right:8px}
+html[data-screen="freefield"] #outputInputs .aspect-icon{display:none}
+html[data-screen="freefield"] #outputInputs>.pair>.field>label, html[data-screen="freefield"] #outputInputs>.stack>.field>label{display:flex;align-items:center;height:44px;font-weight:600}
+html[data-screen="freefield"] #outputInputs>.helptext{margin-bottom:0}
+html[data-screen="freefield"] .output-board:has(#outputInputs>.helptext:not([hidden])){grid-template-columns:minmax(0,1fr)}
+html[data-screen="freefield"] .output-board:has(#outputInputs>.helptext:not([hidden])) .frame-preview{display:none}
+html[data-screen="freefield"] .tuning{margin:10px 0 0;padding:0;border-top:1px solid var(--ui-border)}
+html[data-screen="freefield"] .tuning summary{font-size:16px;font-weight:600;min-height:49px;gap:9px;padding:0 1px}
+html[data-screen="freefield"] .tuning summary>.tuning-icon{display:block;width:18px;height:18px;color:var(--ui-muted)}
+html[data-screen="freefield"] .tuning summary .note{font-size:15px;line-height:1.4;min-width:0;text-align:right;overflow-wrap:anywhere;font-weight:450;color:var(--ui-muted)}
+html[data-screen="freefield"] .tuning summary .chevron{margin-left:0;width:17px;height:17px}
+html[data-screen="freefield"] .tuning summary:focus-visible{outline-offset:-2px}
+html[data-screen="freefield"] .tuning[open] summary{border-bottom:1px solid var(--ui-border);border-radius:0}
+html[data-screen="freefield"] .tuning[open] summary .note{color:var(--ui-accent)}
+html[data-screen="freefield"] .tuning .pair{grid-template-columns:minmax(0,1fr);gap:16px;margin:0;padding:12px 0 8px}
+html[data-screen="freefield"] .tuning .field{gap:5px;min-width:0}
+html[data-screen="freefield"] .tuning .field>label{font-size:16px;font-weight:600}
+html[data-screen="freefield"] .tuning input{height:46px;background:var(--ui-surface);font-size:16px}
+html[data-screen="freefield"] .stepper{gap:6px}
+html[data-screen="freefield"] .stepper button{display:inline-flex;width:46px;min-width:46px;height:46px;padding:0;border:1px solid var(--ui-control);background:var(--ui-surface);border-radius:var(--ui-radius-sm)}
+html[data-screen="freefield"] .stepper button:disabled{border-color:var(--ui-input);background:var(--ui-surface-2)}
+html[data-screen="freefield"] .stepper input{width:110px;max-width:calc(100% - 104px)}
+html[data-screen="freefield"] .seed-box .random-label{font-size:16px}
+html[data-screen="freefield"] .seed-box input{padding-right:48px}
+html[data-screen="freefield"] .seed-box button{width:46px;height:46px}
+html[data-screen="freefield"] #seedHelp{font-size:16px;line-height:24px;margin:0 0 10px}
+html[data-screen="freefield"] .extra-output .field{gap:5px}
+html[data-screen="freefield"] .action-area{grid-row:2;grid-column:1;min-width:0;min-height:0;background:var(--ui-bg);border-top:1px solid var(--ui-input);border-left:0;max-height:45dvh;padding:5px var(--ui-gutter) 10px;box-shadow:0 -7px 18px rgb(0 0 0/.2);z-index:2;overflow:auto}
+html[data-screen="freefield"] .action-inner{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(102px,1fr);grid-template-rows:auto auto auto;gap:0 8px;align-items:center;border-top:0;padding:0;min-width:0}
+html[data-screen="freefield"] .action-inner .job{margin-bottom:8px}
+html[data-screen="freefield"] .action-inner .recover, html[data-screen="freefield"] .action-inner .run{margin-top:5px}
+html[data-screen="freefield"] .action-inner .model-list{display:none}
+html[data-screen="freefield"] .model-toggle{grid-column:2;grid-row:1;justify-self:end;justify-content:flex-end;background:transparent;color:var(--ui-muted);font-size:15px;font-weight:550;gap:5px;min-height:44px;width:auto;max-width:100%;padding:0 0 0 4px;letter-spacing:-.025em;white-space:nowrap}
+html[data-screen="freefield"] .model-toggle>.icon:first-child{display:none}
+html[data-screen="freefield"] .model-toggle .chevron{width:16px;height:16px;margin-left:0}
+html[data-screen="freefield"] .model-toggle:focus-visible{outline-offset:-2px}
+html[data-screen="freefield"] .model-toggle:hover:not(:disabled){background:var(--ui-surface);color:var(--ui-ink)}
+html[data-screen="freefield"] .requirement{grid-column:1;grid-row:1;align-items:center;gap:6px;font-size:15px;line-height:1.4;letter-spacing:-.035em;min-height:44px;color:var(--ui-ink);min-width:0;word-break:keep-all}
+html[data-screen="freefield"] .requirement>svg{flex:none;width:18px;height:18px;margin-top:0}
+html[data-screen="freefield"] .requirement .mono{display:none}
+html[data-screen="freefield"] .action-inner:has(.model-toggle[hidden]) .requirement{grid-column:1/-1}
+html[data-screen="freefield"] .recover{position:relative;grid-column:1;grid-row:3;min-height:58px;padding:6px 10px;gap:0;font-size:16px;line-height:1.3;display:flex;align-items:center;justify-content:flex-start;background:var(--ui-surface);border-radius:var(--ui-radius-md);font-weight:550}
+html[data-screen="freefield"] .recover>span{display:block;text-align:left;width:100%;min-width:0;max-width:100%;word-break:normal;overflow-wrap:anywhere}
+html[data-screen="freefield"] .recover .separator{display:none}
+html[data-screen="freefield"] .recover .file{display:block;max-width:100%;font-family:var(--ui-font-mono);font-size:var(--ui-text-meta);line-height:1.35;margin-top:2px;color:var(--ui-accent);font-weight:400;letter-spacing:-.045em;word-break:normal;overflow-wrap:anywhere}
+html[data-screen="freefield"] .recover>svg{position:absolute;right:10px;top:9px;width:16px;height:16px;color:var(--ui-muted)}
+html[data-screen="freefield"] .run{grid-row:3;grid-column:2;min-width:0;min-height:58px;align-self:stretch;padding-inline:10px;font-size:17px;font-weight:650;gap:7px;border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] .run svg{width:18px;height:18px}
+html[data-screen="freefield"] .action-inner:not(:has(.recover:not([hidden]))) .run{grid-column:1/-1}
+html[data-screen="freefield"] .job{grid-column:1/-1;grid-row:2}
+html[data-screen="freefield"] .action-area .run:focus-visible, html[data-screen="freefield"] .action-area .recover:focus-visible{outline-offset:2px}
+html[data-screen="freefield"] .extra-inputs{grid-template-columns:1fr;gap:14px;margin-top:14px}
+html[data-screen="freefield"] .extra-output{margin-top:12px}
+html[data-screen="freefield"] .media-field{padding:12px}
+html[data-screen="freefield"] .task-actions{gap:6px}
+html[data-screen="freefield"] .task-actions button{font-size:14px}
+html[data-screen="freefield"] #result{margin-top:18px}}
+@media(max-width:355px){html[data-screen="freefield"]{--ui-gutter:12px}
+html[data-screen="freefield"] .top{padding:0 12px;gap:10px}
+html[data-screen="freefield"] .brand{font-size:20px;gap:5px}
+html[data-screen="freefield"] .mobile-name{padding-left:10px}
+html[data-screen="freefield"] .top-end .hardware svg{display:none}
+html[data-screen="freefield"] .bottom button{letter-spacing:-.04em}
+html[data-screen="freefield"] .task-heading .category{width:91px}
+html[data-screen="freefield"] .task-heading .category>svg{display:none}
+html[data-screen="freefield"] .task-heading .category select{padding-left:12px}
+html[data-screen="freefield"] #workflowPicker #workflowTitle{font-size:24px}
+html[data-screen="freefield"] .description summary{letter-spacing:-.045em}
+html[data-screen="freefield"] .prompt-tools .count{display:none}
+html[data-screen="freefield"] .prompt-group .prompt-box textarea{height:112px}
+html[data-screen="freefield"] .look-area{column-gap:5px}
+html[data-screen="freefield"] .look-native select{padding-left:32px;padding-right:27px}
+html[data-screen="freefield"] .mobile-sample{left:8px}
+html[data-screen="freefield"] .output-board{column-gap:8px;padding:9px 10px 11px;grid-template-columns:44px minmax(0,1fr);grid-template-rows:44px auto;row-gap:0}
+html[data-screen="freefield"] .output-board .section-head{grid-column:2;grid-row:1;gap:4px}
+html[data-screen="freefield"] .output-board .frame-preview{grid-column:1;grid-row:1;height:44px;align-self:center}
+html[data-screen="freefield"] .output-board #outputInputs{grid-column:1/-1;grid-row:2}
+html[data-screen="freefield"] .output-board #outputInputs>.pair{gap:9px}
+html[data-screen="freefield"] .output-board:has(.frame-preview[hidden]) .section-head, html[data-screen="freefield"] .output-board:has(#outputInputs>.helptext:not([hidden])) .section-head{grid-column:1/-1}
+html[data-screen="freefield"] .output-board:has(.frame-preview[hidden]){grid-template-rows:auto auto}
+html[data-screen="freefield"] .inspector .section-head .dimensions{font-size:var(--ui-text-meta);letter-spacing:-.055em;gap:3px}
+html[data-screen="freefield"] .tuning summary{gap:6px}
+html[data-screen="freefield"] .tuning summary .note{font-size:var(--ui-text-meta)}
+html[data-screen="freefield"] .action-inner{grid-template-columns:minmax(0,1fr) 96px;column-gap:7px}
+html[data-screen="freefield"] .action-inner .model-toggle{font-size:14px;gap:3px;padding:0;max-width:none}
+html[data-screen="freefield"] .model-toggle .chevron{width:14px}
+html[data-screen="freefield"] .requirement{font-size:14px;gap:4px}
+html[data-screen="freefield"] .recover{padding:6px 8px}
+html[data-screen="freefield"] .recover .file{font-size:14px;letter-spacing:-.055em}
+html[data-screen="freefield"] .run{min-width:0;padding-inline:5px}
+html[data-screen="freefield"] .dialog-body .row{flex-wrap:wrap}
+html[data-screen="freefield"] .menu-group button{overflow-wrap:anywhere}}
+@media(max-width:767px) and (max-height:550px){html[data-screen="freefield"] .app:has(input:focus,textarea:focus){grid-template-rows:minmax(0,1fr) 0}
+html[data-screen="freefield"] .app:has(input:focus,textarea:focus) .workspace{grid-template-rows:0 minmax(0,1fr)}
+html[data-screen="freefield"] .app:has(input:focus,textarea:focus) [data-ui-shell=header], html[data-screen="freefield"] .app:has(input:focus,textarea:focus) [data-ui-shell=bottom-nav]{visibility:hidden}
+html[data-screen="freefield"] .app:has(input:focus,textarea:focus) .action-area{display:none}
+html[data-screen="freefield"] .app:has(input:focus,textarea:focus) #workform{grid-template-rows:minmax(0,1fr)}}
+@media(min-width:768px) and (max-width:1279px){html[data-screen="freefield"] .task-heading{flex-wrap:wrap}
+html[data-screen="freefield"] .task-heading .switch-workflow{min-height:40px}
+html[data-screen="freefield"] #workflowPicker{max-width:100%}
+html[data-screen="freefield"] #workflowTitle{font-size:24px}}
+@media(min-width:768px) and (max-height:850px){html[data-screen="freefield"] .editor{padding-top:22px}
+html[data-screen="freefield"] .task-head{margin-bottom:18px}
+html[data-screen="freefield"] .look-area{margin-top:22px}
+html[data-screen="freefield"] .inspector{padding-top:22px}
+html[data-screen="freefield"] .frame-preview{height:clamp(150px,22vh,210px)}}
+@media(min-width:1600px) and (min-height:1000px){html[data-screen="freefield"] .workspace .action-area .model-list{max-height:258px}
+html[data-screen="freefield"] .workspace .action-area .model-list li{padding-block:7px}
+html[data-screen="freefield"] .workspace .action-area .model-list li:first-child{padding-top:0}
+html[data-screen="freefield"] .workspace .action-area .model-list .mono{font-size:14px;line-height:19px}}
+@media(min-width:768px){html[data-screen="freefield"] #mobileScroll{display:contents}}
+html[data-screen="freefield"] #browser .searchbox input{padding-left:37px}
+html[data-screen="freefield"] #browser .catalogue summary{display:flex;justify-content:flex-start;width:100%}
+html[data-screen="freefield"] #browser .catalogue summary .chevron{margin-left:auto}
+html[data-screen="freefield"] #browser .navrow{display:flex;width:100%;justify-content:flex-start;text-align:left}
+html[data-screen="freefield"] #browser .navrow .end{margin-left:auto}
+html[data-screen="freefield"] #browser .category select{padding-left:39px}
+html[data-screen="freefield"] #browser .catalogue .navrow>svg.icon{min-width:0}
+html[data-screen="freefield"] #browser .catalogue .navrow>.end{display:flex;align-items:center}
+html[data-screen="freefield"] #browser .catalogue .navrow[aria-current=true]{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="freefield"] #browser .catalogue .navrow[aria-current=true] svg{color:var(--ui-ink)}
+html[data-screen="freefield"] #workform .prompt-tools input[type=checkbox]{display:block;appearance:none;width:20px;height:20px;min-height:0;flex-shrink:0}
+html[data-screen="freefield"] #workform .prompt-tools input[type=checkbox]:checked{background:var(--ui-accent) var(--ui-check) center/18px no-repeat}
+html[data-screen="freefield"] #workform .prompt-tools input[type=checkbox]:checked:hover{background-color:var(--ui-ink)}
+html[data-screen="freefield"] #workform .prompt-tools .check{display:inline-flex;align-items:center;gap:10px}
+html[data-screen="freefield"] #workform .section-head h3, html[data-screen="freefield"] #workform .section-head label{letter-spacing:-.025em}
+html[data-screen="freefield"] #workform .prompt-tools .info, html[data-screen="freefield"] #workform .section-head .info, html[data-screen="freefield"] #workform .label-row .info{padding:0;flex-shrink:0}
+html[data-screen="freefield"] #workform .prompt-tools .info>svg, html[data-screen="freefield"] #workform .section-head .info>svg, html[data-screen="freefield"] #workform .label-row .info>svg{width:16px;height:16px;min-width:0}
+html[data-screen="freefield"] #workform .model-toggle, html[data-screen="freefield"] #workform .tuning summary{display:flex;width:100%;justify-content:flex-start}
+html[data-screen="freefield"] #workform .tuning summary .note{margin-left:auto}
+html[data-screen="freefield"] #workform .prompt-box textarea{width:100%;display:block;resize:vertical}
+html[data-screen="freefield"] #workform .tuning .seed-box input{padding-right:42px}
+html[data-screen="freefield"] #workform .model-list .missing-status svg{color:var(--ui-error)}
+html[data-screen="freefield"] #workform .requirement>svg{color:var(--ui-error)}
+html[data-screen="freefield"] #workform .action-area .recover>svg{min-width:0;flex:none}
+html[data-screen="freefield"] #workform .action-area .run{display:flex;align-items:center;justify-content:center;gap:8px}
+html[data-screen="freefield"] #workform .action-area .run:disabled{background:var(--ui-surface-2);color:var(--ui-muted);border:1px solid rgb(255 255 255/.22)}
+html[data-screen="freefield"] #workform .action-area .run:not(:disabled){background:var(--ui-accent);color:var(--ui-on-accent);font-weight:700}
+html[data-screen="freefield"] #workform .action-area .run:not(:disabled):hover{background:var(--ui-ink)}
+html[data-screen="freefield"] #workform .action-area .run:not(:disabled):active{background:var(--ui-chart-1)}
+html[data-screen="freefield"] #workform .frame-art{pointer-events:none}
+html[data-screen="freefield"] #workform .look .tick svg{width:14px;height:14px;color:var(--ui-bg)}
+html[data-screen="freefield"] #workform .look-grid .look{border:0;background:none;padding:0;min-height:0;display:grid;justify-content:stretch}
+html[data-screen="freefield"] #workform .look-grid .look .sample{display:grid;place-items:center}
+html[data-screen="freefield"] #workform .look-grid .look .look-text{text-align:left}
+html[data-screen="freefield"] #workform .look-grid .look[aria-pressed=true] .look-text{font-weight:650}
+html[data-screen="freefield"] #workform .look-native .mobile-sample{pointer-events:none}
+html[data-screen="freefield"] #workform .mobile-sample svg.art{stroke:none;fill:initial}
+html[data-screen="freefield"] #workform .look-native select{padding-left:45px}
+html[data-screen="freefield"] #workform .model-toggle .chevron{width:16px;height:16px;min-width:0;flex:none}
+html[data-screen="freefield"] #workform .description summary .chevron{margin-left:0;min-width:0}
+html[data-screen="freefield"] #workform .tuning summary .chevron{margin-left:2px;min-width:0}
+html[data-screen="freefield"] #workform .description summary, html[data-screen="freefield"] #workform .tuning summary{border:0}
+html[data-screen="freefield"] #workform .description p, html[data-screen="freefield"] #workform .helptext, html[data-screen="freefield"] #workform .requirement, html[data-screen="freefield"] #workform #seedHelp{text-wrap:pretty}
+html[data-screen="freefield"] #workform .model-list li, html[data-screen="freefield"] #managementList li{min-width:0}
+html[data-screen="freefield"] #workform .model-list .mono, html[data-screen="freefield"] #managementList .mono{white-space:normal;word-break:normal;overflow-wrap:anywhere}
+html[data-screen="freefield"] #modelDialog .dialog-body>.primary{justify-content:center}
+html[data-screen="freefield"] #sheetWorkflow:empty{display:none}
+html[data-screen="freefield"] #menuDialog .menu-group .dev{justify-content:space-between}
+html[data-screen="freefield"] #menuDialog .menu-group .dev .switch{margin-left:auto}
+html[data-screen="freefield"] #menuDialog .menu-group .dev:after{content:none}
+html[data-screen="freefield"] #menuDialog .destinations button{padding-inline:10px}
+html[data-screen="freefield"] #menuDialog .destinations button[aria-current=page] svg{color:var(--ui-ink)}
+@media(min-width:1280px){html[data-screen="freefield"] .workspace{grid-template-rows:var(--ui-header-height) minmax(0,1fr)}
+html[data-screen="freefield"] #browserDock{min-width:0;min-height:0;display:flex}
+html[data-screen="freefield"] #browserDock .browser-head{flex:none}
+html[data-screen="freefield"] #browserDock .catalogue{flex:1;min-height:0}
+html[data-screen="freefield"] #workform{grid-column:2;grid-row:1/-1}
+html[data-screen="freefield"] #workform .editor{padding-top:26px}
+html[data-screen="freefield"] #workform .editor .task-heading{min-height:36px}
+html[data-screen="freefield"] #workform .editor .description summary{min-height:32px}
+html[data-screen="freefield"] #workform .prompt-box{border-radius:var(--ui-radius-md)}
+html[data-screen="freefield"] #workform .prompt-tools{min-height:53px}
+html[data-screen="freefield"] #workform .look-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,max(136px,calc(16.66% - 13px))),1fr))}}
+@media(min-width:768px) and (max-width:1279px){html[data-screen="freefield"] .workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--ui-header-height) minmax(0,1fr)}
+html[data-screen="freefield"] #browserDock{display:none}
+html[data-screen="freefield"] #workform{grid-column:1;grid-row:2}
+html[data-screen="freefield"] #workform .editor .task-heading{justify-content:space-between}
+html[data-screen="freefield"] #workform .task-heading .switch-workflow{min-height:40px;padding:6px 11px;font-size:14px}
+html[data-screen="freefield"] #workform .editor #workflowTitle{font-size:25px;line-height:32px}
+html[data-screen="freefield"] #workform .editor .look-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr))}}
+@media(min-width:768px) and (max-width:1023px){html[data-screen="freefield"]{--ui-inspector-width:300px}
+html[data-screen="freefield"] .rail .brand{padding:0}
+html[data-screen="freefield"] .rail .system{padding-inline:0}
+html[data-screen="freefield"] .rail .desktop-nav button{padding:0;justify-content:center}
+html[data-screen="freefield"] .rail .desktop-nav button svg{width:20px;height:20px}
+html[data-screen="freefield"] .rail .dev .switch{display:flex}
+html[data-screen="freefield"] .rail .dev{justify-content:center;padding-inline:0}}
+@media(max-width:767px){html[data-screen="freefield"] .workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:var(--ui-header-height) minmax(0,1fr)}
+html[data-screen="freefield"] .workspace>.top{grid-row:1;grid-column:1}
+html[data-screen="freefield"] #browserDock{display:none}
+html[data-screen="freefield"] #workform{grid-row:2;grid-column:1;min-height:0;min-width:0}
+html[data-screen="freefield"] #workform .editor, html[data-screen="freefield"] #workform .inspector{min-width:0;padding:0}
+html[data-screen="freefield"] #workform .editor .task-heading{min-height:46px}
+html[data-screen="freefield"] #workform .editor .task-heading #workflowPicker{min-height:44px}
+html[data-screen="freefield"] #workform .editor .task-heading #workflowTitle{font-size:26px;line-height:1.2}
+html[data-screen="freefield"] #workform .task-heading .category select{padding:0 25px 0 33px;background-position:right 8px center;background-size:17px;height:44px;font-size:16px}
+html[data-screen="freefield"] #workform .task-heading .category:has(option[value=smoke]:checked) select{padding-left:12px}
+html[data-screen="freefield"] #workform .task-heading .category>svg{width:17px;height:17px;min-width:0}
+html[data-screen="freefield"] #workform .prompt-group .prompt-box textarea{height:90px;min-height:90px;resize:none;padding:9px 15px 12px;line-height:1.5;font-size:18px}
+html[data-screen="freefield"] #workform .prompt-tools .check{min-height:44px;gap:9px}
+html[data-screen="freefield"] #workform .prompt-tools input[type=checkbox]{width:22px;height:22px}
+html[data-screen="freefield"] #workform .look-area{min-height:49px}
+html[data-screen="freefield"] #workform .look-area .look-native select{height:46px;padding-left:37px;padding-right:35px;font-size:16px}
+html[data-screen="freefield"] #workform .look-grid{display:none}
+html[data-screen="freefield"] #workform .look-area .section-head, html[data-screen="freefield"] #workform .prompt-group .section-head{margin-bottom:0}
+html[data-screen="freefield"] #workform .inspector .section-head{margin-bottom:0}
+html[data-screen="freefield"] #workform .inspector .frame-preview{height:77px;margin:0}
+html[data-screen="freefield"] #workform .inspector .field{gap:0}
+html[data-screen="freefield"] #workform #outputInputs .label-row{height:44px;min-height:44px;white-space:nowrap}
+html[data-screen="freefield"] #workform #outputInputs .label-row label{font-size:16px;font-weight:600}
+html[data-screen="freefield"] #workform #outputInputs .label-row .info{width:44px;min-width:44px;height:44px;min-height:44px}
+html[data-screen="freefield"] #workform #outputInputs select, html[data-screen="freefield"] #workform #outputInputs input{height:45px;padding:0 24px 0 10px;background-position:right 7px center;background-size:15px}
+html[data-screen="freefield"] #workform #outputInputs input{padding-right:8px}
+html[data-screen="freefield"] #workform .tuning{padding:0;margin-top:10px}
+html[data-screen="freefield"] #workform .tuning summary{min-height:49px}
+html[data-screen="freefield"] #workform .tuning .field{gap:5px}
+html[data-screen="freefield"] #workform .tuning .seed-box input{padding-right:48px}
+html[data-screen="freefield"] #workform .action-area{padding:5px var(--ui-gutter) 10px}
+html[data-screen="freefield"] #workform .action-inner{gap:0 8px}
+html[data-screen="freefield"] #workform .action-inner .model-toggle{width:auto;justify-content:flex-end;min-height:44px;white-space:nowrap;padding:0 0 0 4px}
+html[data-screen="freefield"] #workform .action-inner .recover{padding:6px 10px;border-radius:var(--ui-radius-md);font-size:16px;min-height:58px}
+html[data-screen="freefield"] #workform .action-inner .run{min-height:58px;border-radius:var(--ui-radius-md);font-size:17px}
+html[data-screen="freefield"] #workform .action-inner .requirement{font-size:15px}
+html[data-screen="freefield"] #workform .action-inner .recover .file{font-size:14px}
+html[data-screen="freefield"] #workform .action-inner .model-toggle>.icon:first-child{display:none}
+html[data-screen="freefield"] #workform .action-inner .model-toggle>.chevron{margin-left:0}
+html[data-screen="freefield"] #workform .action-inner .model-list{display:none}
+html[data-screen="freefield"] #workform .action-inner .requirement>svg{width:18px;height:18px}
+html[data-screen="freefield"] #workform .action-inner .run svg{width:18px;height:18px}
+html[data-screen="freefield"] #workform .mobile-sample svg.icon{width:17px;height:17px;min-width:0}
+html[data-screen="freefield"] #workform .prompt-tools .info, html[data-screen="freefield"] #workform .look-area .info{width:44px;height:44px;min-height:44px;min-width:44px}
+html[data-screen="freefield"] #workform .info:focus-visible{outline-offset:-3px}
+html[data-screen="freefield"] #workform .frame-preview .dimensions, html[data-screen="freefield"] #workform .frame-preview #frameRatio{display:none}
+html[data-screen="freefield"] #workform .frame-preview .frame-art{display:block}
+html[data-screen="freefield"] #workform .description summary{width:fit-content;max-width:100%}
+html[data-screen="freefield"] #workform .description summary span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+html[data-screen="freefield"] #workform .task-heading #workflowPicker>svg{display:block}
+html[data-screen="freefield"] #workform .task-heading #workflowPicker select{height:100%;min-height:44px;padding:0}
+html[data-screen="freefield"] #workform .output-board .section-head .dimensions{display:flex;align-items:baseline}
+html[data-screen="freefield"] #workform .output-board .section-head .dimensions .unit{font-size:14px}
+html[data-screen="freefield"] #workform .toggle-label{font-size:16px}
+html[data-screen="freefield"] #menuDialog .destinations button{min-height:46px}
+html[data-screen="freefield"] #menuDialog .menu-group button, html[data-screen="freefield"] #menuDialog .menu-group summary{min-height:44px}}
+@media(max-width:355px){html[data-screen="freefield"] #workform .editor .task-heading #workflowTitle{font-size:24px}
+html[data-screen="freefield"] #workform .task-heading .category select{padding-left:12px}
+html[data-screen="freefield"] #workform .prompt-group .prompt-box textarea{height:112px}
+html[data-screen="freefield"] #workform .prompt-tools .count{display:none}
+html[data-screen="freefield"] #workform .inspector .frame-preview{height:44px}
+html[data-screen="freefield"] #workform .look-area .look-native select{padding-left:32px;padding-right:27px}
+html[data-screen="freefield"] #workform .action-inner{gap:0 7px}
+html[data-screen="freefield"] #workform .action-inner .model-toggle{font-size:14px;padding:0}
+html[data-screen="freefield"] #workform .action-inner .requirement{font-size:14px}
+html[data-screen="freefield"] #workform .action-inner .recover{padding:6px 8px}
+html[data-screen="freefield"] #workform .action-inner .run{padding-inline:5px}}
+/* Phones reach the workflow through the header select and the category through the task head,
+   where the docked browser is out of sight. */
+@media(max-width:767px){
+ html[data-screen="freefield"] .top .mobile-name{display:none!important}
+ html[data-screen="freefield"] .workflow-select{display:flex!important;flex:1;min-width:0;margin-right:8px}
+ html[data-screen="freefield"] .workflow-select select{width:100%;min-width:0}
+ html[data-screen="freefield"] .task-head .category{display:flex;margin-bottom:10px}
+ html[data-screen="freefield"] .task-head .category select{width:100%}
+}

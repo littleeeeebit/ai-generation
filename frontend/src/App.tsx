@@ -300,7 +300,7 @@ export default function App() {
       view={at}
       developer={developer}
       health={h}
-      top={screen !== 'settings' && screen !== 'models' && screen !== 'layout-comparison'}
+      top={!['settings', 'models', 'layout-comparison', 'freefield'].includes(screen)}
       header={screen === 'loras' ? <span className="mobile-name phone-only">LoRA</span> : undefined}
       onNavigate={(v) => (developer ? setDevView(v as DeveloperView) : setView(v as NormalView))}
       onDeveloper={setDeveloper}
