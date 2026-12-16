@@ -341,7 +341,7 @@ function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) =
           aria-activedescendant={shown.length ? `tag-suggestion-${active}` : undefined}
           value={text}
           placeholder={chips.length ? '' : '태그로 검색, -태그는 빼기'}
-          
+
           onChange={(e) => { setText(e.target.value); setActive(0); setOpen(true) }}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
