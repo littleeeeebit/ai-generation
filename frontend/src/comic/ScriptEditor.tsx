@@ -63,14 +63,12 @@ export function ScriptEditor({ step, setStep, ...props }: StageProps & { step: S
   const s = props.episode.script
   const shown = (v: typeof step) => (step === v ? 'flex' : 'hidden')
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div role="group" aria-label="대본 단계" className="flex h-7 w-fit max-w-full shrink-0 rounded-[6px] bg-muted p-0.5">
-        {([['beats', '이야기 흐름', s.beats_status], ['pages', '쪽 나누기', s.split_status], ['panels', '컷 대본', s.panels_status]] as const).map(([v, label, st]) => (
+    <div className="script-column flex min-w-0 flex-col gap-4">
+      <div role="group" aria-label="대본 단계" className="stages">
+        {([['beats', '이야기 흐름', s.beats_status], ['pages', '쪽 나누기', s.split_status], ['panels', '컷 대본', s.panels_status]] as const).map(([v, label, st], i) => (
           <button key={v} type="button" aria-pressed={step === v} aria-label={`${label}, ${STATUS[st]}`} title={STATUS[st]}
-            className="rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => setStep(v)}>
-            {/* Each stage's header states its own status. */}
-            {label}
+            <span className="stage-index">{i + 1}</span>{label}<span className="stage-state">{STATUS[st]}</span>
           </button>
         ))}
       </div>

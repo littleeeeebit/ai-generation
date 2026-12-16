@@ -434,3 +434,19 @@ html[data-screen="comic-editor"] .readiness{max-height:none;overflow:visible}
  html[data-screen="comic-editor"] .episode-row .save{padding:6px 10px;min-width:0}
  html[data-screen="comic-editor"] .episode-row .episode-toggle{padding:6px 8px}
 }
+
+/* The script stages read as the mockup's numbered strip, scaled for the settings column. */
+html[data-screen="comic-editor"] .script-column .stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--ui-input);gap:4px}
+html[data-screen="comic-editor"] .script-column .stages button{position:relative;background:transparent;border:none;border-radius:0;padding:10px 4px 12px;justify-content:flex-start;gap:6px;min-height:56px;color:var(--ui-muted);font-size:14px;flex-wrap:wrap}
+html[data-screen="comic-editor"] .script-column .stages button[aria-pressed=true]{color:var(--ui-ink);font-weight:700}
+html[data-screen="comic-editor"] .script-column .stages button[aria-pressed=true]:after{content:"";height:3px;position:absolute;bottom:-1px;left:0;width:100%;background:var(--ui-accent)}
+html[data-screen="comic-editor"] .script-column .stage-index{font:12px/1 var(--ui-font-mono);display:grid;place-items:center;border:1px solid var(--ui-control);border-radius:50%;width:20px;height:20px}
+html[data-screen="comic-editor"] .script-column .stage-state{font-size:12px;color:var(--ui-muted);font-weight:500}
+html[data-screen="comic-editor"] .script-column .stages button[aria-pressed=true] .stage-state{padding:2px 6px;border-radius:5px;background:var(--ui-surface-2);color:var(--ui-accent)}
+
+/* On a phone the settings column stays in flow under the page instead of the mockup's pull-up sheet. */
+@media(max-width:767px){
+ html[data-screen="comic-editor"] .inspector{display:flex;flex-direction:column;position:static;inset:auto;height:auto;max-height:none;z-index:auto;padding:0;grid-template-columns:none;grid-template-rows:none}
+ html[data-screen="comic-editor"] .inspector-inner{display:flex!important;overflow:visible}
+ html[data-screen="comic-editor"] .inspector-top{position:sticky;top:0;z-index:2;background:var(--ui-surface);padding:8px 12px}
+}
