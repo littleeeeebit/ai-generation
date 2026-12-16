@@ -293,7 +293,7 @@ export default function App() {
       ? editor?.kind === 'mask' ? 'mask-editor'
         : editor?.kind === 'sketch' ? 'sketch-editor'
           : editor?.kind === 'pose' ? 'pose-editor'
-            : pipeline === 'i2i.anima' ? 'redraw'
+            : pipeline === 'i2i.anima' || pipeline === 'inpaint.anima' ? 'redraw'
               : pipeline === 'detail.face' ? 'face-refinement'
                 : pipeline === I2V || H3_FORMS.has(pipeline) ? 'animate'
                   : pipeline === T2V || pipeline === H3.recipe ? 'text-to-video'
@@ -340,12 +340,12 @@ export default function App() {
                 onHold: (source, mode) => void queue('video.retime', { source, mode }),
               }}
             />
-            {stageSource !== undefined && (pipeline === 'i2i.anima' || pipeline === 'detail.face' || pipeline === I2V || H3_FORMS.has(pipeline)) && (
+            {stageSource !== undefined && (pipeline === 'i2i.anima' || pipeline === 'inpaint.anima' || pipeline === 'detail.face' || pipeline === I2V || H3_FORMS.has(pipeline)) && (
               <section className="compose-stage" aria-label="원본 미리보기">
                 <div className="stage-head">
-                  <h1>{pipeline === 'i2i.anima' ? modeLabel('i2i.anima') : pipeline === 'detail.face' ? modeLabel('detail.face') : modeLabel(I2V)}</h1>
+                  <h1>{pipeline === 'i2i.anima' || pipeline === 'inpaint.anima' ? modeLabel(pipeline) : pipeline === 'detail.face' ? modeLabel('detail.face') : modeLabel(I2V)}</h1>
                   <span className="frame-id">
-                    <Icon name="image" />{pipeline === 'i2i.anima' || pipeline === 'detail.face' ? '원본' : '첫 프레임'} <strong>#{stageSource}</strong>
+                    <Icon name="image" />{pipeline === 'i2i.anima' || pipeline === 'inpaint.anima' || pipeline === 'detail.face' ? '원본' : '첫 프레임'} <strong>#{stageSource}</strong>
                   </span>
                 </div>
                 <div className="stage-body">

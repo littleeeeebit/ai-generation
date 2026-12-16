@@ -386,23 +386,20 @@ function Tags({ artifact, onTag }: { artifact: Artifact; onTag: (tag: string) =>
   })
   if (tags.length === 0) return null
   return (
-    <section className="space-y-2">
-      <h3 className="text-xs font-medium text-muted-foreground">태그</h3>
-      <ul className="flex flex-wrap gap-1.5">
+    <section className="tags" aria-labelledby="tags-title">
+      <h3 id="tags-title"><Icon name="tag" />태그</h3>
+      <div className="tag-list" id="tag-list">
         {tags.map((t) => (
-          <li key={t.tag}>
-            <button
-              type="button"
-              title={`${tagLabel(t.tag)} 검색`}
-              className="flex h-7 items-center gap-1.5 rounded-[6px] border bg-card px-2 text-xs font-medium hover:bg-muted"
-              onClick={() => onTag(t.tag)}
-            >
-              {tagLabel(t.tag)}
-              <span className="text-muted-foreground tabular-nums">{t.score.toFixed(2)}</span>
-            </button>
-          </li>
+          <button
+            key={t.tag}
+            type="button"
+            title={`${tagLabel(t.tag)} 검색`}
+            onClick={() => onTag(t.tag)}
+          >
+            {tagLabel(t.tag)} <small>{t.score.toFixed(2)}</small>
+          </button>
         ))}
-      </ul>
+      </div>
     </section>
   )
 }
