@@ -3,6 +3,8 @@ import { useState } from 'react'
 import { api, errorText } from '../api'
 import type { components } from '../api/schema'
 import { Button } from '../components/ui/button'
+import { Icon } from '../ui/icons'
+import '../ui/layout-library.css'
 import { H, MAX_PANELS, PROVIDER_NAME, W, runtimeText, type LayoutFrames, type Provider } from './doc'
 
 export type Template = components['schemas']['LayoutTemplate']
@@ -265,81 +267,186 @@ export function LayoutPicker({ filters, onFilters, onChoose, blocked, compact = 
   const counts = first?.import_counts as { layouts: number; retained_halves: number; halves: number; dropped: Record<string, number> } | null | undefined
   const source = first?.source as { revision: string; licence: string } | null | undefined
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch })
-  return (
-    <div className="flex flex-col gap-3">
-      {first && !first.manifest_hash ? (
-        <p className="text-xs text-muted-foreground">레이아웃 라이브러리 없음 (tools/fetch_comic_layouts.py)</p>
-      ) : counts && source && !compact && (
-        <div className="flex flex-col gap-1">
-          <p className="text-xs font-medium text-muted-foreground tabular-nums">
-            MangaZero {counts.halves.toLocaleString()}쪽 중 {counts.retained_halves.toLocaleString()}쪽에서 레이아웃 {counts.layouts.toLocaleString()}개
-            (rev {source.revision.slice(0, 7)}, {source.licence}) · 틀 상자만, 이 쪽 여백에 맞춤
-          </p>
-          <details className="text-xs text-muted-foreground">
-            <summary className="w-fit cursor-pointer font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-              뺀 쪽 {Object.values(counts.dropped).reduce((a, b) => a + b, 0).toLocaleString()}
-            </summary>
-            <ul className="mt-1 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-x-4 tabular-nums">
-              {Object.entries(counts.dropped).filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a).map(([k, n]) => (
-                <li key={k}>{REASONS[k] ?? k} · {n.toLocaleString()}</li>
-              ))}
-            </ul>
-          </details>
+  const mini = (n: number) => {
+    const lines = ['', '', 'M3 12h18', 'M3 10h18M11 10v14', 'M3 9h18M3 17h18M12 9v8', 'M3 10h18M3 17h18M10 10v7M14 17v7',
+      'M3 9h18M3 17h18M11 3v6M15 9v8M10 17v7', 'M3 9h18M3 17h18M12 3v6M9 9v8M15 9v8M12 17v7', 'M3 9h18M3 17h18M9 3v6M15 3v6M12 9v8M9 17v7M15 17v7'][n]
+    return (
+      <svg viewBox="0 0 24 27" aria-hidden="true">
+        <rect x="3" y="3" width="18" height="21" rx="1.3" />
+        {lines && <path d={lines} />}
+      </svg>
+    )
+  }
+  const countOptions: [number | null, string][] = [[null, '모두'], ...Array.from({ length: MAX_PANELS }, (_, i) => [i + 1, String(i + 1)] as [number, string])]
+  const shapeOptions: [Shape | null, string][] = [[null, '모두'], ['wide', '가로'], ['square', '정사각'], ['tall', '세로']]
+  const orderOptions: [Order | null, string][] = [[null, '모두'], ['rtl', '오른쪽→왼쪽'], ['review', '검토 필요']]
+  const reset = () => onFilters({ count: null, shape: null, order: null })
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          <Segments label="컷 수" value={count} onChange={(v) => set({ count: v })} options={countOptions} />
+          <Segments label="가장 큰 컷" value={shape} onChange={(v) => set({ shape: v })} options={shapeOptions} />
+          <Segments label="읽는 순서" value={order} onChange={(v) => set({ order: v })} options={orderOptions} />
         </div>
-      )}
-      <div className="flex flex-wrap gap-x-4 gap-y-2">
-        <Segments label="컷 수" value={count} onChange={(v) => set({ count: v })}
-          options={[[null, '모두'], ...Array.from({ length: MAX_PANELS }, (_, i) => [i + 1, String(i + 1)] as [number, string])]} />
-        <Segments label="가장 큰 컷" value={shape} onChange={(v) => set({ shape: v })}
-          options={[[null, '모두'], ['wide', '가로'], ['square', '정사각'], ['tall', '세로']]} />
-        <Segments label="읽는 순서" value={order} onChange={(v) => set({ order: v })}
-          options={[[null, '모두'], ['rtl', '오른쪽→왼쪽'], ['review', '검토 필요']]} />
-      </div>
-      {first && first.manifest_hash !== '' && (
-        <p role="status" className="text-xs font-medium text-muted-foreground tabular-nums">
-          레이아웃 {first.total.toLocaleString()}개{items.length < first.total ? ` 중 ${items.length}개 표시` : ''}
-        </p>
-      )}
-      {q.isError && <p role="alert" className="text-xs font-medium text-destructive">레이아웃을 못 불러옴: {String(q.error)}</p>}
-      <ul className={compact ? 'grid grid-cols-3 gap-2' : 'grid grid-cols-[repeat(auto-fill,minmax(136px,1fr))] gap-3'}>
-        {items.map((t) => {
-          const why = blocked?.(t) ?? null
-          const provenance = `${t.source.row}행 · ${t.source.half}${t.duplicates.length ? ` · ${t.duplicates.length + 1}번 나옴` : ''}`
-          const body = (
-            <>
-              <LayoutThumb layout={t} className="aspect-[1702/2400] w-full rounded-[6px]" />
-              {compact ? (
+        {q.isError && <p role="alert" className="text-xs font-medium text-destructive">레이아웃을 못 불러옴: {String(q.error)}</p>}
+        <ul className="grid grid-cols-3 gap-2">
+          {items.map((t) => {
+            const why = blocked?.(t) ?? null
+            const provenance = `${t.source.row}행 · ${t.source.half}${t.duplicates.length ? ` · ${t.duplicates.length + 1}번 나옴` : ''}`
+            const title = `${t.id} · ${t.description} ${provenance}`
+            const body = (
+              <>
+                <LayoutThumb layout={t} className="aspect-[1702/2400] w-full rounded-[6px]" />
                 <span className="text-xs font-medium text-muted-foreground tabular-nums">{t.features.rows.join('-')}</span>
-              ) : (
-                <span className="flex flex-col gap-1">
-                  <span className="text-xs text-muted-foreground">{t.description}</span>
-                  <span className="text-xs font-medium text-muted-foreground tabular-nums">{t.id} · {provenance}</span>
+                {why && <span className="text-xs text-destructive">{why}</span>}
+              </>
+            )
+            return (
+              <li key={t.id}>
+                {onChoose ? (
+                  <button type="button" disabled={!!why} title={title} aria-label={`레이아웃 ${t.id} 쓰기: ${t.description}`}
+                    className="flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5 text-left hover:bg-muted disabled:opacity-60 disabled:hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    onClick={() => onChoose(t)}>
+                    {body}
+                  </button>
+                ) : (
+                  <div title={title} className="flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5">{body}</div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+        {q.hasNextPage && (
+          <Button size="sm" variant="secondary" className="self-start text-sm" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+            {LIMIT}개 더 보기
+          </Button>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="layout-library">
+      <div className="bench">
+        <aside className="filters" aria-label="레이아웃 필터">
+          <div className="filter-head">
+            <h2><Icon name="sliders" />필터</h2>
+            <button type="button" className="ghost reset" disabled={count === null && shape === null && order === null} onClick={reset}>
+              <Icon name="restart" />초기화
+            </button>
+          </div>
+          <section className="filter-section">
+            <h3 className="filter-title">컷 수</h3>
+            <div className="count-grid" role="group" aria-label="컷 수">
+              {countOptions.map(([v, label]) => (
+                <button key={String(v)} type="button" aria-pressed={count === v} aria-label={v === null ? '모두' : `${v}컷`} onClick={() => set({ count: v })}>
+                  {v === null ? <Icon name="grid" /> : mini(v)}
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="filter-section">
+            <h3 className="filter-title">가장 큰 컷</h3>
+            <div className="choice-list" role="group" aria-label="가장 큰 컷">
+              {shapeOptions.map(([v, label]) => (
+                <button key={String(v)} type="button" aria-pressed={shape === v} onClick={() => set({ shape: v })}>
+                  <Icon name={v === 'wide' ? 'grid' : v === 'tall' ? 'grid' : v === 'square' ? 'grid' : 'controls'} /><span>{label}</span>
+                  <Icon name="check" className="checkmark" />
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="filter-section">
+            <h3 className="filter-title">읽는 순서</h3>
+            <div className="choice-list" role="group" aria-label="읽는 순서">
+              {orderOptions.map(([v, label]) => (
+                <button key={String(v)} type="button" aria-pressed={order === v} onClick={() => set({ order: v })}>
+                  <Icon name="controls" /><span>{label}</span>
+                  <Icon name="check" className="checkmark" />
+                </button>
+              ))}
+            </div>
+          </section>
+        </aside>
+        <section className="results" aria-labelledby="page-title">
+          <div className="gallery-head">
+            <div className="result-title">
+              <h1 id="page-title">레이아웃</h1>
+              {first && first.manifest_hash !== '' && (
+                <span className="result-count" role="status" aria-live="polite">
+                  <strong>{first.total.toLocaleString()}개</strong>{items.length < first.total ? ` 중 ${items.length}개 표시` : ''}
                 </span>
               )}
-              {why && <span className="text-xs text-destructive">{why}</span>}
-            </>
-          )
-          const title = `${t.id} · ${t.description} ${provenance}`
-          return (
-            <li key={t.id}>
-              {onChoose ? (
-                <button type="button" disabled={!!why} title={title} aria-label={`레이아웃 ${t.id} 쓰기: ${t.description}`}
-                  className="flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5 text-left hover:bg-muted disabled:opacity-60 disabled:hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  onClick={() => onChoose(t)}>
-                  {body}
-                </button>
-              ) : (
-                <div title={title} className="flex size-full flex-col gap-1.5 rounded-[10px] border bg-card p-1.5">{body}</div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-      {q.hasNextPage && (
-        <Button size="sm" variant="secondary" className="self-start text-sm" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
-          {LIMIT}개 더 보기
-        </Button>
-      )}
+            </div>
+            <div className="legend" aria-label="레이아웃 표시">
+              <span><i className="sample" aria-hidden="true" />가장 큰 컷</span>
+              <span><span className="sequence" aria-hidden="true">1<Icon name="chevron" />2<Icon name="chevron" />3</span>읽는 순서</span>
+            </div>
+          </div>
+          {first && !first.manifest_hash && (
+            <p className="note">레이아웃 라이브러리 없음 (tools/fetch_comic_layouts.py)</p>
+          )}
+          {counts && source && (
+            <div className="source-note">
+              <p className="note tabular-nums">
+                MangaZero {counts.halves.toLocaleString()}쪽 중 {counts.retained_halves.toLocaleString()}쪽에서 레이아웃 {counts.layouts.toLocaleString()}개
+                (rev {source.revision.slice(0, 7)}, {source.licence}) · 틀 상자만, 이 쪽 여백에 맞춤
+              </p>
+              <details className="note">
+                <summary>뺀 쪽 {Object.values(counts.dropped).reduce((a, b) => a + b, 0).toLocaleString()}</summary>
+                <ul>
+                  {Object.entries(counts.dropped).filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a).map(([k, n]) => (
+                    <li key={k}>{REASONS[k] ?? k} · {n.toLocaleString()}</li>
+                  ))}
+                </ul>
+              </details>
+            </div>
+          )}
+          {q.isError && <p role="alert" className="invalid">레이아웃을 못 불러옴: {String(q.error)}</p>}
+          <ul className="catalog" id="catalog" aria-label="레이아웃 목록">
+            {items.map((t) => {
+              const why = blocked?.(t) ?? null
+              const provenance = `${t.source.row}행 · ${t.source.half}${t.duplicates.length ? ` · ${t.duplicates.length + 1}번 나옴` : ''}`
+              const title = `${t.features.count}컷 · ${t.description}`
+              const body = (
+                <>
+                  <span className="page-print"><LayoutThumb layout={t} className="page-print-svg" /></span>
+                  <span className="caption">
+                    <span className="caption-line"><span>{title}</span><Icon name="compare" className="go" /></span>
+                    <span className="meta-line">{t.id} · {provenance}</span>
+                    {why && <span className="review-flag">{why}</span>}
+                  </span>
+                </>
+              )
+              return (
+                <li key={t.id}>
+                  {onChoose ? (
+                    <button type="button" className="swatch" disabled={!!why} aria-haspopup="dialog" title={title}
+                      aria-label={`${title} · 레이아웃 상세 보기`} onClick={() => onChoose(t)}>{body}</button>
+                  ) : (
+                    <div className="swatch" title={title}>{body}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          {q.data && items.length === 0 && (
+            <div className="empty" id="empty">
+              <Icon name="comic" />
+              <h2>레이아웃 없음</h2>
+              <button type="button" onClick={reset}><Icon name="restart" />필터 초기화</button>
+            </div>
+          )}
+          {q.hasNextPage && (
+            <div className="load-row">
+              <button type="button" id="more" disabled={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>
+                <Icon name="plus" />{LIMIT}개 더 보기
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
     </div>
   )
 }

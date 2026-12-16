@@ -1,9 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Loader2, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, fileUrl, runJob } from './api'
-import { Button } from './components/ui/button'
-import { Input } from './components/ui/input'
+import './ui/pose.css'
 import { COLORS, JOINT_NAMES, LIMBS, SEEN, toMap, type Person, type Pt } from './openpose'
 
 // What a body point carries along when dragged: the nose the face, each wrist its hand
@@ -132,154 +130,193 @@ export function PoseEditor(props: {
   )
   const unit = Math.max(w, h) / 200 // handle size in image pixels
   const person = shown[sel.p]
+  const joint = person?.body[sel.i]
+  const jointX = joint && joint[2] >= SEEN ? pct(joint[0]) : 0
+  const jointY = joint && joint[2] >= SEEN ? pct(joint[1]) : 0
   return (
-    <div role="dialog" aria-modal aria-label={title} className="fixed inset-0 z-50 flex flex-col bg-background">
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
-        <h2 className="mr-2 text-base font-semibold">{title}</h2>
-        <span className="text-xs font-medium text-muted-foreground">
-          {inspector ? '관절 끌기 · 목록에서 고르고 그림을 클릭해 놓기' : '관절 끌기 · 얼굴과 손은 코와 손목을 따라감'}
-        </span>
-        <Button type="button" variant="ghost" size="sm" className="text-sm" disabled={!people} onClick={() => setPeople(null)}><RotateCcw />처음으로</Button>
-        <div className="ml-auto flex items-center gap-2">
-          {busy && <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />저장 중…</span>}
-          {error && <span role="alert" className="max-w-96 truncate text-xs font-medium text-destructive" title={error}>{error}</span>}
-          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />취소</Button>
-          <Button type="button" size="sm" className="text-sm" disabled={busy || (!people && !inspector)} onClick={() => void save()}>{saveLabel}</Button>
-        </div>
-      </div>
-      {note && <p className="border-b px-4 py-1.5 text-xs text-muted-foreground break-words">{note}</p>}
-      {/* narrow: one scrolling column, the image at its size and the joints under it; wide: side by side */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <div className="grid flex-1 place-items-center p-4 lg:min-h-0">
-          {w > 0 && (
-            <div className="relative touch-none select-none" style={{ aspectRatio: `${w} / ${h}`, width: `min(100%, calc((100vh - 7rem) * ${w / h}))` }}>
-              <img src={fileUrl(image)} alt={`그림 ${image}`} draggable={false} className="absolute inset-0 size-full rounded-[6px] opacity-60" />
-              <svg
-                ref={svg}
-                viewBox={`0 0 ${w} ${h}`}
-                preserveAspectRatio="none"
-                className={`absolute inset-0 size-full ${inspector ? 'cursor-crosshair' : ''}`}
-                onPointerDown={(e) => { if (e.target === e.currentTarget) place(e) }}
-                onPointerMove={move}
-                onPointerUp={() => setDrag(null)}
-                onPointerLeave={() => setDrag(null)}
-              >
-                {shown.map((pp, pi) => (
-                  <g key={pi} opacity={inspector && pi !== sel.p ? 0.55 : 1}>
-                    {boxes && pp.box && (
-                      <>
-                        <rect x={pp.box[0] * w} y={pp.box[1] * h} width={(pp.box[2] - pp.box[0]) * w} height={(pp.box[3] - pp.box[1]) * h}
-                          fill="none" stroke="white" strokeWidth={unit * 0.4} strokeDasharray={`${unit * 2} ${unit}`} pointerEvents="none" />
-                        {([0, 1] as const).map((corner) => (
-                          <rect key={corner} role="button" aria-label={`${pp.id ?? `사람 ${pi + 1}`}의 상자 ${corner ? '오른쪽 아래' : '왼쪽 위'}`}
-                            x={pp.box![corner ? 2 : 0] * w - unit * 1.5} y={pp.box![corner ? 3 : 1] * h - unit * 1.5} width={unit * 3} height={unit * 3}
-                            fill="white" className="cursor-nwse-resize"
-                            onPointerDown={(e) => { e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId); setSel({ p: pi, i: sel.i }); setDrag({ p: pi, corner }) }} />
-                        ))}
-                      </>
-                    )}
-                    {LIMBS.map(([a, b], li) => {
-                      const [ax, ay, as] = pp.body[a - 1]
-                      const [bx, by, bs] = pp.body[b - 1]
-                      if (as < SEEN || bs < SEEN) return null
-                      return <line key={li} x1={ax * w} y1={ay * h} x2={bx * w} y2={by * h} stroke={COLORS[li]} strokeWidth={unit} strokeOpacity={0.8} pointerEvents="none" />
-                    })}
-                    {pp.face.filter((p) => p[2] >= SEEN).map((p, i) => dot(p[0], p[1], unit * 0.4, 'white', `f${i}`))}
-                    {pp.hands.flat().filter((p) => p[2] >= SEEN).map((p, i) => dot(p[0], p[1], unit * 0.5, '#0000ff', `h${i}`))}
-                    {pp.body.map(([x, y, s], i) => s < SEEN ? null : (
-                      <circle
-                        key={i}
-                        role="button"
-                        aria-label={`${pp.id ?? `사람 ${pi + 1}`}의 ${JOINT_NAMES[i]}`}
-                        cx={x * w}
-                        cy={y * h}
-                        r={unit * 1.6}
-                        fill={COLORS[i]}
-                        stroke={inspector && pi === sel.p && i === sel.i ? 'black' : 'white'}
-                        strokeWidth={unit * 0.4}
-                        className="cursor-grab active:cursor-grabbing"
-                        onPointerDown={(e) => { e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId); setSel({ p: pi, i }); setDrag({ p: pi, i }) }}
-                      />
-                    ))}
-                  </g>
-                ))}
-              </svg>
+    <div role="dialog" aria-label={title} className="pose-overlay">
+      <div className="pose-editor">
+        <section className="drawing" aria-label="포즈 그림">
+          <div className="document">
+            <h1>{title}</h1>
+            <button type="button" className="ghost cancel" onClick={onClose}>취소</button>
+          </div>
+          <div className="stage">
+            {w > 0 && (
+              <div className="board">
+                <div className="ruler ruler-x" aria-hidden="true">
+                  {[0, 25, 50, 75, 100].map((v) => <span key={v} style={{ left: `${v}%` }}>{v}</span>)}
+                  <b style={{ left: `${jointX}%` }}>{Math.round(jointX)}</b>
+                </div>
+                <div className="ruler ruler-y" aria-hidden="true">
+                  {[0, 25, 50, 75, 100].map((v) => <span key={v} style={{ top: `${v}%` }}>{v}</span>)}
+                  <b style={{ top: `${jointY}%` }}>{Math.round(jointY)}</b>
+                </div>
+                <img id="reference" src={fileUrl(image)} alt={`그림 ${image}`} draggable={false} />
+                <i className="corner tl" aria-hidden="true" /><i className="corner tr" aria-hidden="true" />
+                <i className="corner bl" aria-hidden="true" /><i className="corner br" aria-hidden="true" />
+                <svg
+                  id="pose"
+                  ref={svg}
+                  viewBox={`0 0 ${w} ${h}`}
+                  preserveAspectRatio="none"
+                  onPointerDown={(e) => { if (e.target === e.currentTarget) place(e) }}
+                  onPointerMove={move}
+                  onPointerUp={() => setDrag(null)}
+                  onPointerLeave={() => setDrag(null)}
+                >
+                  {shown.map((pp, pi) => (
+                    <g key={pi} opacity={inspector && pi !== sel.p ? 0.55 : 1}>
+                      {boxes && pp.box && (
+                        <>
+                          <rect x={pp.box[0] * w} y={pp.box[1] * h} width={(pp.box[2] - pp.box[0]) * w} height={(pp.box[3] - pp.box[1]) * h}
+                            fill="none" stroke="white" strokeWidth={unit * 0.4} strokeDasharray={`${unit * 2} ${unit}`} pointerEvents="none" />
+                          {([0, 1] as const).map((corner) => (
+                            <rect key={corner} role="button" aria-label={`${pp.id ?? `사람 ${pi + 1}`}의 상자 ${corner ? '오른쪽 아래' : '왼쪽 위'}`}
+                              x={pp.box![corner ? 2 : 0] * w - unit * 1.5} y={pp.box![corner ? 3 : 1] * h - unit * 1.5} width={unit * 3} height={unit * 3}
+                              fill="white" className="cursor-nwse-resize"
+                              onPointerDown={(e) => { e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId); setSel({ p: pi, i: sel.i }); setDrag({ p: pi, corner }) }} />
+                          ))}
+                        </>
+                      )}
+                      {LIMBS.map(([a, b], li) => {
+                        const [ax, ay, as] = pp.body[a - 1]
+                        const [bx, by, bs] = pp.body[b - 1]
+                        if (as < SEEN || bs < SEEN) return null
+                        return <line key={li} x1={ax * w} y1={ay * h} x2={bx * w} y2={by * h} stroke={COLORS[li]} strokeOpacity={0.94} pointerEvents="none" />
+                      })}
+                      {pp.face.filter((p) => p[2] >= SEEN).map((p, i) => dot(p[0], p[1], unit * 0.4, 'white', `f${i}`))}
+                      {pp.hands.flat().filter((p) => p[2] >= SEEN).map((p, i) => dot(p[0], p[1], unit * 0.5, '#0000ff', `h${i}`))}
+                      {pp.body.map(([x, y, s], i) => s < SEEN ? null : (
+                        <g key={i} className="point">
+                          <circle
+                            className="hit"
+                            role="button"
+                            tabIndex={0}
+                            aria-label={`${pp.id ?? `사람 ${pi + 1}`}의 ${JOINT_NAMES[i]}`}
+                            cx={x * w}
+                            cy={y * h}
+                            r={unit * 2.6}
+                            onPointerDown={(e) => { e.currentTarget.ownerSVGElement?.setPointerCapture(e.pointerId); setSel({ p: pi, i }); setDrag({ p: pi, i }) }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSel({ p: pi, i }) }
+                            }}
+                          />
+                          <circle
+                            className="handle"
+                            cx={x * w}
+                            cy={y * h}
+                            r={unit * 1.6}
+                            fill={COLORS[i]}
+                            stroke={inspector && pi === sel.p && i === sel.i ? 'black' : '#fafafa'}
+                            strokeWidth={unit * 0.4}
+                            pointerEvents="none"
+                          />
+                        </g>
+                      ))}
+                    </g>
+                  ))}
+                </svg>
+              </div>
+            )}
+          </div>
+          <div className="canvas-tools">
+            <div className="readout" aria-live="polite">
+              {person && joint && (
+                <>
+                  <strong><i className="dot" style={{ '--point': COLORS[sel.i] } as React.CSSProperties} /><span className="current-name">{JOINT_NAMES[sel.i]}</span></strong>
+                  <span className="mono">X <output>{jointX}%</output></span>
+                  <span className="mono">Y <output>{jointY}%</output></span>
+                </>
+              )}
             </div>
-          )}
-        </div>
+            <span className="help-button ghost">
+              관절 끌기<span className="long-help"> · {inspector ? '목록에서 고르고 그림을 클릭해 놓기' : '얼굴과 손은 코와 손목을 따라감'}</span>
+            </span>
+            <button type="button" className="reset ghost" disabled={!people} onClick={() => setPeople(null)}>처음으로</button>
+          </div>
+        </section>
         {inspector && (
-          <aside aria-label="관절" className="flex w-full shrink-0 flex-col gap-2 overflow-y-auto border-t p-3 lg:w-80 lg:border-t-0 lg:border-l">
-            {side}
-            <div className="flex flex-wrap items-center gap-1">
+          <aside className="inspector" aria-label="관절">
+            <div className="person-bar">
               {shown.map((pp, pi) => (
-                <button key={pi} type="button" aria-pressed={pi === sel.p}
-                  className="h-7 rounded-[6px] border px-2 text-xs font-medium tabular-nums aria-pressed:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  onClick={() => setSel({ p: pi, i: 0 })}>
+                <button key={pi} type="button" aria-pressed={pi === sel.p} onClick={() => setSel({ p: pi, i: 0 })}>
                   {pp.id ?? `사람 ${pi + 1}`}
                 </button>
               ))}
-              <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={addPerson}><Plus />사람</Button>
+              <button type="button" className="ghost" onClick={addPerson}>사람</button>
+              {person && (
+                <button
+                  type="button"
+                  className="ghost remove"
+                  aria-label={`${person.id ?? '이 사람'} 빼기`}
+                  onClick={() => { setPeople(shown.filter((_, pi) => pi !== sel.p)); setSel({ p: Math.max(0, sel.p - 1), i: 0 }) }}
+                >
+                  이 사람 빼기
+                </button>
+              )}
+              {person && (
+                <span className="count">관절 18개 중 <strong>{person.body.filter((b) => b[2] >= SEEN).length}개</strong> 보임</span>
+              )}
             </div>
-            {!person ? (
-              <p className="text-xs text-muted-foreground">사람이 없습니다.</p>
-            ) : (
-              <>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                    관절 18개 중 {person.body.filter((b) => b[2] >= SEEN).length}개 보임
-                  </span>
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto text-sm" aria-label={`${person.id ?? '이 사람'} 빼기`}
-                    onClick={() => { setPeople(shown.filter((_, pi) => pi !== sel.p)); setSel({ p: Math.max(0, sel.p - 1), i: 0 }) }}>
-                    <Trash2 />빼기
-                  </Button>
-                </div>
-                {boxes && person.box && (
-                  <fieldset className="flex flex-col gap-1">
-                    <legend className="text-xs font-medium text-muted-foreground">몸 상자 (%)</legend>
-                    <div className="grid grid-cols-4 gap-1">
-                      {(['왼쪽', '위', '오른쪽', '아래'] as const).map((label, k) => (
-                        <label key={label} className="flex flex-col gap-0.5">
-                          <span className="text-xs text-muted-foreground">{label}</span>
-                          <Input type="number" step={0.1} min={0} max={100} value={pct(person.box![k])} className="h-7 px-1.5 text-xs tabular-nums"
-                            onChange={(e) => edit(sel.p, (pp) => ({ ...pp, box: pp.box!.map((v, j) => (j === k ? Math.min(1, Math.max(0, Number(e.target.value) / 100)) : v)) as Person['box'] }))} />
-                        </label>
-                      ))}
-                    </div>
-                    <Button type="button" variant="ghost" size="sm" className="w-fit text-sm" onClick={() => fitBox(sel.p)}>보이는 관절에 맞추기</Button>
-                  </fieldset>
-                )}
-                <ul className="flex flex-col">
-                  <li aria-hidden className="grid grid-cols-[1fr_60px_60px_auto] gap-1 px-1 text-xs text-muted-foreground">
-                    <span />
-                    <span>X (%)</span>
-                    <span>Y (%)</span>
-                    <span>보임</span>
-                  </li>
+            {side}
+            <div className="table-head" aria-hidden="true"><span>관절</span><span>X (%)</span><span>Y (%)</span><span>보임</span></div>
+            <div id="joint-table">
+              {!person ? (
+                <p className="empty">사람이 없습니다.</p>
+              ) : (
+                <>
+                  {boxes && person.box && (
+                    <fieldset className="box-field">
+                      <legend>몸 상자 (%)</legend>
+                      <div className="box-grid">
+                        {(['왼쪽', '위', '오른쪽', '아래'] as const).map((label, k) => (
+                          <label key={label}>
+                            <span>{label}</span>
+                            <input type="number" step={0.1} min={0} max={100} value={pct(person.box![k])}
+                              onChange={(e) => edit(sel.p, (pp) => ({ ...pp, box: pp.box!.map((v, j) => (j === k ? Math.min(1, Math.max(0, Number(e.target.value) / 100)) : v)) as Person['box'] }))} />
+                          </label>
+                        ))}
+                      </div>
+                      <button type="button" className="ghost" onClick={() => fitBox(sel.p)}>보이는 관절에 맞추기</button>
+                    </fieldset>
+                  )}
                   {person.body.map(([x, y, s], i) => {
                     const on = s >= SEEN
                     return (
-                      <li key={i} className={`grid grid-cols-[1fr_60px_60px_auto] items-center gap-1 rounded-[6px] px-1 ${i === sel.i ? 'bg-muted' : ''}`}>
-                        <button type="button" aria-pressed={i === sel.i} className="flex h-7 items-center gap-1.5 text-left text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                          onClick={() => setSel({ p: sel.p, i })}>
-                          <span className="size-2 shrink-0 rounded-full" style={{ background: COLORS[i] }} />
-                          {JOINT_NAMES[i]}
+                      <div key={i} className={`joint-row${i === sel.i ? ' selected' : ''}${on ? '' : ' off'}`} style={{ '--point': COLORS[i] } as React.CSSProperties}>
+                        <button type="button" className="name" aria-pressed={i === sel.i} onClick={() => setSel({ p: sel.p, i })}>
+                          <span className="dot" aria-hidden="true" />{JOINT_NAMES[i]}
                         </button>
                         {(['X', 'Y'] as const).map((axis, k) => (
-                          <Input key={axis} type="number" step={0.1} aria-label={`${JOINT_NAMES[i]} ${axis} (%)`} disabled={!on}
-                            value={on ? pct(k ? y : x) : ''} className="h-7 px-1.5 text-xs tabular-nums"
+                          <input key={axis} type="number" step={0.1} aria-label={`${JOINT_NAMES[i]} ${axis} (%)`} disabled={!on}
+                            value={on ? pct(k ? y : x) : ''}
                             onChange={(e) => moveJoint(sel.p, i, k ? x : Number(e.target.value) / 100, k ? Number(e.target.value) / 100 : y)} />
                         ))}
-                        <label className="flex h-7 items-center justify-center">
-                          <input type="checkbox" checked={on} className="accent-foreground" aria-label={`${JOINT_NAMES[i]} 보임`}
+                        <label className="check">
+                          <input type="checkbox" checked={on} aria-label={`${JOINT_NAMES[i]} 보임`}
                             onChange={() => edit(sel.p, (pp) => ({ ...pp, body: pp.body.map((b, bi) => (bi === i ? [b[0], b[1], on ? 0 : 1] : b)) }))} />
                         </label>
-                      </li>
+                      </div>
                     )
                   })}
-                </ul>
-              </>
-            )}
+                </>
+              )}
+            </div>
+            <div className="commit">
+              {note && <p className="version-note">{note}</p>}
+              {busy && <p role="status" className="note">저장 중…</p>}
+              {error && <p role="alert" className="invalid" title={error}>{error}</p>}
+              <button type="button" className="primary save" disabled={busy || (!people && !inspector)} onClick={() => void save()}>{saveLabel}</button>
+            </div>
           </aside>
+        )}
+        {!inspector && (
+          <div className="pose-save">
+            {busy && <p role="status" className="note">저장 중…</p>}
+            {error && <p role="alert" className="invalid" title={error}>{error}</p>}
+            <button type="button" className="primary save" disabled={busy || (!people && !inspector)} onClick={() => void save()}>{saveLabel}</button>
+          </div>
         )}
       </div>
     </div>

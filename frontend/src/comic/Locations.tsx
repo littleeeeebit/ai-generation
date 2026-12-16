@@ -1,14 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { MapPin, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { api, errorText, locationsQuery, MAX_REFERENCES, posterUrl, type Location, type LoraRef } from '../api'
 import { Field, References } from '../Characters'
 import { useMounted } from '../useMounted'
-import { Button } from '../components/ui/button'
-import { Input } from '../components/ui/input'
-import { Textarea } from '../components/ui/textarea'
 import { LoraChips } from '../LoraChips'
 import { SidePanel } from '../SidePanel'
+import { Icon } from '../ui/icons'
+import '../ui/locations.css'
 
 type Draft = { id?: number; name: string; tags: string; note: string; references: number[]; anima: LoraRef[] }
 const EMPTY: Draft = { name: '', tags: '', note: '', references: [], anima: [] }
@@ -17,9 +15,9 @@ const EMPTY: Draft = { name: '', tags: '', note: '', references: [], anima: [] }
 export function LocationThumb({ location, className }: { location?: Location; className: string }) {
   const first = location?.references[0]
   return first !== undefined ? (
-    <img src={posterUrl(first)} alt="" className={`${className} bg-muted object-cover`} />
+    <img src={posterUrl(first)} alt="" className={`${className} art`} />
   ) : (
-    <span className={`${className} grid place-items-center bg-muted text-muted-foreground`}><MapPin className="size-3.5" /></span>
+    <span className={`${className} art placeholder`}><Icon name="panorama" /></span>
   )
 }
 
@@ -28,42 +26,48 @@ export function Locations() {
   const { data: locations = [], isSuccess } = useQuery(locationsQuery)
   const [editing, setEditing] = useState<Draft | null>(null)
   return (
-    <div className="flex min-h-0 flex-1">
-    <div className="min-w-0 flex-1 space-y-3 overflow-y-auto px-4 pb-8">
-      <Button size="sm" className="text-sm" onClick={() => setEditing(EMPTY)}><Plus />새 장소</Button>
-      {isSuccess && locations.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">장소 없음</p>
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-          {locations.map((l) => (
-            <li key={l.id}>
-              <button
-                type="button"
-                className="flex size-full flex-col overflow-hidden rounded-[10px] border bg-card text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => setEditing({ ...l, anima: (l.loras.anima ?? []) as LoraRef[] })}
-              >
-                <LocationThumb location={l} className="aspect-[4/3] w-full" />
-                <span className="flex flex-1 flex-col gap-1 p-3">
-                  <span className="text-sm break-words">{l.name}</span>
-                  {l.tags && <span className="text-xs font-medium break-words text-muted-foreground" title={l.tags}>{l.tags}</span>}
-                  <span className="mt-auto text-xs font-medium text-muted-foreground tabular-nums">
-                    Anima LoRA {(l.loras.anima ?? []).length} · 참고 그림 {l.references.length}
-                  </span>
-                  {l.warnings.length > 0 && (
-                    <span className="text-xs font-medium break-words text-destructive">없음 {l.warnings.length}: {l.warnings.join(' · ')}</span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-      {editing && (
-        <SidePanel title={editing.id === undefined ? '새 장소' : editing.name} description="에피소드에는 복사본이 들어감" width="lg:w-[480px] xl:w-[720px]" onClose={() => setEditing(null)}>
-          <Editor key={editing.id ?? 'new'} initial={editing} warnings={locations.find((l) => l.id === editing.id)?.warnings ?? []} onDone={() => setEditing(null)} />
-        </SidePanel>
-      )}
+    <div className="location-library">
+      <div className="split">
+        <section className="browser" aria-labelledby="browserTitle">
+          <div className="browser-head row between">
+            <h2 id="browserTitle">장소<span id="locationCount" className="count">{locations.length}</span></h2>
+            <button type="button" id="new" className="outline" onClick={() => setEditing(EMPTY)}>
+              <Icon name="plus" className="icon" />새 장소
+            </button>
+          </div>
+          {isSuccess && locations.length === 0
+            ? <p className="empty" id="no-locations">장소 없음</p>
+            : (
+                <ul className="locations scroll" id="locations">
+                  {locations.map((l) => (
+                    <li key={l.id}>
+                      <button
+                        type="button"
+                        className="location card"
+                        aria-pressed={editing?.id === l.id}
+                        onClick={() => setEditing({ ...l, anima: (l.loras.anima ?? []) as LoraRef[] })}
+                      >
+                        <LocationThumb location={l} className="thumb" />
+                        <span className="location-info">
+                          <strong>{l.name}</strong>
+                          <span className="assoc">Anima LoRA {(l.loras.anima ?? []).length} · 참고 그림 {l.references.length}</span>
+                          {l.tags && <span className="tags" title={l.tags}>{l.tags}</span>}
+                          {l.warnings.length > 0 && (
+                            <span className="warnings">없음 {l.warnings.length}: {l.warnings.join(' · ')}</span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+        </section>
+        {editing && (
+          <SidePanel flush title={editing.id === undefined ? '새 장소' : editing.name} description="에피소드에는 복사본이 들어감" width="lg:w-[520px]" onClose={() => setEditing(null)}>
+            <Editor key={editing.id ?? 'new'} initial={editing} warnings={locations.find((l) => l.id === editing.id)?.warnings ?? []} onDone={() => setEditing(null)} />
+          </SidePanel>
+        )}
+      </div>
     </div>
   )
 }
@@ -91,38 +95,46 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
     if (mounted.current) onDone()
   }
   return (
-    // Two columns from 1280px: what the sheet says (name, tags, note) beside what it carries.
-    <form noValidate className="space-y-4" onSubmit={(e) => { e.preventDefault(); void save() }}>
-      <div className="grid gap-4 xl:grid-cols-2 xl:gap-x-6">
-        <div className="space-y-4">
+    <form className="sheet" noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <div className="editor-scroll scroll" id="editorScroll">
+        <section className="references" aria-labelledby="refsTitle">
+          <div className="reference-head row between">
+            <div className="grow">
+              <h3 id="refsTitle">참고 그림 <span className="ref-count">{d.references.length}/{MAX_REFERENCES}</span></h3>
+              <p className="note" id="refUsage"><Icon name="info" className="icon" aria-hidden="true" />그리기에 안 씀</p>
+            </div>
+          </div>
+          <References value={d.references} onChange={(references) => set({ references })} />
+        </section>
+        <section className="fields" aria-label="장소 정보">
           <Field label="이름">
-            <Input autoFocus aria-label="이름" value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
+            <input autoFocus aria-label="이름" value={d.name} autoComplete="off" onChange={(e) => set({ name: e.target.value })} />
           </Field>
           <Field label="태그">
-            <Textarea rows={4} aria-label="태그" value={d.tags} placeholder="cafe, indoors, wooden table, window, …" className="max-h-48 min-h-20 resize-y text-sm"
+            <textarea rows={4} aria-label="태그" value={d.tags} placeholder="cafe, indoors, wooden table, window, …" spellCheck={false}
               onChange={(e) => set({ tags: e.target.value })} />
           </Field>
           <Field label="메모">
-            <Textarea rows={2} aria-label="메모" value={d.note} className="max-h-32 min-h-12 resize-y text-sm" onChange={(e) => set({ note: e.target.value })} />
+            <textarea rows={3} aria-label="메모" value={d.note} onChange={(e) => set({ note: e.target.value })} />
           </Field>
-        </div>
-        <div className="space-y-4">
-          <Field label={`참고 그림 ${d.references.length}/${MAX_REFERENCES} · 그리기에 안 씀`}>
-            <References value={d.references} onChange={(references) => set({ references })} />
-          </Field>
-          <Field label="Anima LoRA">
+          <section className="loras" aria-labelledby="loraTitle">
+            <h3 id="loraTitle">Anima LoRA<span className="count">{(d.anima ?? []).length}</span></h3>
             <LoraChips value={d.anima} prompt={d.tags} onChange={(anima) => set({ anima })} onPrompt={(tags) => set({ tags })} />
-          </Field>
-        </div>
+          </section>
+          {warnings.length > 0 && (
+            <ul className="warnings">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+          )}
+          {error && <p role="alert" className="invalid">{error}</p>}
+        </section>
       </div>
-        {warnings.length > 0 && (
-          <ul className="space-y-1 text-xs font-medium text-destructive">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+      <footer className="save-area">
+        <button type="submit" className="primary" disabled={!d.name.trim()}><Icon name="check" className="icon" />저장</button>
+        {d.id !== undefined && (
+          <button type="button" className="ghost danger" aria-label={`${d.name} 삭제`} onClick={() => void remove()}>
+            <Icon name="trash" className="icon" />삭제
+          </button>
         )}
-        {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
-        <div className="flex gap-2">
-          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>저장</Button>
-          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>삭제</Button>}
-        </div>
+      </footer>
     </form>
   )
 }

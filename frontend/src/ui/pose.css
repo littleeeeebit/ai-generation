@@ -1,0 +1,331 @@
+.pose-overlay{overflow:hidden}
+.pose-overlay .app{height:100vh;height:100dvh}
+.pose-overlay .workspace{display:grid;grid-template-columns:minmax(0,1fr) clamp(415px,28vw,555px);min-height:0;min-width:0}
+.pose-overlay .drawing{display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;min-width:0;position:relative}
+.pose-overlay .document{display:flex;align-items:center;gap:15px;padding:21px clamp(24px,2.5vw,48px) 10px}
+.pose-overlay .document h1{font-size:31px;display:flex;align-items:baseline;gap:13px;white-space:nowrap}
+.pose-overlay .document h1 .mono{font-size:23px;font-weight:500;color:var(--ui-muted)}
+.pose-overlay .document .badge{font-size:15px}
+.pose-overlay .document .cancel{margin-left:auto;color:var(--ui-ink);padding:0 12px}
+.pose-overlay .stage{display:grid;place-items:center;min-width:0;min-height:0;position:relative;container-type:size;margin:0 28px 0 34px}
+.pose-overlay .board{width:min(calc(100cqw - 88px),calc(100cqh - 54px));aspect-ratio:1;position:relative;margin:20px 0 0 14px;isolation:isolate;background:var(--ui-surface);box-shadow:0 16px 46px #0007}
+.pose-overlay #reference{width:100%;height:100%;display:block;position:absolute;inset:0;image-rendering:auto;filter:contrast(1.04);pointer-events:none}
+.pose-overlay #pose{width:100%;height:100%;position:absolute;inset:0;touch-action:none;user-select:none;overflow:visible;cursor:crosshair;z-index:3}
+.pose-overlay #pose line{stroke-width:5.5;stroke-opacity:.94;pointer-events:none}
+.pose-overlay #pose .point{cursor:grab;outline:none}
+.pose-overlay #pose .point:active{cursor:grabbing}
+.pose-overlay #pose .handle{stroke:#fafafa;stroke-width:2.2;filter:drop-shadow(0 1px 2px #0009)}
+.pose-overlay #pose .selection{stroke:white;stroke-width:2.2;fill:none;filter:drop-shadow(0 1px 2px #000)}
+.pose-overlay #pose .point:focus-visible .handle, .pose-overlay #pose .point:hover .handle{stroke-width:4}
+.pose-overlay #pose .point:focus-visible .hit{stroke:white;stroke-width:2;stroke-dasharray:4 3}
+.pose-overlay #pose .hit{fill:transparent;stroke:none}
+.pose-overlay .corner{position:absolute;width:19px;height:19px;border:solid var(--ui-accent);border-width:0;z-index:2;pointer-events:none}
+.pose-overlay .tl{left:-2px;top:-2px;border-top-width:2px;border-left-width:2px}
+.pose-overlay .tr{right:-2px;top:-2px;border-top-width:2px;border-right-width:2px}
+.pose-overlay .bl{left:-2px;bottom:-2px;border-bottom-width:2px;border-left-width:2px}
+.pose-overlay .br{right:-2px;bottom:-2px;border-bottom-width:2px;border-right-width:2px}
+.pose-overlay .ruler{position:absolute;color:var(--ui-muted);font:13px/1 var(--ui-font-mono);pointer-events:none;z-index:4}
+.pose-overlay .ruler-x{left:0;right:0;top:-31px;height:25px;border-bottom:1px solid var(--ui-chart-4);background:repeating-linear-gradient(to right,var(--ui-chart-4) 0 1px,transparent 1px 2.5%) 0 bottom/100% 5px no-repeat}
+.pose-overlay .ruler-y{top:0;bottom:0;left:-43px;width:37px;border-right:1px solid var(--ui-chart-4);background:repeating-linear-gradient(to bottom,var(--ui-chart-4) 0 1px,transparent 1px 2.5%) right 0/5px 100% no-repeat}
+.pose-overlay .ruler span{position:absolute;white-space:nowrap}
+.pose-overlay .ruler-x span{top:0;transform:translateX(-50%)}
+.pose-overlay .ruler-y span{right:11px;transform:translateY(-50%)}
+.pose-overlay .ruler b{display:block;position:absolute;background:var(--ui-accent);color:var(--ui-bg);border-radius:4px;font-weight:700;padding:4px 6px;z-index:2;box-shadow:0 0 0 3px var(--ui-bg);white-space:nowrap}
+.pose-overlay .ruler-x b{top:-4px;transform:translateX(-50%)}
+.pose-overlay .ruler-y b{right:8px;transform:translateY(-50%)}
+.pose-overlay .ruler b:after{content:"";position:absolute;background:var(--ui-accent)}
+.pose-overlay .ruler-x b:after{height:10px;width:1px;top:100%;left:50%}
+.pose-overlay .ruler-y b:after{height:1px;width:10px;left:100%;top:50%}
+.pose-overlay .canvas-tools{margin:8px clamp(24px,2.5vw,48px) 17px;min-height:56px;display:flex;align-items:center;gap:13px}
+.pose-overlay .readout{display:flex;align-items:center;gap:14px;padding-right:20px;margin-right:4px;border-right:1px solid var(--ui-input)}
+.pose-overlay .readout strong{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.pose-overlay .readout .mono{display:flex;gap:8px;align-items:center;color:var(--ui-muted);font-size:15px}
+.pose-overlay .readout output{color:var(--ui-ink);min-width:3ch}
+.pose-overlay .dot{display:inline-block;border-radius:50%;width:11px;height:11px;background:var(--point);flex-shrink:0;box-shadow:0 0 0 1px #ffffff38}
+.pose-overlay .help-button{padding:0 10px;font-size:15px}
+.pose-overlay .canvas-tools .reset{margin-left:auto}
+.pose-overlay .reset:disabled{background:transparent;border-color:var(--ui-input);color:var(--ui-muted)}
+.pose-overlay .inspector{background:var(--ui-surface);border-left:1px solid var(--ui-border);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;min-width:0;min-height:0;--inset:clamp(16px,1.55vw,31px);--cols:minmax(0,1fr) clamp(68px,4.25vw,84px) clamp(68px,4.25vw,84px) 48px}
+.pose-overlay .person-bar{display:flex;align-items:center;gap:14px;padding:22px var(--inset) 15px;min-width:0}
+.pose-overlay .person-bar button{gap:10px;padding:0 13px;min-height:44px;border-radius:var(--ui-radius-md);font-size:18px}
+.pose-overlay .person-bar .count{margin-left:auto;white-space:nowrap;color:var(--ui-muted);font-size:15px}
+.pose-overlay .count strong{color:var(--ui-ink);font-weight:600}
+.pose-overlay .table-head, .pose-overlay .joint-row{display:grid;grid-template-columns:var(--cols);align-items:center;gap:9px;padding:0 11px}
+.pose-overlay .table-head{margin:0 var(--inset);height:37px;color:var(--ui-muted);font-size:14px;border-bottom:1px solid var(--ui-input)}
+.pose-overlay .table-head span:not(:first-child){text-align:center}
+.pose-overlay .table-head span:first-child{padding-left:8px}
+.pose-overlay #joint-table{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--ui-chart-4) transparent;padding:9px var(--inset) 13px;display:flex;flex-direction:column;gap:0}
+.pose-overlay .joint-group+.joint-group{margin-top:clamp(7px,1.1vh,14px);padding-top:clamp(7px,1.1vh,14px);border-top:1px solid var(--ui-border)}
+.pose-overlay .joint-row{position:relative;min-height:clamp(36px,3.55vh,44px);border-radius:8px}
+.pose-overlay .joint-row:hover{background:#ffffff06}
+.pose-overlay .joint-row.selected{background:var(--ui-surface-2);box-shadow:inset 3px 0 var(--point),inset 0 0 0 1px #ffffff12}
+.pose-overlay .joint-row .name{min-width:0;min-height:34px;justify-content:flex-start;gap:11px;padding:0 5px 0 8px;font-size:16px;border:0;background:transparent;text-align:left;font-weight:500}
+.pose-overlay .joint-row .name[aria-pressed=true]{font-weight:700;background:transparent}
+.pose-overlay .joint-row .name:hover:not(:disabled){background:transparent;text-decoration:underline;text-underline-offset:4px}
+.pose-overlay .joint-row .name:focus-visible{outline-offset:0}
+.pose-overlay .joint-row input[type=number]{height:31px;padding:0 5px;border-color:var(--ui-control);background:var(--ui-bg);font:500 16px/1 var(--ui-font-mono);text-align:center}
+.pose-overlay .joint-row input[type=number]:disabled{border-color:var(--ui-border);background:transparent}
+.pose-overlay .joint-row input[type=number]:hover:not(:disabled){border-color:var(--ui-ink)}
+.pose-overlay .joint-row.selected input[type=number]:not(:disabled){background:var(--ui-surface);border-color:var(--ui-muted)}
+.pose-overlay .joint-row .check{width:100%;min-height:34px;justify-content:center}
+.pose-overlay .joint-row .check svg{left:50%;transform:translateX(-50%)}
+.pose-overlay .joint-row .check input{width:19px;height:19px;border-radius:5px}
+.pose-overlay .joint-row .check svg{width:16px;height:16px}
+.pose-overlay .joint-row.off .name{color:var(--ui-muted)}
+.pose-overlay .joint-row.off .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--point)}
+.pose-overlay .commit{border-top:1px solid var(--ui-input);padding:17px var(--inset) 22px;display:grid;gap:15px;background:var(--ui-surface)}
+.pose-overlay .version-note{color:var(--ui-muted);font-size:15px;line-height:1.55;display:flex;align-items:flex-start;gap:10px;word-break:keep-all}
+.pose-overlay .version-note svg{width:17px;height:17px;margin-top:3px}
+.pose-overlay .version-note strong{color:var(--ui-ink);font-weight:550}
+.pose-overlay .save{min-height:50px;font-size:17px;border-radius:var(--ui-radius-md)}
+.pose-overlay .save svg{width:21px;height:21px}
+.pose-overlay .mobile-only, .pose-overlay .mobile-edit{display:none}
+.pose-overlay .people-list{display:flex;flex-wrap:wrap;gap:8px}
+.pose-overlay .people-list button{min-height:44px}
+.pose-overlay .people-list button[aria-pressed=true]{border-color:var(--ui-accent)}
+.pose-overlay .manage{display:flex;gap:10px;padding:12px 0;border-top:1px solid var(--ui-border)}
+.pose-overlay .manage button{flex:1}
+.pose-overlay .manage .remove{color:var(--ui-error);border-color:var(--ui-input)}
+.pose-overlay .sheet-list{display:grid;gap:12px;overflow:auto;max-height:49dvh;scrollbar-width:thin;padding:3px}
+.pose-overlay .sheet-list section{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pose-overlay .sheet-list h3{grid-column:1/-1;font-size:16px;color:var(--ui-muted);padding:2px 0}
+.pose-overlay .sheet-list button{justify-content:flex-start;padding:0 11px;gap:9px;min-width:0;border-color:var(--ui-input);font-size:16px}
+.pose-overlay .sheet-list button[aria-pressed=true]{box-shadow:inset 3px 0 var(--point);border-color:var(--ui-control)}
+.pose-overlay .sheet-list button.off .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--point)}
+.pose-overlay #people-dialog .dialog-body{gap:12px}
+.pose-overlay #people-dialog .sheet-list{display:none}
+.pose-overlay #help .dialog-body>div{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start}
+.pose-overlay #help .dialog-body svg{margin-top:4px}
+.pose-overlay #help .dialog-body strong{display:block;margin-bottom:3px}
+.pose-overlay #help .dialog-body p{line-height:1.5}
+.pose-overlay #message{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);z-index:9;background:var(--ui-accent);color:var(--ui-accent-ink);padding:12px 20px;border-radius:var(--ui-radius-md);box-shadow:0 8px 32px #0008;white-space:nowrap;font-weight:600}
+.pose-overlay .empty{padding:24px 12px;color:var(--ui-muted)}
+@media(min-width:768px) and (max-width:1200px){.pose-overlay .workspace{grid-template-columns:minmax(0,1fr) 386px}
+.pose-overlay .inspector{--inset:14px;--cols:minmax(0,1fr) 64px 64px 40px}
+.pose-overlay .table-head, .pose-overlay .joint-row{gap:6px;padding:0 7px}
+.pose-overlay .joint-row .name{font-size:15px;gap:8px}
+.pose-overlay .document h1{font-size:27px}
+.pose-overlay .document h1 .mono{font-size:19px}
+.pose-overlay .stage{margin:0 10px 0 16px}
+.pose-overlay .canvas-tools{gap:6px;margin:8px 20px 16px}
+.pose-overlay .readout{padding-right:12px;gap:8px}
+.pose-overlay .readout .mono{font-size:14px;gap:5px}
+.pose-overlay .help-button .long-help{display:none}
+.pose-overlay .person-bar{gap:8px}
+.pose-overlay .person-bar .count{font-size:14px}}
+@media(min-width:768px) and (max-width:950px){.pose-overlay .workspace{grid-template-columns:minmax(0,1fr) 355px}
+.pose-overlay .document{padding:16px;gap:8px;flex-wrap:wrap}
+.pose-overlay .document h1{font-size:24px;gap:8px}
+.pose-overlay .document h1 .mono{font-size:16px}
+.pose-overlay .document .cancel{padding:0 6px}
+.pose-overlay .readout .mono{display:none}
+.pose-overlay .person-bar button{font-size:16px}
+.pose-overlay .inspector{--inset:10px;--cols:minmax(0,1fr) 59px 59px 34px}
+.pose-overlay .joint-row .name{font-size:14px;padding-left:5px;gap:7px}
+.pose-overlay .joint-row input[type=number]{font-size:15px}}
+@media(min-width:768px) and (max-height:940px){.pose-overlay .person-bar{padding-top:13px;padding-bottom:10px}
+.pose-overlay .commit{padding-top:12px;padding-bottom:14px;gap:10px}
+.pose-overlay .joint-group+.joint-group{margin-top:6px;padding-top:6px}
+.pose-overlay .joint-row{min-height:35px}
+.pose-overlay .document{padding-top:13px;padding-bottom:5px}
+.pose-overlay .canvas-tools{margin-bottom:9px}}
+@media(max-width:767px){.pose-overlay{overflow:hidden}
+.pose-overlay .top{gap:10px;padding:0 12px}
+.pose-overlay .top .brand{font-size:20px;gap:5px}
+.pose-overlay .top .brand svg{width:21px;height:21px}
+.pose-overlay .top .mobile-name{padding-left:10px;white-space:nowrap;font-weight:600}
+.pose-overlay .top .mobile-name .mono{font-size:15px;letter-spacing:-.045em}
+.pose-overlay .top .hardware{display:none}
+.pose-overlay .top .cancel{display:flex;padding:0 3px;gap:4px;color:var(--ui-ink)}
+.pose-overlay .top .cancel svg{width:17px;height:17px}
+.pose-overlay .mobile-only{display:flex}
+.pose-overlay .workspace{display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.pose-overlay .drawing{display:contents}
+.pose-overlay .document, .pose-overlay .canvas-tools, .pose-overlay .table-head, .pose-overlay #joint-table, .pose-overlay .inspector>.person-bar{display:none}
+.pose-overlay .inspector{display:contents}
+.pose-overlay .mobile-person{order:0;display:flex;align-items:center;justify-content:space-between;padding:3px 12px;gap:8px;min-height:50px;flex-shrink:0}
+.pose-overlay .mobile-person .person-select{font-size:16px;gap:7px;padding:0 10px;border-color:var(--ui-input);border-radius:var(--ui-radius-md)}
+.pose-overlay .mobile-person .person-select svg{width:17px}
+.pose-overlay .mobile-person .count{font-size:15px;color:var(--ui-muted);margin-right:auto;white-space:nowrap}
+.pose-overlay .mobile-person .icon{margin-right:-5px;color:var(--ui-ink)}
+.pose-overlay .stage{order:1;display:grid;place-items:center;flex:1 0 auto;min-height:0;container-type:normal;margin:0;padding:3px 16px 12px}
+.pose-overlay .board{width:min(100%,calc(100dvh - 439px));min-width:min(100%,238px);margin:0;box-shadow:0 8px 24px #0008}
+.pose-overlay .ruler{display:none}
+.pose-overlay .corner{width:13px;height:13px}
+.pose-overlay #pose line{stroke-width:7}
+.pose-overlay #pose .handle{stroke-width:3.5}
+.pose-overlay #pose .selection{stroke-width:4}
+.pose-overlay .mobile-edit{order:2;display:grid;gap:10px;background:var(--ui-surface);border-top:1px solid var(--ui-input);padding:10px 16px 13px;flex-shrink:0}
+.pose-overlay .joint-switcher{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center}
+.pose-overlay .joint-switcher .icon{background:transparent;border-color:var(--ui-input);border-radius:10px}
+.pose-overlay .selected-name{gap:9px;width:100%;min-width:0;background:transparent;border-color:transparent;padding:0 4px;font-size:19px;font-weight:700;letter-spacing:-.035em}
+.pose-overlay .selected-name .dot{width:12px;height:12px}
+.pose-overlay .selected-name svg{color:var(--ui-muted);width:18px}
+.pose-overlay .selected-name .listicon{margin-left:4px}
+.pose-overlay .mobile-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:10px}
+.pose-overlay .mobile-field{position:relative;display:flex;align-items:center;min-width:0}
+.pose-overlay .mobile-field span{position:absolute;left:12px;color:var(--ui-muted);font:500 16px var(--ui-font-mono);pointer-events:none}
+.pose-overlay .mobile-field:after{content:"%";position:absolute;right:10px;color:var(--ui-muted);font:15px var(--ui-font-mono)}
+.pose-overlay .mobile-field input[type=number]{min-height:47px;padding:0 24px 0 28px;font:600 18px var(--ui-font-mono);text-align:center;background:var(--ui-bg);border-radius:10px}
+.pose-overlay .mobile-fields .check{gap:8px;padding-right:2px}
+.pose-overlay .mobile-fields .check input{height:22px;width:22px}
+.pose-overlay .mobile-fields .check svg{left:2.5px}
+.pose-overlay .commit{order:3;padding:10px 16px 13px;gap:10px;flex-shrink:0}
+.pose-overlay .version-note{font-size:15px;line-height:1.42;gap:8px;letter-spacing:-.02em}
+.pose-overlay .version-note svg{margin-top:2px}
+.pose-overlay .actions{display:grid;grid-template-columns:minmax(108px,.85fr) minmax(0,1.4fr);gap:10px}
+.pose-overlay .actions button{min-height:48px;border-radius:var(--ui-radius-md);font-size:16px}
+.pose-overlay .actions .reset{padding:0 9px;gap:6px}
+.pose-overlay .actions .reset svg{width:18px}
+.pose-overlay .save{width:100%}
+.pose-overlay #people-dialog .sheet-list{display:grid}
+.pose-overlay #people-dialog{max-height:88dvh}
+.pose-overlay #people-dialog .dialog-head{margin-bottom:9px}
+.pose-overlay #people-dialog .dialog-body{gap:9px}
+.pose-overlay #people-dialog .manage{padding:10px 0 0}
+.pose-overlay .sheet-list{max-height:48dvh}
+.pose-overlay .sheet-list button{min-height:45px}
+.pose-overlay #message{bottom:calc(var(--ui-bottom-height) + 15px);max-width:calc(100% - 28px);white-space:normal;width:max-content}}
+@media(max-width:360px){.pose-overlay .top .brand span{display:none}
+.pose-overlay .top .mobile-name{padding-left:8px}
+.pose-overlay .mobile-person{padding-left:9px;padding-right:9px;gap:5px}
+.pose-overlay .mobile-person .person-select{padding:0 7px}
+.pose-overlay .mobile-person .count{font-size:14px}
+.pose-overlay .mobile-fields{gap:6px}
+.pose-overlay .mobile-edit, .pose-overlay .commit{padding-left:12px;padding-right:12px}
+.pose-overlay .mobile-field span{left:8px}
+.pose-overlay .mobile-field:after{right:7px}
+.pose-overlay .mobile-field input[type=number]{padding:0 18px 0 20px;font-size:16px}
+.pose-overlay .selected-name{font-size:17px;gap:7px}
+.pose-overlay .sheet-list button{font-size:15px;padding:0 6px;gap:6px}}
+@media(max-width:767px) and (max-height:740px){.pose-overlay .mobile-person{padding-top:0;padding-bottom:0;min-height:44px}
+.pose-overlay .stage{padding-bottom:8px}
+.pose-overlay .mobile-edit{padding-top:7px;padding-bottom:8px;gap:6px}
+.pose-overlay .commit{padding-top:8px;padding-bottom:9px;gap:7px}
+.pose-overlay .board{width:min(100%,calc(100dvh - 399px));min-width:min(100%,205px)}}
+@media(min-width:768px){.pose-overlay .workspace{grid-template-columns:minmax(0,1fr) clamp(386px,26vw,520px);height:100%;overflow:hidden}
+.pose-overlay .document{height:var(--ui-header-height);padding:0 clamp(24px,2vw,40px);gap:13px}
+.pose-overlay .document h1{font-size:28px;line-height:36px;font-weight:650}
+.pose-overlay .document h1 .mono{font-size:20px}
+.pose-overlay .document .badge{font-size:14px;line-height:20px}
+.pose-overlay .document .cancel{font-size:16px}
+.pose-overlay .stage{margin:0 26px 0 34px}
+.pose-overlay .board{width:min(calc(100cqw - 72px),calc(100cqh - 54px))}
+.pose-overlay .canvas-tools{margin:8px clamp(24px,2vw,40px) 17px}
+.pose-overlay .inspector{--inset:clamp(16px,1.2vw,24px);--cols:minmax(0,1fr) clamp(62px,4.1vw,80px) clamp(62px,4.1vw,80px) 44px}
+.pose-overlay .person-bar{padding-top:20px;padding-bottom:13px}
+.pose-overlay .person-bar button{font-size:17px}
+.pose-overlay .joint-row{min-height:clamp(35px,3.65vh,44px)}
+.pose-overlay .joint-row input[type=number]{min-height:32px;height:32px}
+.pose-overlay .joint-row .check{min-height:35px}
+.pose-overlay .joint-row .check input{width:20px;height:20px}
+.pose-overlay .joint-group+.joint-group{margin-top:clamp(6px,.8vh,10px);padding-top:clamp(6px,.8vh,10px)}
+.pose-overlay .commit{padding:16px var(--inset) 20px;gap:13px}
+.pose-overlay .save{font-size:16px;font-weight:700}
+.pose-overlay .sidebar{width:320px}}
+@media(min-width:768px) and (max-width:1279px){.pose-overlay .workspace{grid-template-columns:minmax(0,1fr) 360px}
+.pose-overlay .inspector{--inset:12px;--cols:minmax(0,1fr) 57px 57px 36px}
+.pose-overlay .table-head, .pose-overlay .joint-row{gap:5px;padding:0 6px}
+.pose-overlay .joint-row .name{font-size:14px;gap:7px;padding-left:5px}
+.pose-overlay .person-bar{gap:8px}
+.pose-overlay .person-bar button{font-size:16px;padding:0 10px;gap:7px}
+.pose-overlay .person-bar .count{font-size:14px}
+.pose-overlay .document{padding:0 18px;gap:9px}
+.pose-overlay .document h1{font-size:26px;gap:9px}
+.pose-overlay .document h1 .mono{font-size:17px}
+.pose-overlay .document .cancel{padding:0 6px}
+.pose-overlay .stage{margin:0 10px 0 16px}
+.pose-overlay .canvas-tools{gap:6px;margin:8px 16px 14px}
+.pose-overlay .help-button .long-help{display:none}
+.pose-overlay .readout{gap:8px;padding-right:10px}
+.pose-overlay .readout .mono{font-size:14px;gap:4px}}
+@media(min-width:768px) and (max-width:1100px){.pose-overlay .readout .mono{display:none}
+.pose-overlay .canvas-tools .help-button{padding:0 5px}
+.pose-overlay .canvas-tools .reset{padding:0 10px}
+.pose-overlay .document .badge{padding:3px 6px}
+.pose-overlay .document h1{font-size:24px}}
+@media(min-width:768px) and (max-width:860px){.pose-overlay .workspace{grid-template-columns:minmax(0,1fr) 336px}
+.pose-overlay .document{padding:0 10px;gap:6px}
+.pose-overlay .document h1 .mono{font-size:15px}
+.pose-overlay .document .cancel{font-size:14px;gap:3px}
+.pose-overlay .document .cancel svg{width:16px}
+.pose-overlay .canvas-tools{margin-inline:10px}
+.pose-overlay .canvas-tools .help-button span{display:none}
+.pose-overlay .canvas-tools .help-button{width:40px}
+.pose-overlay .stage{margin-inline:8px}
+.pose-overlay .board{width:min(calc(100cqw - 64px),calc(100cqh - 54px))}}
+@media(min-width:768px) and (max-height:940px){.pose-overlay .person-bar{padding-top:13px;padding-bottom:10px}
+.pose-overlay .commit{padding-top:12px;padding-bottom:14px;gap:10px}
+.pose-overlay .joint-group+.joint-group{margin-top:6px;padding-top:6px}
+.pose-overlay .joint-row{min-height:35px}
+.pose-overlay .canvas-tools{margin-bottom:9px}}
+@media(max-width:767px){.pose-overlay .app{grid-template-rows:var(--ui-header-height) minmax(0,1fr) calc(var(--ui-bottom-height) + env(safe-area-inset-bottom))}
+.pose-overlay .top.rail{display:flex;flex-direction:row;align-items:center;height:var(--ui-header-height);background:var(--ui-bg);gap:10px;padding:0 12px}
+.pose-overlay .top.rail .brand{font-size:20px;gap:5px}
+.pose-overlay .top.rail .brand svg{width:21px;height:21px}
+.pose-overlay .top.rail .mobile-name{display:block;font-size:16px;line-height:20px;font-weight:650;letter-spacing:-.025em}
+.pose-overlay .top.rail .cancel{min-height:44px}
+.pose-overlay .top-end{margin-left:auto}
+.pose-overlay .workspace{width:100%;min-width:0;overflow-x:hidden}
+.pose-overlay .mobile-person .person-select{min-height:44px}
+.pose-overlay .mobile-fields .check{min-height:44px}
+.pose-overlay .mobile-fields .check input{background-size:18px}
+.pose-overlay .mobile-edit .selected-name{font-size:19px}
+.pose-overlay .actions .save{font-weight:700}
+.pose-overlay .bottom button{min-width:0;white-space:nowrap}
+.pose-overlay .sheet-list button[aria-pressed=true], .pose-overlay .people-list button[aria-pressed=true]{background:var(--ui-surface-2)}}
+@media(max-width:360px){.pose-overlay .top.rail .brand span{display:none}
+.pose-overlay .bottom button{font-size:13px}
+.pose-overlay .mobile-edit .selected-name{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.pose-overlay *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* The pose editor is a dialog over the studio: its own grid fills the window. */
+.pose-overlay{position:fixed;inset:0;z-index:50;background:var(--ui-bg);display:flex}
+.pose-overlay .pose-editor{flex:1;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(415px,28vw,555px);overflow:hidden}
+.pose-overlay .workspace{display:contents}
+.pose-overlay .drawing, .pose-overlay .inspector{min-height:0}
+.pose-overlay .board{width:min(100%,calc((100vh - 220px) * 1));aspect-ratio:1;max-height:100%}
+.pose-overlay #reference{object-fit:contain}
+.pose-overlay #pose{stroke-width:5.5;stroke-opacity:.94}
+.pose-overlay #pose line{stroke-width:5.5;stroke-opacity:.94;pointer-events:none}
+.pose-overlay #pose .hit{cursor:grab;fill:transparent;stroke:transparent}
+.pose-overlay #pose .hit:focus-visible{stroke:#fff;stroke-width:2;stroke-dasharray:4 3}
+.pose-overlay #pose .handle{stroke-width:2.2}
+.pose-overlay .help-button{display:inline-flex;align-items:center;color:var(--ui-muted);font-size:15px}
+.pose-overlay .person-bar .remove{color:var(--ui-error)}
+.pose-overlay .person-bar .count{margin-left:auto}
+.pose-overlay .box-field{border:1px solid var(--ui-border);border-radius:var(--ui-radius-sm);padding:8px;display:grid;gap:6px;margin:0 0 8px}
+.pose-overlay .box-field .box-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.pose-overlay .box-field label{display:grid;gap:2px;font-size:13px;color:var(--ui-muted)}
+.pose-overlay .invalid{color:var(--ui-error);font-size:14px;overflow-wrap:anywhere}
+.pose-overlay .pose-save{position:absolute;right:24px;bottom:24px;display:flex;gap:10px;align-items:center}
+.pose-overlay .joint-row .dot{width:11px;height:11px;border-radius:50%;background:var(--point);flex:none;box-shadow:0 0 0 1px #ffffff38}
+.pose-overlay .joint-row.off .dot{background:transparent;box-shadow:inset 0 0 0 2px var(--point)}
+.pose-overlay .joint-row .check{display:flex;align-items:center;justify-content:center}
+@media(max-width:767px){
+ .pose-overlay .pose-editor{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;overflow-y:auto}
+ .pose-overlay .inspector{border-left:0;border-top:1px solid var(--ui-border)}
+}
+
+/* On a phone the editor stacks its pieces instead of the mockup's swipe panes: the joint table
+   and the commit bar stay on the page. */
+@media(max-width:767px){
+ .pose-overlay .pose-editor{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow-y:auto;overscroll-behavior:contain}
+ .pose-overlay .drawing{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+ .pose-overlay .document,.pose-overlay .canvas-tools,.pose-overlay .table-head,.pose-overlay #joint-table,.pose-overlay .inspector>.person-bar{display:revert}
+ .pose-overlay .document{display:flex;padding:16px}
+ .pose-overlay .document h1{font-size:24px}
+ .pose-overlay .canvas-tools{display:flex;margin:8px 16px 12px;flex-wrap:wrap;gap:6px}
+ .pose-overlay .table-head{display:grid}
+ .pose-overlay #joint-table{display:block;overflow:visible;max-height:none}
+ .pose-overlay .inspector{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;border-top:1px solid var(--ui-border)}
+ .pose-overlay .inspector>.person-bar{display:flex;flex-wrap:wrap}
+ .pose-overlay .board{width:min(100%,calc((100dvh - 520px) * 1));min-width:min(100%,238px)}
+ .pose-overlay .joint-row{grid-template-columns:minmax(0,1fr) 68px 68px 44px}
+ .pose-overlay .table-head{grid-template-columns:minmax(0,1fr) 68px 68px 44px}
+}
+
+/* The editor keeps the studio rail beside it, as the mockup draws it. */
+@media(min-width:768px){
+ .pose-overlay{left:var(--ui-nav-width)}
+ .pose-overlay .pose-editor{grid-template-columns:minmax(0,1fr) clamp(415px,26vw,555px)}
+}

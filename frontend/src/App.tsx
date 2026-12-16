@@ -300,15 +300,15 @@ export default function App() {
       view={at}
       developer={developer}
       health={h}
-      top={screen !== 'settings' && screen !== 'models'}
+      top={screen !== 'settings' && screen !== 'models' && screen !== 'layout-comparison'}
       header={screen === 'loras' ? <span className="mobile-name phone-only">LoRA</span> : undefined}
       onNavigate={(v) => (developer ? setDevView(v as DeveloperView) : setView(v as NormalView))}
       onDeveloper={setDeveloper}
     >
         {developer ? (
-          <div className="h-full overflow-y-auto px-4 pb-8">
-            {devView === 'PoseBenchmark' ? <PoseBenchmark /> : <ChoiceCompare />}
-          </div>
+          devView === 'PoseBenchmark'
+            ? <div className="h-full overflow-y-auto px-4 pb-8"><PoseBenchmark /></div>
+            : <ChoiceCompare />
         ) : view === 'Gallery' ? (
           // The compose panel is a fixed column at the right edge; the gallery fills the rest and
           // the drawer docks between them. On a phone the panel stacks under the gallery.

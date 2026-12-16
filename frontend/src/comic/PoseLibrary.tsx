@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { PenLine, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { api, awaitJob, errorText, posesQuery, posterUrl } from '../api'
-import type { components } from '../api/schema'
+import { api, awaitJob, errorText, fileUrl, posesQuery, posterUrl } from '../api'
 import { Button } from '../components/ui/button'
 import { Input } from '../components/ui/input'
+import { Icon } from '../ui/icons'
+import '../ui/pose-library.css'
+import type { components } from '../api/schema'
 import { COLORS, LIMBS, SEEN, toMap, type Person, type Pt } from '../openpose'
 import { PoseEditor } from '../PoseEditor'
-import { entryLabel, SHOTS, type Shot } from './doc'
+import { SHOTS, type Shot } from './doc'
 
 export type Entry = components['schemas']['PoseEntryOut']
 export type Tags = components['schemas']['Tags']
@@ -160,30 +161,50 @@ export function PoseLibrary() {
     queryFn: async () => (await api.GET('/comic-poses', { params: { query: { shot: shot || undefined, head_count: count || undefined } } })).data as Entry[],
   })
   return (
-    <section aria-label="포즈 라이브러리" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex w-40 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">샷</span>
-          <select className={SELECT} value={shot} onChange={(e) => setShot(e.target.value as Shot | '')}>
-            <option value="">모든 샷</option>
-            {Object.entries(SHOTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
-        <label className="flex w-32 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">인원</span>
-          <select className={SELECT} value={count} onChange={(e) => setCount(Number(e.target.value))}>
-            <option value={0}>모두</option>
-            {Array.from({ length: MAX_PEOPLE }, (_, i) => <option key={i} value={i + 1}>{i + 1}명</option>)}
-          </select>
-        </label>
+    <section aria-label="포즈 라이브러리" className="pose-library">
+      <div className="page-head">
+        <div className="title">
+          <h1 id="page-title">포즈 라이브러리</h1>
+          <output className="total" aria-label="포즈 수" aria-live="polite">{list.data?.length ?? ''}</output>
+        </div>
+        <div className="filters">
+          <label className="field">
+            <span>샷</span>
+            <span className="select">
+              <select aria-label="샷" value={shot} onChange={(e) => setShot(e.target.value as Shot | '')}>
+                <option value="">모든 샷</option>
+                {Object.entries(SHOTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+              <Icon name="chevron" />
+            </span>
+          </label>
+          <label className="field">
+            <span>인원</span>
+            <span className="select">
+              <select aria-label="인원" value={count} onChange={(e) => setCount(Number(e.target.value))}>
+                <option value={0}>모두</option>
+                {Array.from({ length: MAX_PEOPLE }, (_, i) => <option key={i} value={i + 1}>{i + 1}명</option>)}
+              </select>
+              <Icon name="chevron" />
+            </span>
+          </label>
+        </div>
       </div>
-      {list.isError && <p role="alert" className="text-xs font-medium text-destructive">포즈 라이브러리를 못 불러옴</p>}
-      {list.data && list.data.length === 0 && (
-        <p className="pt-16 text-center text-sm text-muted-foreground">{shot || count ? '이 태그의 포즈 없음' : '포즈 없음 · 그린 컷의 세부 설정에서 포즈 저장'}</p>
+      {list.isError && <p role="alert" className="invalid">포즈 라이브러리를 못 불러옴</p>}
+      {list.data && list.data.length > 0 && (
+        <ul className="results" id="results">
+          {list.data.map((e) => <EntryCard key={e.id} entry={e} />)}
+        </ul>
       )}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] items-start gap-3">
-        {list.data?.map((e) => <EntryCard key={e.id} entry={e} />)}
-      </ul>
+      {list.data && list.data.length === 0 && (
+        <div id="empty" className="empty" role="status">
+          <Icon name="pose" />
+          <p>{shot || count ? '이 태그의 포즈 없음' : '포즈 없음 · 그린 컷의 세부 설정에서 포즈 저장'}</p>
+          {(shot || count) && (
+            <button type="button" onClick={() => { setShot(''); setCount(0) }}><Icon name="close" />필터 초기화</button>
+          )}
+        </div>
+      )}
     </section>
   )
 }
@@ -194,6 +215,7 @@ function EntryCard({ entry: e }: { entry: Entry }) {
   const [tags, setTags] = useState<Tags>({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count })
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [overlay, setOverlay] = useState(true)
   // The revision an open editor or delete question started from: a refetch that brings a newer
   // one must make the save a 409, not overwrite it.
   const [base, setBase] = useState(e.revision)
@@ -209,50 +231,87 @@ function EntryCard({ entry: e }: { entry: Entry }) {
     if (err) return setError(detail(err))
     await qc.invalidateQueries({ queryKey: posesQuery.queryKey })
   }
+  const short = e.id.slice(0, 8)
   return (
-    <li className="flex flex-col gap-2 rounded-[10px] border bg-card p-2">
-      <div className="relative overflow-hidden rounded-[6px] bg-muted" style={{ aspectRatio: `${e.width} / ${e.height}` }}>
-        <img src={posterUrl(e.source_artifact_id)} alt={`포즈의 원본 그림 #${e.source_artifact_id}`} className="absolute inset-0 size-full object-cover opacity-60" />
-        <Skeleton people={people} w={e.width} h={e.height} className="absolute inset-0 size-full" />
+    <li className="entry card" id="entry">
+      <div className="plates">
+        <figure className="plate">
+          <figcaption className="plate-head">
+            <span className="plate-name"><Icon name="image" />원본</span>
+            <label className="check"><input type="checkbox" checked={overlay} onChange={(ev) => setOverlay(ev.target.checked)} />관절 표시</label>
+          </figcaption>
+          <div className="frame" id="source-frame">
+            <img src={posterUrl(e.source_artifact_id)} alt={`포즈의 원본 그림 #${e.source_artifact_id}`} />
+            {overlay && <Skeleton people={people} w={e.width} h={e.height} className="pose-overlay-svg" />}
+          </div>
+        </figure>
+        <figure className="plate">
+          <figcaption className="plate-head">
+            <span className="plate-name"><Icon name="pose" />맵</span>
+          </figcaption>
+          <div className="frame map-frame" role="img" aria-label="포즈 맵">
+            <img src={fileUrl(e.control_artifact_id)} alt="" />
+          </div>
+        </figure>
       </div>
-      <span className="text-sm break-words">{entryLabel(e)}</span>
-      <span className="text-xs font-medium text-muted-foreground tabular-nums">
-        {e.id.slice(0, 8)} · {e.revision}판{e.corrected ? ' · 고침' : ''} · 원본 #{e.source_artifact_id} · 맵 #{e.control_artifact_id}
-      </span>
-      {editing === 'tags' ? (
-        <form noValidate className="flex flex-col gap-2" onSubmit={(ev) => {
+      <div className="caption">
+        <div className="spec">
+          <span><Icon name="image" /><b>{SHOTS[e.shot as Shot]}</b></span><i />
+          <span><Icon name="person" /><b>{e.head_count}명</b></span>
+        </div>
+        <h2 lang="en">{e.action_tags.join(', ') || '동작 태그 없음'}</h2>
+        <div className="actions">
+          <button className="primary" aria-haspopup="dialog" onClick={() => open('joints')}><Icon name="edit" />관절</button>
+          <button aria-haspopup="dialog" onClick={() => { setTags({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count }); open('tags') }}>
+            <Icon name="tag" />태그
+          </button>
+        </div>
+        <details className="history">
+          <summary aria-label="포즈 상세 정보" title="포즈 상세 정보">
+            <span className="revision"><Icon name="clock" /><span>{e.revision}판</span></span>
+            <span className="details-word">상세 정보</span>
+            <Icon name="chevron" />
+          </summary>
+          <dl>
+            <dt>포즈</dt><dd className="mono">{short}</dd>
+            <dt>버전</dt><dd><span>{e.revision}판</span>{e.corrected ? ' · 고침' : ''}</dd>
+            <dt>원본</dt><dd className="mono">#{e.source_artifact_id}</dd>
+            <dt>맵</dt><dd className="mono">#{e.control_artifact_id}</dd>
+          </dl>
+          {deleting ? (
+            <>
+              <button className="danger" onClick={() => void remove()}>삭제</button>
+              <button className="ghost" onClick={() => setDeleting(false)}>두기</button>
+              <p className="note">고정해 둔 컷은 다른 포즈를 골라야 함. 이미 그린 컷의 맵은 남음.</p>
+            </>
+          ) : (
+            <button className="ghost danger" aria-label={`포즈 ${short} 삭제`} title={`포즈 ${short} 삭제`} aria-haspopup="dialog" onClick={() => { setBase(e.revision); setDeleting(true) }}>
+              <Icon name="trash" />삭제
+            </button>
+          )}
+        </details>
+      </div>
+      {editing === 'tags' && (
+        <form className="tag-form" noValidate onSubmit={(ev) => {
           ev.preventDefault()
           setError(null)
           put({ tags }).then(() => setEditing(null), (err: Error) => setError(err.message))
         }}>
           <TagFields value={tags} onChange={setTags} />
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" className="text-sm">태그 저장</Button>
-            <Button type="button" size="sm" variant="ghost" className="text-sm" onClick={() => setEditing(null)}>취소</Button>
+          <div className="row">
+            <button type="submit" className="primary">태그 저장</button>
+            <button type="button" className="ghost" onClick={() => setEditing(null)}>취소</button>
           </div>
         </form>
-      ) : (
-        <div className="flex flex-wrap gap-1">
-          <Button size="sm" variant="ghost" className="text-sm" onClick={() => open('joints')}><PenLine />관절</Button>
-          <Button size="sm" variant="ghost" className="text-sm"
-            onClick={() => { setTags({ shot: e.shot as Shot, action_tags: e.action_tags, head_count: e.head_count }); open('tags') }}>태그</Button>
-          {deleting ? (
-            <>
-              <Button size="sm" variant="destructive" className="text-sm" onClick={() => void remove()}>삭제</Button>
-              <Button size="sm" variant="ghost" className="text-sm" onClick={() => setDeleting(false)}>두기</Button>
-            </>
-          ) : <Button size="sm" variant="ghost" className="ml-auto text-sm" aria-label={`포즈 ${e.id.slice(0, 8)} 삭제`} onClick={() => { setBase(e.revision); setDeleting(true) }}><Trash2 /></Button>}
-        </div>
       )}
-      {deleting && <p className="text-xs text-muted-foreground">고정해 둔 컷은 다른 포즈를 골라야 함. 이미 그린 컷의 맵은 남음.</p>}
-      {error && <p role="alert" className="text-xs font-medium text-destructive break-words">{error}</p>}
+      {error && <p role="alert" className="invalid">{error}</p>}
       {editing === 'joints' && (
         <PoseEditor
           image={e.source_artifact_id}
           width={e.width}
           height={e.height}
           initial={people}
-          title={`포즈 ${e.id.slice(0, 8)} · ${base}판`}
+          title={`포즈 ${short} · ${base}판`}
           note="새 판과 새 맵으로 저장됨. 이 판에 고정한 컷은 다시 고정해야 함."
           saveLabel="새 판 저장"
           inspector
