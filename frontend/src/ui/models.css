@@ -1,0 +1,325 @@
+html[data-screen="models"] .workspace{
+ --gutter:clamp(28px,2.5vw,52px);
+ --columns:minmax(0,1fr) minmax(115px,13%) minmax(150px,16%) minmax(74px,9%) 128px 48px;
+ display:grid;
+ grid-template-columns:clamp(240px,16.5vw,320px) minmax(0,1fr) auto;
+ grid-template-rows:var(--ui-header-height) minmax(0,1fr)
+}
+html[data-screen="models"] .index{
+ grid-column:1;grid-row:1/-1;
+ min-width:0;min-height:0;overflow-y:auto;
+ background:var(--ui-surface);border-right:1px solid var(--ui-border);
+ display:flex;flex-direction:column;
+ padding:0 clamp(20px,1.55vw,30px) 24px;scrollbar-width:thin
+}
+html[data-screen="models"] .index h1{
+ display:flex;align-items:center;min-height:var(--ui-header-height);
+ font-size:28px;font-weight:700;letter-spacing:-.045em;padding-left:8px
+}
+html[data-screen="models"] .engraving{position:relative;margin:8px 0 24px;flex:none}
+html[data-screen="models"] .engraving svg{display:block;width:100%;height:auto;max-height:230px;stroke-width:1;overflow:visible}
+html[data-screen="models"] .engraving .registration{stroke:var(--ui-muted);stroke-width:1}
+html[data-screen="models"] .engraving .guide{stroke:var(--ui-control);stroke-dasharray:2 5;opacity:.65}
+html[data-screen="models"] .engraving .plate{fill:var(--ui-surface);stroke:var(--ui-muted);stroke-width:1.1}
+html[data-screen="models"] .engraving .front{fill:var(--ui-surface-2);stroke:var(--ui-accent);stroke-width:1.15}
+html[data-screen="models"] .engraving .mesh{stroke:var(--ui-accent);stroke-width:.72;opacity:.83}
+html[data-screen="models"] .engraving .edge{stroke:var(--ui-control);stroke-width:.8}
+html[data-screen="models"] .index-nav{display:grid;gap:5px;border-top:1px solid var(--ui-border);padding-top:22px}
+html[data-screen="models"] .index-nav button, html[data-screen="models"] #family-options button{
+ display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;
+ min-height:52px;width:100%;text-align:left;justify-content:start;
+ padding:0 14px;color:var(--ui-muted);border-radius:var(--ui-radius-md);font-size:16px
+}
+html[data-screen="models"] .index-nav button svg, html[data-screen="models"] #family-options button svg{width:20px;height:20px}
+html[data-screen="models"] .total{font:500 15px var(--ui-font-mono);color:var(--ui-muted);letter-spacing:-.035em}
+html[data-screen="models"] .index-nav button[aria-pressed=true], html[data-screen="models"] #family-options button[aria-pressed=true]{
+ background:var(--ui-surface-2);color:var(--ui-ink);border-color:var(--ui-input);font-weight:700
+}
+html[data-screen="models"] .index-nav button[aria-pressed=true] .total, html[data-screen="models"] #family-options button[aria-pressed=true] .total{color:var(--ui-ink)}
+html[data-screen="models"] .index-nav button:hover:not(:disabled){color:var(--ui-ink);background:var(--ui-surface-2);border-color:var(--ui-input)}
+html[data-screen="models"] .index-nav .all-categories{margin-bottom:9px}
+html[data-screen="models"] .dev-links{display:grid;gap:4px;padding-top:6px}
+html[data-screen="models"] .dev-links button{justify-content:flex-start;padding:8px 12px;color:var(--ui-muted)}
+html[data-screen="models"] .rail .system .hardware{padding:0;min-height:25px;justify-content:flex-start;gap:8px}
+html[data-screen="models"] .rail .system .hardware:hover{background:transparent;color:var(--ui-accent)}
+html[data-screen="models"] .rail .system .gpu{max-width:133px}
+html[data-screen="models"] .directory{display:contents}
+html[data-screen="models"] .workspace>.top{grid-column:2;grid-row:1;padding:0 12px 0 var(--gutter);min-width:0}
+html[data-screen="models"] .directory-title{display:flex;gap:14px;align-items:baseline;min-width:0}
+html[data-screen="models"] .directory-title h2{font-size:28px;line-height:36px;font-weight:650;letter-spacing:-.045em;overflow-wrap:anywhere}
+html[data-screen="models"] .results-count{font:500 17px var(--ui-font-mono);color:var(--ui-muted);letter-spacing:-.04em}
+html[data-screen="models"] .tools{
+ grid-column:3;grid-row:1;display:flex;align-items:center;justify-content:flex-end;
+ gap:20px;padding:0 var(--gutter) 0 8px;min-width:0
+}
+html[data-screen="models"] .filters{display:flex;gap:12px;align-items:center;min-width:0}
+html[data-screen="models"] .search{display:flex;align-items:center;position:relative;min-width:0;width:clamp(235px,21vw,410px)}
+html[data-screen="models"] .search>svg{position:absolute;left:13px;width:18px;height:18px;color:var(--ui-muted);pointer-events:none}
+html[data-screen="models"] .search input:not([type=checkbox]):not([type=range]){
+ height:42px;padding:0 42px 0 40px;background:var(--ui-surface);
+ border-color:var(--ui-control);font-size:15px
+}
+html[data-screen="models"] .search input::-webkit-search-cancel-button{display:none}
+html[data-screen="models"] .search .clear{position:absolute;right:1px;min-width:40px;width:40px;min-height:40px;padding:0}
+html[data-screen="models"] .search .clear svg{width:17px;height:17px}
+html[data-screen="models"] .select{display:flex;align-items:center;position:relative;min-width:0;width:159px;flex:none}
+html[data-screen="models"] .select>svg{position:absolute;left:13px;width:18px;height:18px;pointer-events:none;color:var(--ui-muted)}
+html[data-screen="models"] .filters select{height:42px;font-size:15px;font-weight:550;padding:0 34px 0 42px}
+html[data-screen="models"] .mobile-title, html[data-screen="models"] .phone-category{display:none}
+html[data-screen="models"] .scroll{
+ grid-column:2/-1;grid-row:2;
+ min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;
+ padding:10px var(--gutter) 52px;scrollbar-color:var(--ui-chart-4) transparent;
+ scrollbar-width:thin;scroll-padding-top:60px
+}
+html[data-screen="models"] .category{min-width:0}
+html[data-screen="models"] .category+.category{margin-top:40px}
+html[data-screen="models"] .category-heading{
+ min-height:56px;display:flex;align-items:center;gap:11px;
+ padding:0 2px 12px;border-bottom:1px solid var(--ui-control)
+}
+html[data-screen="models"] .category-heading h2{font-size:23px;font-weight:700;letter-spacing:-.04em}
+html[data-screen="models"] .category-heading .number{color:var(--ui-muted);font:500 15px var(--ui-font-mono)}
+html[data-screen="models"] .category-heading svg{width:22px;height:22px;color:var(--ui-accent)}
+html[data-screen="models"] .column-labels, html[data-screen="models"] .record{display:grid;grid-template-columns:var(--columns);align-items:center;column-gap:12px}
+html[data-screen="models"] .column-labels{
+ position:sticky;top:-10px;z-index:2;min-height:48px;
+ color:var(--ui-muted);font-size:14px;font-weight:550;
+ border-bottom:1px solid var(--ui-input);background:var(--ui-bg)
+}
+html[data-screen="models"] .column-labels>span:first-child{padding-left:12px}
+html[data-screen="models"] .column-labels>span:nth-child(5){text-align:center}
+html[data-screen="models"] .model-list, html[data-screen="models"] .file-list{margin:0;padding:0;list-style:none;min-width:0}
+html[data-screen="models"] .entry{position:relative;min-width:0;border-bottom:1px solid var(--ui-border);scroll-margin-top:56px}
+html[data-screen="models"] .record{min-height:66px;padding:9px 0}
+html[data-screen="models"] .entry:has(.detail-toggle[aria-expanded=true]){background:var(--ui-surface)}
+html[data-screen="models"] .entry:has(.detail-toggle[aria-expanded=true]):before{
+ position:absolute;content:"";left:0;top:0;width:2px;height:66px;background:var(--ui-accent)
+}
+html[data-screen="models"] .identity{min-width:0;display:flex;align-items:center;gap:14px;padding-left:12px}
+html[data-screen="models"] .identity>svg{width:21px;height:21px;color:var(--ui-muted);stroke-width:1.4}
+html[data-screen="models"] .identity h3{
+ min-width:0;overflow-wrap:anywhere;word-break:normal;
+ font:600 17px/1.45 var(--ui-font-sans);letter-spacing:-.02em
+}
+html[data-screen="models"] .extension{font-weight:450;color:var(--ui-muted)}
+html[data-screen="models"] .identity .badge{font-size:14px;margin-left:7px;vertical-align:middle}
+html[data-screen="models"] .readiness{display:flex;gap:8px;align-items:center;min-width:0;font-size:15px;font-weight:550;line-height:1.4}
+html[data-screen="models"] .dot{width:8px;height:8px;flex:none;background:var(--ui-error);border-radius:50%}
+html[data-screen="models"] .readiness.ready .dot{background:var(--ui-accent)}
+html[data-screen="models"] .readiness.pending .dot{background:var(--ui-muted)}
+html[data-screen="models"] .readiness.pending{color:var(--ui-accent)}
+html[data-screen="models"] .readiness .status-text{overflow-wrap:anywhere}
+html[data-screen="models"] .quantity{font-size:15px;font-variant-numeric:tabular-nums;color:var(--ui-muted);min-width:0}
+html[data-screen="models"] .quantity .num{color:var(--ui-accent);font:500 16px var(--ui-font-mono);letter-spacing:-.035em}
+html[data-screen="models"] .quantity .unit{margin-left:3px}
+html[data-screen="models"] .dash{color:var(--ui-muted)}
+html[data-screen="models"] .row-action{min-width:0;display:flex;justify-content:stretch;align-items:center}
+html[data-screen="models"] .row-action button{
+ width:100%;border-radius:var(--ui-radius-sm);min-height:40px;padding:0 10px;
+ background:var(--ui-surface);font-size:15px;gap:8px;
+ border-color:var(--ui-control);font-weight:600;white-space:nowrap
+}
+html[data-screen="models"] .row-action svg{width:18px;height:18px;stroke-width:1.7}
+html[data-screen="models"] .row-action button:hover:not(:disabled){
+ background:var(--ui-accent);border-color:var(--ui-accent);color:var(--ui-accent-ink)
+}
+html[data-screen="models"] .row-action .cancel{font-size:14px;gap:5px;padding-inline:5px}
+html[data-screen="models"] .row-action .manual{border-color:transparent;background:transparent;color:var(--ui-muted);font-weight:500}
+html[data-screen="models"] .row-action .manual:hover:not(:disabled){color:var(--ui-ink);background:var(--ui-surface-2);border-color:transparent}
+html[data-screen="models"] .detail-toggle{justify-self:center}
+html[data-screen="models"] .detail-toggle span{display:none}
+html[data-screen="models"] .detail-toggle[aria-expanded=true] svg{transform:rotate(180deg)}
+html[data-screen="models"] .detail-toggle[aria-expanded=true]{color:var(--ui-ink);background:var(--ui-surface-2)}
+html[data-screen="models"] .detail-toggle svg{width:19px;height:19px}
+html[data-screen="models"] .details{
+ padding:0 24px 22px 47px;min-width:0;
+ display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px 36px
+}
+html[data-screen="models"] .details>*{min-width:0}
+html[data-screen="models"] .command{display:flex;flex-direction:column;gap:10px;min-width:0}
+html[data-screen="models"] .detail-label{font-size:15px;font-weight:650;color:var(--ui-accent);line-height:1.5}
+html[data-screen="models"] .command-line{
+ display:flex;align-items:center;gap:12px;min-width:0;border-radius:var(--ui-radius-md);
+ padding:10px 10px 10px 16px;background:var(--ui-bg);border:1px solid var(--ui-input)
+}
+html[data-screen="models"] .command-line code{font-size:15px;line-height:1.65;flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+html[data-screen="models"] .command-line button{flex:none;font-size:15px;padding:0 13px;gap:7px;border:1px solid var(--ui-control);background:var(--ui-surface)}
+html[data-screen="models"] .command-line svg{width:17px;height:17px}
+html[data-screen="models"] .relationships{display:grid;align-content:start;min-width:0}
+html[data-screen="models"] .relationships details{min-width:0;border-bottom:1px solid var(--ui-input)}
+html[data-screen="models"] .relationships details:first-child{border-top:1px solid var(--ui-input)}
+html[data-screen="models"] .relationships summary{padding:0 8px 0 0;gap:10px;min-height:46px;font-size:15px;font-weight:550}
+html[data-screen="models"] .relationships summary>svg:first-child{color:var(--ui-muted);width:18px;height:18px}
+html[data-screen="models"] .relationships summary .chev{margin-left:auto;color:var(--ui-muted)}
+html[data-screen="models"] .workflows{display:flex;flex-wrap:wrap;gap:6px;padding:5px 0 15px}
+html[data-screen="models"] .workflow{min-width:0;overflow-wrap:anywhere;white-space:normal;font:14px/1.5 var(--ui-font-mono);color:var(--ui-accent);border:1px solid var(--ui-input);border-radius:6px;padding:4px 8px;background:var(--ui-surface-2)}
+html[data-screen="models"] .file-list{padding-bottom:12px}
+html[data-screen="models"] .file-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;padding:9px 0;border-top:1px solid var(--ui-border)}
+html[data-screen="models"] .file-list code{font-size:14px;line-height:1.6;min-width:0;overflow-wrap:anywhere;color:var(--ui-accent)}
+html[data-screen="models"] .file-list .file-state{font-size:14px;color:var(--ui-muted);white-space:nowrap}
+html[data-screen="models"] .uses{font-size:15px;line-height:1.7;color:var(--ui-muted);margin:3px 0;max-width:72ch}
+html[data-screen="models"] .uses strong{color:var(--ui-accent);font-weight:550}
+html[data-screen="models"] .progress{height:3px;position:absolute;left:0;bottom:0;width:100%;background:var(--ui-surface-2);pointer-events:none}
+html[data-screen="models"] .progress i{display:block;height:100%;background:var(--ui-progress);border-right:1px solid var(--ui-accent)}
+html[data-screen="models"] .empty{display:grid;justify-items:center;gap:18px;padding:100px 16px;color:var(--ui-muted);text-align:center}
+html[data-screen="models"] .empty>svg{width:34px;height:34px}
+html[data-screen="models"] .empty h2{font-size:20px;color:var(--ui-ink)}
+html[data-screen="models"] #menu .dev-links{padding-top:0}
+html[data-screen="models"] #menu .dev-links button{padding-left:12px}
+html[data-screen="models"] #menu .dev{justify-content:space-between}
+html[data-screen="models"] #menu .system{margin-top:0}
+html[data-screen="models"] #menu .destinations button[aria-current=page]{color:var(--ui-accent-ink);background:var(--ui-accent);font-weight:700}
+html[data-screen="models"] #menu .destinations button[aria-current=page] svg{color:inherit}
+html[data-screen="models"] #family-options{display:grid;gap:5px}
+html[data-screen="models"] #family-options .total{margin-left:auto}
+html[data-screen="models"] .copy-fallback{min-height:112px;font-family:var(--ui-font-mono);font-size:16px;word-break:break-all}
+html[data-screen="models"] #retry-copy{justify-content:center}
+@media(hover:hover){html[data-screen="models"] .entry:hover{background:var(--ui-surface)}
+html[data-screen="models"] .entry:hover .identity>svg{color:var(--ui-accent)}
+html[data-screen="models"] .entry:hover .detail-toggle{color:var(--ui-ink)}}
+@media(max-width:1500px){html[data-screen="models"] .workspace{--columns:minmax(0,1fr) 106px 140px 68px 120px 42px;--gutter:28px}
+html[data-screen="models"] .record, html[data-screen="models"] .column-labels{column-gap:8px}
+html[data-screen="models"] .identity{gap:10px;padding-left:8px}
+html[data-screen="models"] .identity h3{font-size:16px}
+html[data-screen="models"] .details{padding-left:38px;gap:24px}
+html[data-screen="models"] .index{padding-inline:18px}
+html[data-screen="models"] .index-nav button{padding-inline:11px;gap:8px}
+html[data-screen="models"] .directory-title{gap:10px}}
+@media(min-width:1024px) and (max-width:1359px){html[data-screen="models"] .workspace{grid-template-columns:208px minmax(0,1fr) auto;--gutter:20px;--columns:minmax(0,1fr) 82px 85px 46px 112px 40px}
+html[data-screen="models"] .index{padding:0 12px 22px}
+html[data-screen="models"] .index h1{font-size:26px}
+html[data-screen="models"] .index-nav button{grid-template-columns:20px minmax(0,1fr) auto;padding:0 8px;gap:7px;font-size:15px;min-height:48px}
+html[data-screen="models"] .index-nav button svg{width:18px;height:18px}
+html[data-screen="models"] .index-nav .total{font-size:14px}
+html[data-screen="models"] .engraving{margin:6px 4px 20px}
+html[data-screen="models"] .directory-title h2{font-size:25px}
+html[data-screen="models"] .directory-title .results-count{font-size:16px}
+html[data-screen="models"] .filters{gap:8px}
+html[data-screen="models"] .filters .select{width:133px}
+html[data-screen="models"] .select>svg{display:none}
+html[data-screen="models"] .filters select{padding-left:12px}
+html[data-screen="models"] .search{width:clamp(180px,20vw,280px)}
+html[data-screen="models"] .column-labels .ff-title{font-size:0}
+html[data-screen="models"] .column-labels .ff-title:after{content:"워크플로";font-size:14px}
+html[data-screen="models"] .record, html[data-screen="models"] .column-labels{column-gap:5px}
+html[data-screen="models"] .identity>svg{display:none}
+html[data-screen="models"] .identity{padding-left:6px}
+html[data-screen="models"] .details{padding-left:16px;grid-template-columns:minmax(0,1fr);gap:18px}
+html[data-screen="models"] .row-action button{font-size:15px;padding:0 7px;gap:5px}
+html[data-screen="models"] .readiness{font-size:15px;gap:6px}}
+@media(min-width:768px) and (max-width:1023px){html[data-screen="models"] .workspace{
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-rows:var(--ui-header-height) minmax(0,1fr);
+  --gutter:20px;--columns:minmax(0,1fr) 82px 75px 48px 110px 40px
+ }
+html[data-screen="models"] .index{display:none}
+html[data-screen="models"] .workspace>.top{grid-column:1;grid-row:1}
+html[data-screen="models"] .directory-title h2{font-size:25px}
+html[data-screen="models"] .directory-title .results-count{font-size:16px}
+html[data-screen="models"] .tools{grid-column:2;grid-row:1;gap:10px;padding-left:0}
+html[data-screen="models"] .scroll{grid-column:1/-1}
+html[data-screen="models"] .mobile-title{display:flex}
+html[data-screen="models"] .mobile-title h1{display:none}
+html[data-screen="models"] .phone-category{display:flex;min-height:42px;padding:0 10px;gap:7px;background:var(--ui-surface);border-color:var(--ui-control);max-width:140px}
+html[data-screen="models"] .phone-category>svg:first-child{display:none}
+html[data-screen="models"] .filters{gap:8px}
+html[data-screen="models"] .search{width:clamp(155px,22vw,225px)}
+html[data-screen="models"] .search input:not([type=checkbox]):not([type=range]){padding-left:34px}
+html[data-screen="models"] .search>svg{left:10px}
+html[data-screen="models"] .select{width:122px}
+html[data-screen="models"] .select>svg{display:none}
+html[data-screen="models"] .filters select{padding-left:10px}
+html[data-screen="models"] .record, html[data-screen="models"] .column-labels{column-gap:5px}
+html[data-screen="models"] .column-labels .ff-title{font-size:0}
+html[data-screen="models"] .column-labels .ff-title:after{content:"워크플로";font-size:14px}
+html[data-screen="models"] .identity>svg{display:none}
+html[data-screen="models"] .identity{padding-left:6px}
+html[data-screen="models"] .identity h3{font-size:16px}
+html[data-screen="models"] .details{padding-left:16px;grid-template-columns:minmax(0,1fr);gap:18px}
+html[data-screen="models"] .row-action button{font-size:14px;padding:0 5px;gap:5px}
+html[data-screen="models"] .row-action svg{width:16px;height:16px}
+html[data-screen="models"] .rail .system .hardware{justify-content:center;width:100%;min-height:40px}
+html[data-screen="models"] .rail .dev-links button{padding:6px;justify-content:center}
+html[data-screen="models"] .rail .dev-links button span{display:none}
+html[data-screen="models"] .rail .dev-links button svg{display:block}
+html[data-screen="models"] .rail .dev .switch{flex:none}}
+@media(min-width:1024px){html[data-screen="models"] .rail .dev-links button svg{display:none}}
+@media(max-width:767px){html[data-screen="models"] .workspace{display:flex;min-height:0;min-width:0;--gutter:16px}
+html[data-screen="models"] .workspace>.top{padding:0 var(--ui-gutter)}
+html[data-screen="models"] .index, html[data-screen="models"] .directory-title, html[data-screen="models"] .column-labels{display:none}
+html[data-screen="models"] .directory{display:block;flex:1;min-height:0;min-width:0;overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:12px}
+html[data-screen="models"] .tools{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;padding:15px var(--gutter);min-width:0}
+html[data-screen="models"] .mobile-title{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+html[data-screen="models"] .mobile-title h1{font-size:27px;line-height:34px;letter-spacing:-.055em;font-weight:730;white-space:nowrap}
+html[data-screen="models"] .phone-category{display:flex;align-items:center;gap:8px;min-height:44px;border-radius:var(--ui-radius-md);padding:0 12px;max-width:61%;font-size:16px;background:var(--ui-surface);border-color:var(--ui-control)}
+html[data-screen="models"] .phone-category span{min-width:0;overflow-wrap:anywhere;white-space:normal}
+html[data-screen="models"] .phone-category>svg:first-child{width:18px;height:18px;color:var(--ui-muted)}
+html[data-screen="models"] .phone-category .chev{color:var(--ui-muted)}
+html[data-screen="models"] .filters{display:grid;grid-template-columns:minmax(0,1fr) 122px;gap:8px;width:100%;min-width:0}
+html[data-screen="models"] .search{width:100%;min-width:0}
+html[data-screen="models"] .search input:not([type=checkbox]):not([type=range]){padding-left:37px;padding-right:44px;height:46px;font-size:16px;border-radius:var(--ui-radius-md)}
+html[data-screen="models"] .search>svg{left:11px;width:18px;height:18px}
+html[data-screen="models"] .search .clear{min-height:44px;min-width:44px;width:44px;right:1px}
+html[data-screen="models"] .filters .select{width:100%}
+html[data-screen="models"] .filters .select>svg{display:none}
+html[data-screen="models"] .filters select{height:46px;font-size:16px;padding-left:12px;padding-right:30px;background-position:right 9px center;border-radius:var(--ui-radius-md)}
+html[data-screen="models"] .scroll{overflow:visible;min-height:auto;padding:0 var(--gutter) 25px}
+html[data-screen="models"] .category+.category{margin-top:28px}
+html[data-screen="models"] .category-heading{min-height:48px;padding:4px 0 10px;gap:9px;border-color:var(--ui-control)}
+html[data-screen="models"] .category-heading h2{font-size:22px;letter-spacing:-.045em}
+html[data-screen="models"] .category-heading .number{font-size:16px}
+html[data-screen="models"] .category-heading svg{width:20px;height:20px}
+html[data-screen="models"] .entry{scroll-margin-top:12px;min-width:0}
+html[data-screen="models"] .record{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"name status" "detail action";
+  align-items:start;gap:10px;min-height:0;padding:15px 0 13px
+ }
+html[data-screen="models"] .identity{grid-area:name;padding:0;min-width:0}
+html[data-screen="models"] .identity h3{font-size:17px;line-height:1.43;font-weight:650;min-width:0;overflow-wrap:anywhere}
+html[data-screen="models"] .identity .badge{font-size:14px;margin-left:0;margin-top:4px;display:table}
+html[data-screen="models"] .identity>svg, html[data-screen="models"] .quantity{display:none}
+html[data-screen="models"] .readiness{grid-area:status;justify-self:end;align-self:start;font-size:16px;gap:7px;min-height:24px;max-width:105px;white-space:normal}
+html[data-screen="models"] .readiness .status-text{word-break:keep-all;overflow-wrap:anywhere}
+html[data-screen="models"] .dot{width:8px;height:8px}
+html[data-screen="models"] .row-action{grid-area:action;justify-self:end;align-self:center;min-width:0}
+html[data-screen="models"] .row-action button{min-width:119px;width:auto;min-height:44px;font-size:16px;padding:0 13px;gap:7px;border-radius:10px}
+html[data-screen="models"] .row-action svg{width:19px;height:19px}
+html[data-screen="models"] .row-action .cancel{font-size:15px;padding:0 10px}
+html[data-screen="models"] .detail-toggle.icon{
+  grid-area:detail;width:auto;min-width:0;padding:0 5px 0 0;
+  min-height:44px;justify-self:start;align-self:center;display:flex;
+  gap:7px;font-size:16px;justify-content:flex-start
+ }
+html[data-screen="models"] .detail-toggle span{display:inline}
+html[data-screen="models"] .detail-toggle svg{width:17px;height:17px}
+html[data-screen="models"] .detail-toggle[aria-expanded=true]{background:transparent}
+html[data-screen="models"] .entry:has(.detail-toggle[aria-expanded=true]){
+  background:var(--ui-surface);margin-inline:-16px;padding-inline:16px
+ }
+html[data-screen="models"] .entry:has(.detail-toggle[aria-expanded=true]):before{height:100%;width:2px}
+html[data-screen="models"] .details{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:2px 0 16px}
+html[data-screen="models"] .detail-label, html[data-screen="models"] .relationships summary, html[data-screen="models"] .uses{font-size:16px}
+html[data-screen="models"] .command-line{flex-wrap:wrap;gap:10px;padding:12px}
+html[data-screen="models"] .command-line code, html[data-screen="models"] .model-list li .command-line code{font-size:16px;line-height:1.55;flex:1 0 100%;max-width:100%;overflow-wrap:anywhere}
+html[data-screen="models"] .command-line button{margin-left:auto;min-height:44px;font-size:16px;padding:0 16px}
+html[data-screen="models"] .relationships summary{min-height:48px;padding-right:3px;gap:8px}
+html[data-screen="models"] .relationships summary>svg:first-child{width:19px;height:19px}
+html[data-screen="models"] .file-list li{grid-template-columns:minmax(0,1fr);gap:4px}
+html[data-screen="models"] .file-list li code, html[data-screen="models"] .model-list .file-list li code{font-size:16px}
+html[data-screen="models"] .file-list .file-state{font-size:16px}
+html[data-screen="models"] .workflow{font-size:16px}
+html[data-screen="models"] .empty{padding:58px 0}
+html[data-screen="models"] .progress{left:16px;width:calc(100% - 32px)}
+html[data-screen="models"] #menu .dev-links button{font-size:16px}}
+@media(max-width:359px){html[data-screen="models"] .mobile-title h1{font-size:25px}
+html[data-screen="models"] .phone-category{gap:6px;padding-inline:10px}
+html[data-screen="models"] .phone-category>svg:first-child{display:none}
+html[data-screen="models"] .filters{grid-template-columns:minmax(0,1fr) 113px}
+html[data-screen="models"] .filters select{padding-left:9px;padding-right:28px}
+html[data-screen="models"] .record{column-gap:8px}
+html[data-screen="models"] .row-action button{min-width:110px;padding-inline:10px}
+html[data-screen="models"] .identity h3{font-size:16px}
+html[data-screen="models"] .detail-toggle.icon{gap:5px}
+html[data-screen="models"] .bottom button{font-size:13px}}

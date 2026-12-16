@@ -1,0 +1,389 @@
+html[data-screen="gallery"] .workspace{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-inspector-width);min-height:0;min-width:0}
+html[data-screen="gallery"] .browser, html[data-screen="gallery"] .composer{min-height:0;min-width:0;display:flex;flex-direction:column}
+html[data-screen="gallery"] .browser{background:var(--ui-bg)}
+html[data-screen="gallery"] .gallery-tools{display:flex;align-items:center;gap:24px;padding:0 var(--ui-gutter);min-height:var(--ui-header-height);flex:none}
+html[data-screen="gallery"] .gallery-heading{flex:none}
+html[data-screen="gallery"] .gallery-heading h1{font-weight:650}
+@media(min-width:1200px){html[data-screen="gallery"] .gallery-tools .search-area{margin-left:auto;max-width:580px}
+html[data-screen="gallery"] .gallery-tools .density{margin-left:0}}
+html[data-screen="gallery"] .gallery-heading{display:flex;align-items:baseline;gap:10px}
+html[data-screen="gallery"] .gallery-heading output{font-size:15px;color:var(--ui-muted);font-weight:500}
+html[data-screen="gallery"] .search-area{position:relative;flex:1;max-width:600px;min-width:0}
+html[data-screen="gallery"] .search-line{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:40px;padding:3px 5px 3px 12px;border:1px solid var(--ui-control-border);border-radius:var(--ui-radius-md);background:var(--ui-surface)}
+html[data-screen="gallery"] .search-line:focus-within{border-color:var(--ui-accent);outline:2px solid var(--ui-focus);outline-offset:1px}
+html[data-screen="gallery"] .search-line>.icon{color:var(--ui-muted);margin-right:3px}
+html[data-screen="gallery"] .search-line input{flex:1;min-width:100px;width:auto;padding:0 3px;height:32px;background:transparent;border:0;box-shadow:none;outline:none}
+html[data-screen="gallery"] .search-line input:focus{outline:none}
+html[data-screen="gallery"] .search-line input::-webkit-search-cancel-button{appearance:none}
+html[data-screen="gallery"] .search-line .icon-button{min-height:32px;width:32px}
+html[data-screen="gallery"] .chip{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:3px 7px;background:var(--ui-surface-2);font-size:14px}
+html[data-screen="gallery"] .chip .icon{width:14px;height:14px}
+html[data-screen="gallery"] #tag-suggestions{position:absolute;z-index:6;left:0;right:0;top:calc(100% + 6px);padding:6px;list-style:none;box-shadow:0 16px 36px #0008;max-height:32dvh;overflow:auto}
+html[data-screen="gallery"] #tag-suggestions li{display:flex;align-items:center;gap:10px;min-height:var(--ui-compact-target);padding:5px 10px;border-radius:var(--ui-radius-sm);cursor:pointer}
+html[data-screen="gallery"] #tag-suggestions li[aria-selected=true]{background:var(--ui-surface-2)}
+html[data-screen="gallery"] .density{margin-left:auto;display:flex;align-items:center;gap:3px}
+html[data-screen="gallery"] .density button[aria-pressed=true]{color:var(--ui-ink);background:var(--ui-surface-2)}
+html[data-screen="gallery"] .gallery-scroll{flex:1;padding:0 var(--ui-gutter) var(--ui-gutter)}
+html[data-screen="gallery"] #artwork{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:start}
+html[data-screen="gallery"] #artwork.compact{grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+html[data-screen="gallery"] .thumb{position:relative;display:block;aspect-ratio:1;width:100%;padding:0;overflow:hidden;border-radius:var(--ui-radius-md);background:var(--ui-surface);isolation:isolate}
+html[data-screen="gallery"] .thumb>.art{display:block;width:100%;height:100%}
+html[data-screen="gallery"] .thumb:after{content:"";position:absolute;inset:0;border:1px solid rgb(255 255 255/.08);border-radius:inherit;pointer-events:none}
+html[data-screen="gallery"] .thumb:hover:after{border-color:rgb(255 255 255/.62)}
+html[data-screen="gallery"] .thumb[aria-pressed=true]{outline:2px solid var(--ui-ink);outline-offset:2px}
+html[data-screen="gallery"] .thumb:focus-visible{outline:2px solid var(--ui-ink);outline-offset:3px}
+html[data-screen="gallery"] .provenance{position:absolute;bottom:9px;left:9px;display:flex;gap:6px;align-items:center;background:rgb(10 10 10/.86);color:var(--ui-ink);font-size:13px;line-height:19px;padding:4px 8px;border-radius:var(--ui-radius-sm);opacity:0;pointer-events:none}
+html[data-screen="gallery"] .provenance svg{width:14px;height:14px}
+html[data-screen="gallery"] .thumb:hover .provenance, html[data-screen="gallery"] .thumb:focus-visible .provenance{opacity:1}
+html[data-screen="gallery"] #empty{display:grid;place-items:center;gap:15px;padding-top:100px}
+html[data-screen="gallery"] #empty>svg{width:36px;height:36px;color:var(--ui-muted)}
+html[data-screen="gallery"] .composer{border-left:1px solid var(--ui-border);background:var(--ui-surface)}
+html[data-screen="gallery"] .composer-scroll{flex:1;padding:22px 22px 16px}
+@media(min-width:768px){html[data-screen="gallery"] .composer{--ui-gutter:22px}
+html[data-screen="gallery"] .composer .composer-title{font-size:25px;line-height:34px;font-weight:650;margin-bottom:16px}
+html[data-screen="gallery"] .composer .mode{background:var(--ui-bg);border-radius:var(--ui-radius-md)}
+html[data-screen="gallery"] .composer .mode button{font-size:16px;font-weight:600;min-height:40px}
+html[data-screen="gallery"] .composer .mode button[aria-checked=true]{background:var(--ui-accent);color:var(--ui-on-accent);box-shadow:none;font-weight:700}
+html[data-screen="gallery"] .composer .engines button[aria-checked=true]{background:var(--ui-accent);color:var(--ui-on-accent);box-shadow:none;font-weight:650}
+html[data-screen="gallery"] .composer .engines button{font-size:15px}
+html[data-screen="gallery"] .composer .field>label, html[data-screen="gallery"] .composer .label, html[data-screen="gallery"] .composer .prompt-area label{font-size:16px;font-weight:600}
+html[data-screen="gallery"] .composer .prompt-area{margin-top:17px}
+html[data-screen="gallery"] .composer #prompt{background:var(--ui-bg);border-radius:var(--ui-radius-md);height:128px;font-size:16px}
+html[data-screen="gallery"] .composer .attachments button{min-height:36px;border-radius:var(--ui-radius-sm)}
+html[data-screen="gallery"] .composer .disclosure>summary{font-size:16px;font-weight:550}
+html[data-screen="gallery"] .composer .summary-meta{font-size:14px}
+html[data-screen="gallery"] .composer .output-head h3{font-size:19px;line-height:26px;font-weight:650}
+html[data-screen="gallery"] .composer .stepper{border-radius:var(--ui-radius-sm)}
+html[data-screen="gallery"] .composer .stepper input{font-size:16px}
+html[data-screen="gallery"] .composer .ratios button{min-height:54px}
+html[data-screen="gallery"] .composer #generate{min-height:50px;font-size:17px;font-weight:650}
+html[data-screen="gallery"] .composer #blocker{font-size:14px;line-height:21px;gap:8px}
+html[data-screen="gallery"] .composer .generate-dock{padding:12px 22px 20px;gap:8px}
+html[data-screen="gallery"] .composer .composer-scroll>section+section{margin-top:18px;padding-top:16px}
+html[data-screen="gallery"] .composer #tuning{margin-top:18px;padding-top:4px}
+html[data-screen="gallery"] .gallery-tools .search-line{border-radius:var(--ui-radius-sm);min-height:42px}
+html[data-screen="gallery"] .gallery-tools .search-line input{font-size:14px}
+html[data-screen="gallery"] .gallery-tools .density button{width:40px;min-height:40px;border-radius:var(--ui-radius-sm)}
+html[data-screen="gallery"] .gallery-tools .density button[aria-pressed=true]{background:var(--ui-surface-2);color:var(--ui-ink)}
+html[data-screen="gallery"] .gallery-tools .density svg.icon{width:20px;height:20px}
+html[data-screen="gallery"] .provenance{font-size:14px}}
+@media(min-width:768px) and (max-width:1279px){html[data-screen="gallery"] .composer{--ui-gutter:16px}
+html[data-screen="gallery"] .composer .composer-scroll{padding-inline:16px}
+html[data-screen="gallery"] .composer .generate-dock{padding-inline:16px}
+html[data-screen="gallery"] .composer .mode button{font-size:15px;gap:5px}
+html[data-screen="gallery"] .composer .engines button{font-size:14px}
+html[data-screen="gallery"] .composer .attachments{gap:5px}
+html[data-screen="gallery"] .composer .attachments button{padding-inline:7px}
+html[data-screen="gallery"] .gallery-tools{padding-block:12px}}
+@media(min-width:768px) and (max-width:1199px){html[data-screen="gallery"] .gallery-tools{min-height:0;padding-bottom:15px}}
+@media(max-width:767px){html[data-screen="gallery"] .gallery-tools{min-height:0}
+html[data-screen="gallery"] .composer-scroll{padding-inline:var(--ui-gutter)}}
+html[data-screen="gallery"] .composer-scroll>section+section{margin-top:24px;padding-top:20px;border-top:1px solid var(--ui-border)}
+html[data-screen="gallery"] .composer-title{margin-bottom:16px}
+html[data-screen="gallery"] .mode, html[data-screen="gallery"] .engines{display:grid;gap:4px}
+html[data-screen="gallery"] .mode{grid-template-columns:1fr 1fr;background:var(--ui-bg);padding:4px;border-radius:var(--ui-radius-md);border:1px solid var(--ui-border)}
+html[data-screen="gallery"] .mode button, html[data-screen="gallery"] .engines button{padding:5px 3px;color:var(--ui-muted);white-space:nowrap}
+html[data-screen="gallery"] .mode button[aria-checked=true], html[data-screen="gallery"] .engines button[aria-checked=true]{color:var(--ui-ink);background:var(--ui-surface-2);font-weight:600;box-shadow:inset 0 0 0 1px var(--ui-input)}
+html[data-screen="gallery"] .mode button:disabled, html[data-screen="gallery"] .engines button:disabled{color:var(--ui-muted)}
+html[data-screen="gallery"] .mode svg{width:17px;height:17px}
+html[data-screen="gallery"] .engines{grid-template-columns:.8fr 1.15fr 1.1fr}
+html[data-screen="gallery"] .engines button{font-size:14px}
+html[data-screen="gallery"] .engines button[aria-checked=true]{box-shadow:inset 0 0 0 1px var(--ui-control-border)}
+html[data-screen="gallery"] .engine-field{margin-top:16px}
+html[data-screen="gallery"] .prompt-area{margin-top:20px}
+html[data-screen="gallery"] .prompt-area label, html[data-screen="gallery"] .expanded label{font-weight:600}
+html[data-screen="gallery"] #prompt{height:132px;min-height:100px;padding:12px 14px;font-size:16px;line-height:25px}
+html[data-screen="gallery"] .attachments{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:10px}
+html[data-screen="gallery"] .attachments button{padding:5px 10px;gap:6px;border:1px solid var(--ui-control-border);font-size:14px}
+html[data-screen="gallery"] .attachments svg{width:16px;height:16px}
+html[data-screen="gallery"] #expansion{margin-top:10px}
+html[data-screen="gallery"] .disclosure>summary{gap:9px;font-weight:500;padding:7px 0;min-height:40px}
+html[data-screen="gallery"] .disclosure>summary>.icon:first-child{color:var(--ui-muted)}
+html[data-screen="gallery"] .disclosure>summary:hover{color:var(--ui-ink)}
+html[data-screen="gallery"] .disclosure>summary:hover .chevron{color:var(--ui-ink)}
+html[data-screen="gallery"] .disclosure>summary .chevron{margin-left:0;width:16px;height:16px}
+html[data-screen="gallery"] .summary-meta{margin-left:auto;color:var(--ui-muted);font-size:var(--ui-meta-size);font-weight:400}
+html[data-screen="gallery"] .expanded{padding:10px 0 12px;display:grid;gap:14px}
+html[data-screen="gallery"] .expanded textarea{height:94px;padding:10px 12px}
+html[data-screen="gallery"] .warning{display:flex;gap:8px;align-items:flex-start;color:var(--ui-error);font-size:var(--ui-meta-size);line-height:var(--ui-meta-height)}
+html[data-screen="gallery"] .warning svg{width:16px;height:16px;margin-top:2px}
+html[data-screen="gallery"] .inline-link{min-height:var(--ui-compact-target);padding:4px 0;justify-content:flex-start;color:var(--ui-error);text-align:left;font-size:var(--ui-meta-size);text-decoration:underline;text-underline-offset:4px}
+html[data-screen="gallery"] .output-head{margin-bottom:14px}
+html[data-screen="gallery"] .output-head>.row{gap:9px}
+html[data-screen="gallery"] .output-head .icon{width:19px;color:var(--ui-muted)}
+html[data-screen="gallery"] #size-readout{font-size:13px;color:var(--ui-muted);white-space:nowrap}
+html[data-screen="gallery"] .ratios{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:9px}
+html[data-screen="gallery"] .ratios button{flex-direction:column;gap:5px;min-height:57px;padding:6px 1px;font-size:14px;line-height:18px;border:1px solid var(--ui-control-border);background:var(--ui-bg);border-radius:var(--ui-radius-sm);color:var(--ui-accent)}
+html[data-screen="gallery"] .ratios button[aria-pressed=true], html[data-screen="gallery"] .ratios button[aria-pressed=true]:hover{background:var(--ui-accent);color:var(--ui-on-accent);border-color:var(--ui-accent);font-weight:600}
+html[data-screen="gallery"] .ratio-icon{height:18px;display:grid;place-items:center}
+html[data-screen="gallery"] .ratio-icon i{display:block;border:1.5px solid currentColor;border-radius:2px}
+html[data-screen="gallery"] #ratio-extra{margin-top:4px}
+html[data-screen="gallery"] #ratio-extra summary{min-height:34px;font-size:14px;color:var(--ui-muted)}
+html[data-screen="gallery"] #ratio-extra[open] summary, html[data-screen="gallery"] .disclosure[open] summary{color:var(--ui-ink)}
+html[data-screen="gallery"] #random[aria-pressed=true]{background:var(--ui-accent);color:var(--ui-on-accent)}
+html[data-screen="gallery"] #random{white-space:nowrap}
+html[data-screen="gallery"] .output-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+html[data-screen="gallery"] .stepper{display:grid;grid-template-columns:var(--ui-compact-target) minmax(0,1fr) var(--ui-compact-target);align-items:center;background:var(--ui-bg);border:1px solid var(--ui-control-border);border-radius:var(--ui-radius-md);overflow:hidden}
+html[data-screen="gallery"] .stepper input{background:transparent;height:calc(var(--ui-compact-target) - 2px);text-align:center;padding:0;border:none;box-shadow:none;border-radius:0}
+html[data-screen="gallery"] .stepper:focus-within{outline:2px solid var(--ui-focus);outline-offset:1px;border-color:var(--ui-accent)}
+html[data-screen="gallery"] .stepper input:focus{outline:none}
+html[data-screen="gallery"] .stepper button{min-height:calc(var(--ui-compact-target) - 2px);padding:0;color:var(--ui-accent);border-radius:0}
+html[data-screen="gallery"] .stepper button:focus-visible{outline-offset:-3px}
+html[data-screen="gallery"] .stepper button:disabled{color:var(--ui-muted)}
+html[data-screen="gallery"] .stepper button svg{width:16px;height:16px}
+html[data-screen="gallery"] #tuning{padding-top:6px;margin-top:22px}
+html[data-screen="gallery"] #sampling>details{border-top:1px solid var(--ui-border)}
+html[data-screen="gallery"] #sampling>details>summary{min-height:48px}
+html[data-screen="gallery"] #sampling>details .expanded{padding-top:6px}
+html[data-screen="gallery"] #sampling>details .check{min-height:44px}
+html[data-screen="gallery"] #sampling>details .check input{width:21px;height:21px}
+html[data-screen="gallery"] #sampling .expanded .field>label, html[data-screen="gallery"] .engine-field>.label, html[data-screen="gallery"] .output-fields label{font-weight:600}
+html[data-screen="gallery"] #sampling .expanded .pair{align-items:start}
+html[data-screen="gallery"] #sampling .expanded .pair:last-child{padding-bottom:2px}
+html[data-screen="gallery"] #sampling .expanded .pair:has(#shift){grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-screen="gallery"] #sampling .expanded input, html[data-screen="gallery"] #sampling .expanded select{min-width:0}
+html[data-screen="gallery"] #sampling-meta{white-space:nowrap}
+html[data-screen="gallery"] #tuning>details>summary{min-height:48px}
+html[data-screen="gallery"] #tuning .expanded{padding-bottom:18px}
+html[data-screen="gallery"] #tuning .check{font-weight:500}
+html[data-screen="gallery"] #tuning select{padding-left:9px;padding-right:25px;background-position:right 5px center;font-size:14px}
+html[data-screen="gallery"] .turbo-line{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+html[data-screen="gallery"] .turbo-line small{overflow-wrap:anywhere}
+html[data-screen="gallery"] .generate-dock{flex:none;padding:12px var(--ui-gutter) 20px;border-top:1px solid var(--ui-border);background:var(--ui-surface);display:grid;gap:9px}
+html[data-screen="gallery"] #blocker{padding:4px 0;min-height:32px;color:var(--ui-error);font-size:14px;justify-content:flex-start;text-align:left}
+html[data-screen="gallery"] #blocker:hover{background:transparent;text-decoration:underline;text-underline-offset:4px;color:var(--ui-ink)}
+html[data-screen="gallery"] #blocker .icon{width:17px;height:17px}
+html[data-screen="gallery"] #blocker .external{margin-left:auto}
+html[data-screen="gallery"] #generate{width:100%;min-height:46px;font-size:16px}
+html[data-screen="gallery"] #generate .icon{width:17px;height:17px}
+html[data-screen="gallery"] #preview{width:min(720px,calc(100% - 48px));max-height:94dvh}
+html[data-screen="gallery"] #preview .art{display:block;width:100%;max-height:68dvh;aspect-ratio:1;background:var(--ui-bg)}
+html[data-screen="gallery"] #preview .dialog-body{padding-top:14px}
+html[data-screen="gallery"] #image-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+html[data-screen="gallery"] #image-tags button{background:var(--ui-surface-2);border:1px solid var(--ui-input);font-size:14px}
+html[data-screen="gallery"] #sketchCanvas{width:100%;aspect-ratio:1;display:block;background:white;border-radius:var(--ui-radius-sm);touch-action:none;cursor:crosshair}
+html[data-screen="gallery"] #sketch-dialog .row{flex-wrap:wrap}
+html[data-screen="gallery"] #sketch-thumb{width:30px;height:30px;background:white;border-radius:4px}
+html[data-screen="gallery"] #menu-dialog .hardware{display:flex;white-space:normal;margin:12px 0}
+html[data-screen="gallery"] #menu-dialog .dev{width:100%}
+html[data-screen="gallery"] #menu-dialog [aria-current=page]{background:var(--ui-surface-2)}
+html[data-screen="gallery"] #destination .dialog-body{display:grid;gap:15px}
+html[data-screen="gallery"] #destination .dialog-body:empty{display:none}
+html[data-screen="gallery"] #destination .dialog-body button{width:100%}
+html[data-screen="gallery"] #back{padding-left:0}
+@media(min-width:1501px) and (min-height:1000px){html[data-screen="gallery"] .composer-scroll{padding-top:24px}
+html[data-screen="gallery"] .composer-title{margin-bottom:18px}
+html[data-screen="gallery"] #prompt{height:142px}}
+@media(max-width:1500px){html[data-screen="gallery"] #artwork{grid-template-columns:repeat(4,minmax(0,1fr))}
+html[data-screen="gallery"] #artwork.compact{grid-template-columns:repeat(6,minmax(0,1fr))}
+html[data-screen="gallery"] .gallery-tools{gap:18px}
+html[data-screen="gallery"] .attachments button{padding-inline:8px}}
+@media(min-width:768px) and (max-width:1199px){html[data-screen="gallery"] #artwork{grid-template-columns:repeat(3,minmax(0,1fr))}
+html[data-screen="gallery"] #artwork.compact{grid-template-columns:repeat(4,minmax(0,1fr))}
+html[data-screen="gallery"] .gallery-tools{flex-wrap:wrap;gap:12px}
+html[data-screen="gallery"] .gallery-heading{order:1}
+html[data-screen="gallery"] .density{order:2}
+html[data-screen="gallery"] .search-area{order:3;flex-basis:100%;max-width:none}}
+@media(min-width:768px) and (max-width:930px){html[data-screen="gallery"] #artwork{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-screen="gallery"] #artwork.compact{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:767px){html[data-screen="gallery"] .workspace{display:block;position:relative}
+html[data-screen="gallery"] .browser, html[data-screen="gallery"] .composer{height:100%;width:100%}
+html[data-screen="gallery"] .composer{display:none;border:0;background:var(--ui-bg)}
+html[data-screen="gallery"].creating .browser{display:none}
+html[data-screen="gallery"].creating .composer{display:flex}
+html[data-screen="gallery"] .mobile-compose-head{display:flex;align-items:center;gap:9px;margin:0 0 16px}
+html[data-screen="gallery"] .mobile-compose-head #back{width:44px;min-height:44px;padding:0;margin-left:-7px;color:var(--ui-ink)}
+html[data-screen="gallery"] .mobile-compose-head #back svg{width:21px;height:21px}
+html[data-screen="gallery"] #create-heading{font-size:25px;line-height:32px;font-weight:700;margin-left:-5px}
+html[data-screen="gallery"] .browser{--gallery-inset:16px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0 var(--gallery-inset)}
+html[data-screen="gallery"] .gallery-tools{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;padding:15px 0 13px;min-width:0}
+html[data-screen="gallery"] .density{display:none}
+html[data-screen="gallery"] .gallery-heading{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+html[data-screen="gallery"] .gallery-help{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
+html[data-screen="gallery"] .search-area{flex:1;min-width:0;max-width:none;z-index:2}
+html[data-screen="gallery"] .search-line{min-height:48px;padding:0 9px 0 12px;gap:5px;border-color:var(--ui-control);border-radius:var(--ui-radius-md);background:var(--ui-surface)}
+html[data-screen="gallery"] .search-line>.icon{width:19px;height:19px;margin-right:0}
+html[data-screen="gallery"] .search-line input{height:46px;min-height:44px;min-width:0;flex:1 1 90px;font-size:16px;padding:0 2px;letter-spacing:-.015em}
+html[data-screen="gallery"] .search-line input:focus-visible{outline:0}
+html[data-screen="gallery"] .search-line:focus-within{outline-offset:2px}
+html[data-screen="gallery"] .search-line .icon-button{width:44px;min-height:44px;margin-right:-7px}
+html[data-screen="gallery"] .search-line .chip{min-height:44px;max-width:100%;font-size:16px;white-space:normal;overflow-wrap:anywhere}
+html[data-screen="gallery"] #tag-suggestions{max-height:30dvh;border-radius:var(--ui-radius-md)}
+html[data-screen="gallery"] #tag-suggestions li{min-height:44px}
+html[data-screen="gallery"] #mobile-density{display:inline-flex;width:48px;min-width:48px;min-height:48px;padding:0;border:1px solid var(--ui-control);color:var(--ui-ink);background:var(--ui-surface);border-radius:var(--ui-radius-md)}
+html[data-screen="gallery"] #mobile-density svg{width:20px;height:20px}
+html[data-screen="gallery"] #mobile-density[aria-pressed=true]{background:var(--ui-surface-2);border-color:var(--ui-accent)}
+html[data-screen="gallery"] .gallery-scroll{min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:4px 4px 14px;margin:0 -4px;scroll-padding:4px}
+html[data-screen="gallery"] .gallery-scroll::-webkit-scrollbar{display:none}
+html[data-screen="gallery"] #artwork{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html[data-screen="gallery"] #artwork.compact{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html[data-screen="gallery"] .thumb{aspect-ratio:1;border-radius:10px;min-width:0}
+html[data-screen="gallery"] #artwork.compact .thumb{border-radius:8px}
+html[data-screen="gallery"] .thumb:focus-visible{outline-offset:2px}
+html[data-screen="gallery"] .provenance, html[data-screen="gallery"] .thumb:hover .provenance{display:none}
+html[data-screen="gallery"] .create-dock{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;flex:none;min-width:0;padding:7px 0 13px;background:var(--ui-bg);border-top:1px solid var(--ui-border)}
+html[data-screen="gallery"] .quick-settings{display:grid;flex:0 0 100%;min-width:0;grid-template-columns:1fr .92fr 1.18fr;align-items:stretch}
+html[data-screen="gallery"] .quick-settings button{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;min-width:0;min-height:56px;padding:5px 2px;border:0;background:transparent;border-radius:var(--ui-radius-sm);font-size:16px;font-weight:600;line-height:1.35;white-space:nowrap}
+html[data-screen="gallery"] .quick-settings button+button:before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:1px;background:var(--ui-input)}
+html[data-screen="gallery"] .quick-settings button:focus-visible{outline-offset:-2px}
+html[data-screen="gallery"] .quick-settings button:active:not(:disabled){background:var(--ui-surface-2)}
+html[data-screen="gallery"] .quick-settings .setting-name{letter-spacing:-.035em}
+html[data-screen="gallery"] .quick-settings .setting-value{display:block;max-width:100%;font-size:14px;font-weight:450;color:var(--ui-muted);line-height:1.4;white-space:normal;overflow-wrap:anywhere;letter-spacing:-.025em}
+html[data-screen="gallery"] .create-dock .mono{color:var(--ui-muted);font-size:15px;font-weight:400;line-height:22px;white-space:nowrap;word-break:normal}
+html[data-screen="gallery"] #create{flex:1;min-width:0;min-height:51px;font-size:17px;font-weight:700;border-radius:var(--ui-radius-md)}
+html[data-screen="gallery"] #create svg{width:20px;height:20px}
+html[data-screen="gallery"] #empty{padding:50px 0 24px}
+html[data-screen="gallery"] #empty h3{font-size:20px}
+html[data-screen="gallery"] .composer details{scroll-margin-top:10px}
+html[data-screen="gallery"] .composer-scroll{padding:12px var(--ui-gutter) 16px}
+html[data-screen="gallery"] .composer-title{display:none}
+html[data-screen="gallery"] .composer .mobile-compose-head{justify-content:space-between;gap:10px;margin-bottom:8px}
+html[data-screen="gallery"] .composer .mobile-compose-head #back{order:2;width:auto;min-height:44px;margin:0;padding:0 10px;border:1px solid var(--ui-control);border-radius:var(--ui-radius-md);font-size:16px;font-weight:600;gap:7px}
+html[data-screen="gallery"] .composer .mobile-compose-head #create-heading{margin:0;font-size:25px;line-height:32px}
+html[data-screen="gallery"] .composer .mobile-compose-head #back svg.icon{width:18px;height:18px}
+html[data-screen="gallery"] .composer-scroll>section+section{margin-top:18px;padding-top:16px}
+html[data-screen="gallery"] .mode{background:var(--ui-surface)}
+html[data-screen="gallery"] .mode button, html[data-screen="gallery"] .engines button{min-height:44px;font-size:16px}
+html[data-screen="gallery"] .engines button{padding-inline:1px;font-size:15px}
+html[data-screen="gallery"] .engine-field{margin-top:12px}
+html[data-screen="gallery"] .prompt-area{margin-top:16px}
+html[data-screen="gallery"] #prompt{height:114px;min-height:96px;background:var(--ui-surface)}
+html[data-screen="gallery"] .attachments{gap:6px;margin-top:8px}
+html[data-screen="gallery"] .attachments button{min-height:44px;font-size:16px;padding:5px 9px}
+html[data-screen="gallery"] #expansion{margin-top:6px}
+html[data-screen="gallery"] .disclosure>summary, html[data-screen="gallery"] #ratio-extra summary{min-height:44px;font-size:16px}
+html[data-screen="gallery"] .disclosure>summary{gap:7px}
+html[data-screen="gallery"] .expanded textarea, html[data-screen="gallery"] .expanded input, html[data-screen="gallery"] .expanded select, html[data-screen="gallery"] .stepper{background-color:var(--ui-surface)}
+html[data-screen="gallery"] #tuning select{font-size:16px}
+html[data-screen="gallery"] #tuning .pair:has(select){grid-template-columns:1fr}
+html[data-screen="gallery"] .ratios{gap:6px}
+html[data-screen="gallery"] .ratios button{min-height:56px;font-size:15px;background:var(--ui-surface)}
+html[data-screen="gallery"] .output-head{margin-bottom:12px}
+html[data-screen="gallery"] .output-fields{margin-top:8px;gap:10px}
+html[data-screen="gallery"] .stepper{min-height:46px}
+html[data-screen="gallery"] .stepper button{min-height:44px}
+html[data-screen="gallery"] .stepper input{height:44px}
+html[data-screen="gallery"] .generate-dock{background:var(--ui-bg);padding:3px var(--ui-gutter) 10px;gap:2px}
+html[data-screen="gallery"] #blocker{min-height:44px;font-size:15px;gap:7px;white-space:normal;color:var(--ui-ink)}
+html[data-screen="gallery"] #blocker .icon:first-child{color:var(--ui-error)}
+html[data-screen="gallery"] #blocker .external{color:var(--ui-muted)}
+html[data-screen="gallery"] #generate{min-height:48px;font-size:17px;border-radius:var(--ui-radius-md)}
+html[data-screen="gallery"] .mode button[aria-checked=true], html[data-screen="gallery"] .engines button[aria-checked=true]{background:var(--ui-accent);color:var(--ui-accent-ink);box-shadow:none;font-weight:700}
+html[data-screen="gallery"] .engines{gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+html[data-screen="gallery"] .engines button{border-radius:var(--ui-radius-md);min-height:46px;font-size:16px;background:var(--ui-surface)}
+html[data-screen="gallery"] .engines button:disabled{color:var(--ui-muted)}
+html[data-screen="gallery"] .mode button{gap:5px}
+html[data-screen="gallery"] .prompt-area label, html[data-screen="gallery"] .engine-field .label, html[data-screen="gallery"] .output-fields label{font-weight:650}
+html[data-screen="gallery"] .attachments button{font-size:16px;gap:4px;padding-inline:7px}
+html[data-screen="gallery"] .output-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-screen="gallery"] .stepper{grid-template-columns:44px minmax(0,1fr) 44px}
+html[data-screen="gallery"] .stepper input:focus-visible{outline:0}
+html[data-screen="gallery"] .ratios button{font-size:16px;min-height:57px}
+html[data-screen="gallery"] .ratios button[data-custom]{grid-column:span 2;overflow-wrap:anywhere}
+html[data-screen="gallery"] #custom-ratio{min-width:0}
+html[data-screen="gallery"] #ratio-extra .expanded>.row{flex-wrap:wrap;gap:8px}
+html[data-screen="gallery"] #ratio-extra .expanded>.row input{flex:1 1 84px}
+html[data-screen="gallery"] .expanded .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-screen="gallery"] #sampling .pair:has(select){grid-template-columns:1fr}
+html[data-screen="gallery"] .composer-scroll{scrollbar-width:thin;scrollbar-color:var(--ui-chart-4) transparent}
+html[data-screen="gallery"] .composer-scroll .disclosure>summary{min-height:48px}
+html[data-screen="gallery"] .inline-link{white-space:normal;overflow-wrap:anywhere}
+html[data-screen="gallery"] .composer .summary-meta{font-size:14px}
+html[data-screen="gallery"] #face-description, html[data-screen="gallery"] .turbo-line small{font-size:16px;line-height:24px}
+html[data-screen="gallery"] #extras .check{min-height:44px}
+html[data-screen="gallery"] #preview{width:100%;max-height:94dvh}
+html[data-screen="gallery"] #preview .art{max-height:57dvh}
+html[data-screen="gallery"] #image-tags button{font-size:16px}
+html[data-screen="gallery"] .inline-link{min-height:44px}
+html[data-screen="gallery"] .expanded label{font-size:16px}
+html[data-screen="gallery"] .warning{font-size:15px;line-height:22px}}
+@media(max-width:355px){html[data-screen="gallery"] .browser{--gallery-inset:12px}
+html[data-screen="gallery"] .gallery-tools{gap:6px}
+html[data-screen="gallery"] .search-line{padding-left:7px}
+html[data-screen="gallery"] .search-line input{letter-spacing:-.06em}
+html[data-screen="gallery"] .quick-settings{grid-template-columns:.9fr 1fr 1.24fr}
+html[data-screen="gallery"] .quick-settings .long-label{display:none}
+html[data-screen="gallery"] .quick-settings .setting-value{letter-spacing:-.045em}
+html[data-screen="gallery"] .composer{--ui-gutter:12px}
+html[data-screen="gallery"] .engines button{font-size:15px}
+html[data-screen="gallery"] .attachments button{padding-inline:6px;font-size:15px;gap:4px}
+html[data-screen="gallery"] .stepper{grid-template-columns:44px minmax(0,1fr) 44px}
+html[data-screen="gallery"] .stepper input{font-size:16px}
+html[data-screen="gallery"] .summary-meta{font-size:13px}
+html[data-screen="gallery"] .mode button{font-size:15px}
+html[data-screen="gallery"] #blocker{font-size:14px}
+html[data-screen="gallery"] .ratios button{font-size:15px}
+html[data-screen="gallery"] #size-readout{font-size:14px}
+html[data-screen="gallery"] .mode button svg{display:none}
+html[data-screen="gallery"] .composer .summary-meta{font-size:14px;white-space:normal;text-align:right}
+html[data-screen="gallery"] .attachments{gap:4px}
+html[data-screen="gallery"] .attachments button{padding-inline:5px}
+html[data-screen="gallery"] #ratio-extra .expanded>.row button{padding-inline:9px}}
+/* The studio workspace is browser + composer; the drawer docks inside the browser. */
+html[data-screen="gallery"] .workspace,
+html[data-screen="redraw"] .workspace,
+html[data-screen="mask-mode"] .workspace,
+html[data-screen="face-refinement"] .workspace,
+html[data-screen="animate"] .workspace,
+html[data-screen="text-to-video"] .workspace,
+html[data-screen="image-details"] .workspace{display:grid;grid-template-columns:minmax(0,1fr) var(--ui-inspector-width);min-height:0;min-width:0;overflow:hidden}
+html[data-screen="gallery"] .browser, html[data-screen="redraw"] .browser, html[data-screen="mask-mode"] .browser,
+html[data-screen="face-refinement"] .browser, html[data-screen="animate"] .browser, html[data-screen="text-to-video"] .browser,
+html[data-screen="image-details"] .browser{min-height:0;min-width:0;display:flex;flex-direction:column;background:var(--ui-bg)}
+html[data-screen="gallery"] .gallery-body, html[data-screen="redraw"] .gallery-body, html[data-screen="mask-mode"] .gallery-body,
+html[data-screen="face-refinement"] .gallery-body, html[data-screen="animate"] .gallery-body, html[data-screen="text-to-video"] .gallery-body,
+html[data-screen="image-details"] .gallery-body{display:flex;min-height:0;flex:1;min-width:0}
+html[data-screen="gallery"] #artwork, html[data-screen="redraw"] #artwork, html[data-screen="mask-mode"] #artwork,
+html[data-screen="face-refinement"] #artwork, html[data-screen="animate"] #artwork, html[data-screen="text-to-video"] #artwork,
+html[data-screen="image-details"] #artwork{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;align-items:start;list-style:none;margin:0;padding:0}
+html[data-screen="gallery"] .thumb .art, html[data-screen="redraw"] .thumb .art, html[data-screen="mask-mode"] .thumb .art,
+html[data-screen="face-refinement"] .thumb .art, html[data-screen="animate"] .thumb .art, html[data-screen="text-to-video"] .thumb .art,
+html[data-screen="image-details"] .thumb .art{display:block;width:100%;height:100%;object-fit:cover}
+html[data-screen="gallery"] .thumb .provenance, html[data-screen="redraw"] .thumb .provenance{opacity:1}
+html[data-screen="gallery"] .thumb .provenance.duration, html[data-screen="redraw"] .thumb .provenance.duration{left:auto;right:9px}
+html[data-screen="gallery"] .search-line input, html[data-screen="redraw"] .search-line input{flex:1;min-width:100px;width:auto;padding:0 3px;height:32px;background:transparent;border:0;box-shadow:none;outline:none;min-height:0}
+html[data-screen="gallery"] .search-line .chip.excluded, html[data-screen="redraw"] .search-line .chip.excluded{color:var(--ui-error);background:color-mix(in oklch, var(--ui-error) 15%, transparent)}
+html[data-screen="gallery"] .search-line .chip .icon-button, html[data-screen="redraw"] .search-line .chip .icon-button{width:22px;min-width:22px;min-height:22px;padding:0;color:inherit}
+html[data-screen="gallery"] #tag-suggestions, html[data-screen="redraw"] #tag-suggestions{position:absolute;z-index:6;left:0;right:0;top:calc(100% + 6px);padding:6px;list-style:none;box-shadow:0 16px 36px #0008;max-height:32dvh;overflow:auto}
+html[data-screen="gallery"] #tag-suggestions li, html[data-screen="redraw"] #tag-suggestions li{display:flex;align-items:center;gap:10px;min-height:32px;padding:5px 10px;border-radius:var(--ui-radius-sm);cursor:pointer}
+html[data-screen="gallery"] #tag-suggestions li[aria-selected=true], html[data-screen="redraw"] #tag-suggestions li[aria-selected=true]{background:var(--ui-surface-2)}
+html[data-screen="gallery"] .upload-state, html[data-screen="redraw"] .upload-state{font-size:14px;color:var(--ui-muted);padding-bottom:8px}
+html[data-screen="gallery"] .upload-state.invalid, html[data-screen="redraw"] .upload-state.invalid{color:var(--ui-error)}
+html[data-screen="gallery"] .gallery-scroll.dragging, html[data-screen="redraw"] .gallery-scroll.dragging{outline:2px dashed var(--ui-accent);outline-offset:-8px}
+html[data-screen="gallery"] .empty, html[data-screen="redraw"] .empty{padding-top:100px;text-align:center;color:var(--ui-muted)}
+
+/* The composer panel the GenerateBar form fills. */
+html[data-screen="gallery"] .composer, html[data-screen="redraw"] .composer, html[data-screen="mask-mode"] .composer,
+html[data-screen="face-refinement"] .composer, html[data-screen="animate"] .composer, html[data-screen="text-to-video"] .composer,
+html[data-screen="image-details"] .composer{border-left:1px solid var(--ui-border);background:var(--ui-surface);min-height:0;min-width:0;display:flex;flex-direction:column}
+@media(max-width:767px){
+ html[data-screen="gallery"] .workspace, html[data-screen="redraw"] .workspace, html[data-screen="mask-mode"] .workspace,
+ html[data-screen="face-refinement"] .workspace, html[data-screen="animate"] .workspace, html[data-screen="text-to-video"] .workspace,
+ html[data-screen="image-details"] .workspace{display:flex;flex-direction:column;overflow-y:auto}
+ html[data-screen="gallery"] .composer, html[data-screen="redraw"] .composer, html[data-screen="mask-mode"] .composer,
+ html[data-screen="face-refinement"] .composer, html[data-screen="animate"] .composer, html[data-screen="text-to-video"] .composer,
+ html[data-screen="image-details"] .composer{border-left:0;border-top:1px solid var(--ui-border)}
+ html[data-screen="gallery"] .gallery-tools, html[data-screen="redraw"] .gallery-tools{padding-block:12px}
+}
+
+/* The studio's own header steps aside for the compose screens on desktop; phones keep it. */
+@media(min-width:768px){
+ html[data-screen="gallery"] .top{display:none}
+}
+html[data-screen="gallery"] .composer-scroll{flex:1;min-height:0;overflow-y:auto;padding:22px 22px 16px}
+html[data-screen="gallery"] .generate-dock{flex:none;padding:12px 22px 20px;border-top:1px solid var(--ui-border);background:var(--ui-surface);display:grid;gap:9px}
+html[data-screen="gallery"] .generate-dock #generate{width:100%;min-height:46px;font-size:16px}
+html[data-screen="gallery"] .generate-dock #blocker{padding:4px 0;min-height:32px;color:var(--ui-error);font-size:14px;justify-content:flex-start;text-align:left}
+html[data-screen="gallery"] .composer-scroll>section+section{margin-top:24px;padding-top:20px;border-top:1px solid var(--ui-border)}
+html[data-screen="gallery"] .composer .knobs{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px}
+html[data-screen="gallery"] .composer .chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+html[data-screen="gallery"] .composer .attachments{margin-top:10px}
+@media(max-width:767px){
+ html[data-screen="gallery"] .composer-scroll{padding:16px}
+ html[data-screen="gallery"] .generate-dock{padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
+}
+
+html[data-screen="gallery"]{--ui-gutter:clamp(20px,2vw,38px);--ui-inspector-width:440px}
+@media(max-width:1500px){html[data-screen="gallery"]{--ui-inspector-width:360px}}
+@media(max-width:767px){html[data-screen="gallery"]{--ui-gutter:16px}}
+html[data-screen="gallery"] .composer{--ui-gutter:22px}

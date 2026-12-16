@@ -17,11 +17,13 @@ function tabbable(root: HTMLElement) {
  *  it covers the screen it is modal: focus moves in when it opens or when the window narrows
  *  under it, and Tab stays inside. Closing it at any width puts focus back on what opened it.
  *  Esc inside it, or anywhere outside a field, closes it. `width` is a Tailwind lg width class. */
-export function SidePanel({ title, description, onClose, width = 'lg:w-[420px]', children }: {
+export function SidePanel({ title, description, onClose, width = 'lg:w-[420px]', flush = false, children }: {
   title: React.ReactNode
   description?: React.ReactNode
   onClose: () => void
   width?: string
+  /** True when the content brings its own padding and columns (a whole sheet). */
+  flush?: boolean
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLElement>(null)
@@ -90,7 +92,7 @@ export function SidePanel({ title, description, onClose, width = 'lg:w-[420px]',
         </div>
         <Button variant="ghost" size="icon-sm" aria-label="닫기" onClick={onClose}><X /></Button>
       </header>
-      <div className="px-4 pb-4">{children}</div>
+      {flush ? children : <div className="px-4 pb-4">{children}</div>}
     </aside>
   )
 }

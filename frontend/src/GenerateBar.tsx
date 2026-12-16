@@ -2,11 +2,11 @@ import { ArrowLeft, Brush, ChevronRight, Maximize2, ScanFace, X, Zap } from 'luc
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePanel } from './AnimatePanel'
 import { useQuery } from '@tanstack/react-query'
-import { api, charactersQuery, T2I, engineMissing, ENGINES, errorText, EXPAND_EMPTY, fileUrl, H3, H3_FORMS, I2V, isEngine, isTextMode, MAX_LORAS, MAX_REFERENCES, modeLabel, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
+import { api, charactersQuery, T2I, T2V, engineMissing, ENGINES, errorText, EXPAND_EMPTY, fileUrl, H3, H3_FORMS, I2V, isEngine, isTextMode, MAX_LORAS, MAX_REFERENCES, modeLabel, modeOf, MODES, MOSS_PREFIX, onEvent, type Control, type ExpandValue, type LoraRef, type RequestSchema } from './api'
 import { CharacterChips } from './CharacterChips'
 import { ControlChips } from './ControlChips'
 import { Button } from './components/ui/button'
-import { Input } from './components/ui/input'
+import { Icon } from './ui/icons'
 import { Textarea } from './components/ui/textarea'
 import { Expansion } from './ExpandControls'
 import { advance, type JobState } from './jobState'
@@ -159,19 +159,21 @@ export function GenerateBar(props: {
       : api.DELETE('/jobs/{id}', { params: { path: { id } } })
 
   return (
-    // The left panel: the form scrolls inside it, and the footer (the queue, Generate) stays at its
-    // bottom. Below lg the panel stacks over the gallery and scrolls with it.
+    // The compose panel: the sections scroll inside it and the dock (the queue, Generate) stays at
+    // the bottom. On a phone the panel stacks under the gallery and scrolls with it.
     <form
-      className="flex flex-col lg:h-full"
+      className="composer"
       noValidate // the backend validates and its message is shown below
       onSubmit={(e) => { e.preventDefault(); submit() }}
     >
       {/* `relative`: Radix's hidden native select inside takes this scroller as its containing
           block, instead of the page, which it stretched into a document scrollbar. */}
-      <div className="relative space-y-3 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <div className="composer-scroll scroll relative">
+        <section aria-labelledby="composer-title">
+        <h2 id="composer-title" className="composer-title">{isTextMode(mode) ? (mode === T2V ? '영상 생성' : '그림 생성') : modeLabel(mode)}</h2>
         <div className="flex flex-wrap items-center gap-2">
           {text ? (
-            <div role="radiogroup" aria-label="모드" className="flex flex-wrap rounded-[6px] bg-muted p-0.5">
+            <div role="radiogroup" aria-label="모드" className="mode">
               {MODES.filter((m) => m.text).map((m) => (
                 <button
                   key={m.pipeline}
@@ -180,7 +182,6 @@ export function GenerateBar(props: {
                   aria-checked={mode === m.pipeline}
                   disabled={!!modeMissing(m.pipeline) && mode !== m.pipeline}
                   title={modeMissing(m.pipeline) && `${modeMissing(m.pipeline)} 설치 필요`}
-                  className="h-6 rounded-[4px] px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
                   onClick={() => onMode(m.pipeline)}
                 >
                   {m.label}
@@ -190,7 +191,7 @@ export function GenerateBar(props: {
           ) : (<>
             {/* A mode started from an image: the way back is the only mode control; another
                 image's drawer is the way to a different source. */}
-            <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-sm" onClick={() => onMode(T2I)}>
+            <Button type="button" variant="ghost" size="sm" className="back" onClick={() => onMode(T2I)}>
               <ArrowLeft />
               {modeLabel(T2I)}
             </Button>
@@ -198,7 +199,9 @@ export function GenerateBar(props: {
           </>)}
         </div>
         {ENGINES[mode] && (
-            <div role="radiogroup" aria-label="모델" className="flex flex-wrap gap-0.5">
+          <div className="field engine-field">
+            <span className="label" id="engine-label">모델</span>
+            <div role="radiogroup" aria-label="모델" aria-labelledby="engine-label" className="engines">
               {ENGINES[mode].map((e) => (
                 <button
                   key={e.label}
@@ -207,15 +210,15 @@ export function GenerateBar(props: {
                   aria-checked={isEngine(e, pipeline, values) || (e.pipeline === H3.i2va && pipeline === H3.fl2va)}
                   disabled={!!engineMissing(e, missing) && !isEngine(e, pipeline, values)}
                   title={engineMissing(e, missing) ? `${engineMissing(e, missing)} 설치 필요` : e.title}
-                  className="h-6 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground aria-checked:border-border aria-checked:text-foreground"
                   onClick={() => onEngine(e.pipeline, e.values)}
                 >
                   {e.label}
                 </button>
               ))}
             </div>
+          </div>
           )}
-        <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        <div className="attachments chips empty:hidden">
           {source !== undefined && <Chip label={`${animate ? '첫 프레임 ' : ''}#${source}`} src={fileUrl(source)} />}
           {'last' in schema.properties && last !== undefined && (
             <Chip label={`마지막 프레임 #${last}`} src={fileUrl(last)} onClear={() => onChange({ ...values, last: '' })} />
@@ -250,30 +253,39 @@ export function GenerateBar(props: {
             )
           )}
         </div>
+        </section>
         {panel ? (
           <AnimatePanel schema={schema} values={values} onChange={onChange} onSubmit={submit} />
         ) : (<>
+        <section aria-label="프롬프트와 입력">
         {pictured && !prompt.startsWith(MOSS_PREFIX) && (
           <p className="text-xs text-muted-foreground" title="실행할 때 프롬프트 앞에 한 번 붙음">
             앞에 붙음: <span className="font-medium text-foreground">{MOSS_PREFIX}</span>
           </p>
         )}
-        <Textarea
-          aria-label="프롬프트"
-          autoFocus
-          rows={4}
-          value={prompt}
-          title={faces ? '비우면 그림에서 태그를 읽음' : undefined}
-          placeholder={
-            faces ? '그림의 프롬프트: 1girl, smile, …'
-              : canExpand && expand.idea.trim() ? '고정 태그 (선택): masterpiece, score_7, @artist, …'
-                : tagged ? '캐릭터 태그 앞에 붙일 태그 (선택): 1girl, sitting, cherry blossoms, …'
-                  : '1girl, silver hair, cherry blossoms, …'
-          }
-          className="max-h-72 min-h-24 resize-y text-sm"
-          onChange={(e) => set('prompt', e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }}
-        />
+        <div className="field prompt-area">
+          <div className="row between">
+            <label htmlFor="prompt">프롬프트</label>
+            <small>{prompt.length}자</small>
+          </div>
+          <textarea
+            id="prompt"
+            aria-label="프롬프트"
+            autoFocus
+            rows={4}
+            value={prompt}
+            title={faces ? '비우면 그림에서 태그를 읽음' : undefined}
+            placeholder={
+              faces ? '그림의 프롬프트: 1girl, smile, …'
+                : canExpand && expand.idea.trim() ? '고정 태그 (선택): masterpiece, score_7, @artist, …'
+                  : tagged ? '캐릭터 태그 앞에 붙일 태그 (선택): 1girl, sitting, cherry blossoms, …'
+                    : '1girl, silver hair, cherry blossoms, …'
+            }
+            spellCheck={false}
+            onChange={(e) => set('prompt', e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }}
+          />
+        </div>
         {canExpand && (
           <Expansion
             value={expand}
@@ -283,17 +295,20 @@ export function GenerateBar(props: {
           />
         )}
         {faces && (
-          <Input
-            aria-label="얼굴 프롬프트"
-            value={String(values.face_prompt ?? '')}
-            placeholder="얼굴에 더할 태그: blue eyes, smile, …"
-            className="h-8 text-sm"
-            onChange={(e) => set('face_prompt', e.target.value)}
-          />
+          <div className="field">
+            <label htmlFor="face-prompt">얼굴 프롬프트</label>
+            <input
+              id="face-prompt"
+              aria-label="얼굴 프롬프트"
+              value={String(values.face_prompt ?? '')}
+              placeholder="얼굴에 더할 태그: blue eyes, smile, …"
+              onChange={(e) => set('face_prompt', e.target.value)}
+            />
+          </div>
         )}
         {/* What joins the request as chips: characters, LoRAs (their tag suggestions under them),
             controls; one wrapping row. */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="attachments chips">
           {'characters' in schema.properties && (
             <CharacterChips value={characters} onChange={(v) => set('characters', v)} />
           )}
@@ -316,6 +331,11 @@ export function GenerateBar(props: {
             />
           )}
         </div>
+        </section>
+        <section aria-labelledby="output-title">
+        <div className="row between output-head">
+          <div className="row"><Icon name="image-settings" className="icon" /><h3 id="output-title">출력 설정</h3></div>
+        </div>
         {'ratios' in schema.properties && (
           <RatioPicker
             ratios={values.ratios as string[] | undefined}
@@ -324,9 +344,11 @@ export function GenerateBar(props: {
             onChange={(v) => set('ratios', v)}
           />
         )}
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="knobs row">
           <Knobs schema={schema} values={values} keys={(k) => !PLACED.has(k) && (k !== 'reference_strength' || pictured)} onChange={set} />
         </div>
+        </section>
+        <section id="tuning" aria-label="세부 설정">
         <div className="flex flex-wrap items-center gap-1">
           <Button type="button" variant="ghost" size="sm" className="text-sm" aria-expanded={showNegative} onClick={() => setShowNegative((s) => !s)}>
             <ChevronRight className={showNegative ? 'rotate-90' : ''} />
@@ -390,11 +412,12 @@ export function GenerateBar(props: {
           />
         )}
         {video && <AnimatePanel recipe schema={video.schema} values={video.values} onChange={video.onChange} onSubmit={submit} />}
+        </section>
         </>)}
       </div>
       {/* What pressing Generate leads to sits with it: the queue above the button, then why it
           cannot run, then the request's error. */}
-      <div className="shrink-0 space-y-2 border-t p-3">
+      <div className="generate-dock">
         {jobs.size > 0 && (
           <ul aria-label="작업" className="flex max-h-32 flex-wrap gap-2 overflow-y-auto">
             {[...jobs].sort(([a], [b]) => a - b).map(([id, j], _, all) => (
@@ -415,11 +438,11 @@ export function GenerateBar(props: {
         )}
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         {blocked && (
-          <button type="button" className="h-6 text-xs font-medium text-destructive underline-offset-2 hover:underline" onClick={onModels}>
-            {blocked} 없음: 모델 화면
+          <button type="button" id="blocker" onClick={onModels}>
+            <Icon name="alert" className="icon" /><span>{blocked} 없음: 모델 화면</span>
           </button>
         )}
-        <Button type="submit" className="w-full" disabled={!ready}>생성</Button>
+        <button type="submit" id="generate" className="primary" disabled={!ready} title="Ctrl + Enter"><Icon name="play" className="icon" />생성</button>
       </div>
     </form>
   )

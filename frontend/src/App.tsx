@@ -15,8 +15,9 @@ import { Panorama } from './Panorama'
 import { PoseMapEditor } from './PoseEditor'
 import { detailValues, initialValues, ownRequest, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
+import { Shell } from './Shell'
 import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
-import { DEVELOPER_VIEWS, NORMAL_VIEWS, VIEW_LABEL, type DeveloperView, type NormalView } from './views'
+import { VIEW_LABEL, type DeveloperView, type NormalView } from './views'
 const EXTRACTING = { pose: '포즈', depth: '깊이', grey: '선' } as const
 const Freefield = lazy(() => import('./Freefield').then(m => ({ default: m.Freefield })))
 
@@ -109,7 +110,6 @@ export default function App() {
   // Developer mode swaps the header's list for the measurement screens; each mode keeps its own view.
   const [developer, setDeveloper] = useDraft('developer', false)
   const [devView, setDevView] = useDraft<DeveloperView>('devView', 'PoseBenchmark')
-  const views: readonly (NormalView | DeveloperView)[] = developer ? DEVELOPER_VIEWS : NORMAL_VIEWS
   const at = developer ? devView : view
   // The full-screen editor open over the gallery; `index` names the control chip it edits. A pose
   // just extracted is named by its map, since its chip is only added on the next render.
@@ -279,47 +279,57 @@ export default function App() {
   const videoForm = pipeline === I2V ? wanForm : h3Of(pipeline === H3.i2va ? H3.fl2va : pipeline)
 
   const h = health.data
+  const screen = developer
+    ? (devView === 'PoseBenchmark' ? 'pose-benchmark' : 'layout-comparison')
+    : view === 'Gallery'
+      ? editor?.kind === 'mask' ? 'mask-editor'
+        : editor?.kind === 'sketch' ? 'sketch-editor'
+          : editor?.kind === 'pose' ? 'pose-editor'
+            : 'gallery'
+      : view === 'Freefield' ? 'freefield'
+        : view === 'Panorama' ? 'panorama'
+          : view === 'Comics' ? 'comics'
+            : view === 'Characters' ? 'characters'
+              : view === 'LoRAs' ? 'loras'
+                : view === 'Models' ? 'models'
+                  : 'settings'
   return (
-    <div className="flex h-screen flex-col">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2">
-        <h1 className="text-base font-semibold">studio</h1>
-        <nav className="flex flex-wrap gap-1">
-          {views.map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-current={at === v ? 'page' : undefined}
-              className="h-7 rounded-[6px] px-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
-              onClick={() => (developer ? setDevView(v as DeveloperView) : setView(v as NormalView))}
-            >
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-        </nav>
-        <p className="ml-auto text-xs font-medium text-muted-foreground tabular-nums">
-          {h ? [h.ready ? '준비됨' : '시작 중', h.gpu, h.attention, h.model].filter(Boolean).join(' · ') : '연결 안 됨'}
-        </p>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={developer}
-          className="h-7 rounded-[6px] border px-2 text-sm font-medium text-muted-foreground hover:text-foreground aria-checked:border-foreground aria-checked:bg-foreground aria-checked:text-background focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          onClick={() => setDeveloper(!developer)}
-        >
-          개발자
-        </button>
-      </header>
-      <main className="relative min-h-0 flex-1">
+    <Shell
+      screen={screen}
+      title={screen === 'loras' ? undefined : VIEW_LABEL[at]}
+      view={at}
+      developer={developer}
+      health={h}
+      top={screen !== 'settings' && screen !== 'models'}
+      header={screen === 'loras' ? <span className="mobile-name phone-only">LoRA</span> : undefined}
+      onNavigate={(v) => (developer ? setDevView(v as DeveloperView) : setView(v as NormalView))}
+      onDeveloper={setDeveloper}
+    >
         {developer ? (
           <div className="h-full overflow-y-auto px-4 pb-8">
             {devView === 'PoseBenchmark' ? <PoseBenchmark /> : <ChoiceCompare />}
           </div>
         ) : view === 'Gallery' ? (
-          // The generate panel is a fixed 400px column at the right edge (user, 2026-11-06); the
-          // gallery fills the rest and the drawer docks between them. Below lg the panel stacks over
-          // the gallery and both scroll.
-          <div className="relative flex h-full flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-            <div className="shrink-0 border-b lg:order-last lg:w-[400px] lg:border-b-0 lg:border-l lg:bg-card">
+          // The compose panel is a fixed column at the right edge; the gallery fills the rest and
+          // the drawer docks between them. On a phone the panel stacks under the gallery.
+          <>
+            <Gallery
+              initialArtifact={opened}
+              onConsume={() => setOpened(null)}
+              onCopy={copy}
+              onRedraw={redraw}
+              onSuggest={suggest}
+              actions={{
+                onExtract: (id, type) => void extract(id, type),
+                onDetail: detailFaces,
+                onControl: (a) => addControl({ type: controlType(JSON.parse(a.request_json)), map: a.id! }),
+                onUpscale: (source, scale) => void queue('upscale.seedvr2', { source, scale }),
+                onAnimate: animate,
+                onLastFrame: lastFrame,
+                onReference: reference,
+                onHold: (source, mode) => void queue('video.retime', { source, mode }),
+              }}
+            />
             {leaving ? null : pipeline === I2V || H3_FORMS.has(pipeline) ? (
               videoForm && (
                 <GenerateBar
@@ -354,24 +364,6 @@ export default function App() {
                 }}
               />
             )}
-            </div>
-            <Gallery
-              initialArtifact={opened}
-              onConsume={() => setOpened(null)}
-              onCopy={copy}
-              onRedraw={redraw}
-              onSuggest={suggest}
-              actions={{
-                onExtract: (id, type) => void extract(id, type),
-                onDetail: detailFaces,
-                onControl: (a) => addControl({ type: controlType(JSON.parse(a.request_json)), map: a.id! }),
-                onUpscale: (source, scale) => void queue('upscale.seedvr2', { source, scale }),
-                onAnimate: animate,
-                onLastFrame: lastFrame,
-                onReference: reference,
-                onHold: (source, mode) => void queue('video.retime', { source, mode }),
-              }}
-            />
             {editor?.kind === 'mask' && source !== undefined && (
               <MaskEditor
                 source={source}
@@ -401,7 +393,7 @@ export default function App() {
                 onClose={() => setEditor(null)}
               />
             )}
-          </div>
+          </>
         ) : view === 'Freefield' ? (
           <Suspense fallback={<p role="status" className="px-4 text-sm">카탈로그 불러오는 중</p>}>
             <Freefield draft={freefield} setDraft={setFreefield} pipelines={pipelines.data?.map(p => p.name)}
@@ -421,7 +413,6 @@ export default function App() {
         ) : (
           <Settings />
         )}
-      </main>
-    </div>
+    </Shell>
   )
 }

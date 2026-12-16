@@ -1,0 +1,198 @@
+html[data-screen="settings"] .workspace{
+ --settings-gutter:clamp(28px,2vw,38px);
+ --label-width:clamp(210px,15vw,284px);
+ --field-width:clamp(295px,22vw,420px);
+ --card-inset:25px;
+ --column-gap:24px;
+ --name-width:max(190px,24.5%);
+}
+html[data-screen="settings"] .top{padding-inline:var(--settings-gutter)}
+html[data-screen="settings"] .top h1{font-weight:700;letter-spacing:-.045em}
+html[data-screen="settings"] .page-title{display:flex;align-items:center;justify-content:space-between;gap:16px}
+html[data-screen="settings"] .check{display:inline-flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:15px;font-weight:500;color:var(--ui-muted);white-space:nowrap}
+html[data-screen="settings"] .check:hover, html[data-screen="settings"] .check:has(:checked){color:var(--ui-ink)}
+html[data-screen="settings"] .check:hover input{border-color:var(--ui-ink)}
+html[data-screen="settings"] .top .check{margin-left:auto}
+html[data-screen="settings"] .settings-scroll{min-height:0;min-width:0;flex:1;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:0 var(--settings-gutter) 40px;scroll-padding:76px 0 24px;scrollbar-color:var(--ui-chart-3) transparent;scrollbar-width:thin}
+html[data-screen="settings"] .score{display:grid;gap:22px;min-width:0}
+html[data-screen="settings"] .group{display:grid;grid-template-columns:var(--label-width) minmax(0,1fr);align-items:start;min-width:0}
+html[data-screen="settings"] .group-heading{display:flex;align-items:center;gap:13px;padding:15px 24px 0 0;min-width:0}
+html[data-screen="settings"] .group-heading h2{font-size:21px;font-weight:680;line-height:28px;word-break:keep-all}
+html[data-screen="settings"] .group-icon{width:38px;height:38px;display:grid;place-items:center;background:var(--ui-surface);border:1px solid var(--ui-input);border-radius:11px;color:var(--ui-accent);flex:none}
+html[data-screen="settings"] .group-icon svg{width:22px;height:22px}
+html[data-screen="settings"] .staff{min-width:0;position:relative;border-radius:var(--ui-radius-lg);padding:0 var(--card-inset);box-shadow:0 2px 6px #0002}
+html[data-screen="settings"] .staff:before{content:"";position:absolute;left:-17px;top:14px;bottom:14px;width:7px;border:solid var(--ui-control);border-width:1px 0 1px 1px;border-radius:4px 0 0 4px;opacity:.8;pointer-events:none}
+html[data-screen="settings"] .setting{display:grid;grid-template-columns:var(--name-width) minmax(0,1fr) var(--field-width);column-gap:var(--column-gap);align-items:center;min-height:68px;padding:10px 0;position:relative;min-width:0}
+html[data-screen="settings"] .setting+.setting, html[data-screen="settings"] .subheading+div>.setting:first-child{border-top:1px solid var(--ui-border)}
+html[data-screen="settings"] .setting>*{min-width:0}
+html[data-screen="settings"] .setting:focus-within{isolation:isolate}
+html[data-screen="settings"] .setting:focus-within:before{content:"";position:absolute;inset:3px -12px;background:rgb(255 255 255/.025);border-radius:var(--ui-radius-md);z-index:-1;pointer-events:none}
+html[data-screen="settings"] .name{display:flex;flex-wrap:wrap;align-items:center;gap:0 3px;line-height:1.35}
+html[data-screen="settings"] .name label, html[data-screen="settings"] .name .readonly-name{font-weight:650;font-size:17px;letter-spacing:-.025em;word-break:keep-all}
+html[data-screen="settings"] .name label{cursor:pointer}
+html[data-screen="settings"] .name .help{min-width:36px;width:36px;min-height:36px;height:36px;border-radius:50%;padding:0}
+html[data-screen="settings"] .help svg{width:17px;height:17px}
+html[data-screen="settings"] .help[aria-expanded=true]{color:var(--ui-ink);background:var(--ui-surface-2);border-color:var(--ui-input)}
+html[data-screen="settings"] .identifier{display:none;width:100%;color:var(--ui-muted);font-size:14px;line-height:1.5;padding:2px 0 4px}
+html[data-screen="settings"] .show-ids .identifier{display:block}
+html[data-screen="settings"] .purpose{font-size:16px;color:var(--ui-muted);line-height:1.5;letter-spacing:-.02em;max-width:72ch}
+html[data-screen="settings"] .value{display:flex;align-items:center;justify-content:flex-end;gap:10px;min-width:0;flex-wrap:wrap}
+html[data-screen="settings"] .value .select{width:100%;max-width:244px;position:relative;display:flex;align-items:center;min-width:0}
+html[data-screen="settings"] .value select, html[data-screen="settings"] .value input:not([type=checkbox]):not([type=range]){height:44px;background-color:var(--ui-bg);border-radius:var(--ui-radius-sm);font-size:16px;font-weight:550;line-height:22px}
+html[data-screen="settings"] .value select{padding-right:38px}
+html[data-screen="settings"] .value select:disabled{background-color:var(--ui-surface-2);background-image:none;border-color:var(--ui-input);color:var(--ui-ink);opacity:1}
+html[data-screen="settings"] .value .wide{max-width:none;width:100%}
+html[data-screen="settings"] .value .numeric{flex:0 1 112px;position:relative;min-width:0}
+html[data-screen="settings"] .value .numeric input:not([type=checkbox]):not([type=range]){text-align:right;font-family:var(--ui-font-mono);font-weight:500}
+html[data-screen="settings"] .unit{color:var(--ui-muted);font-size:15px;white-space:nowrap}
+html[data-screen="settings"] .value .locked{max-width:122px}
+html[data-screen="settings"] .locked svg{position:absolute;right:13px;width:17px;height:17px;color:var(--ui-accent);pointer-events:none}
+html[data-screen="settings"] .override, html[data-screen="settings"] .requirement{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:550;line-height:1.4;color:var(--ui-accent);word-break:keep-all}
+html[data-screen="settings"] .override svg, html[data-screen="settings"] .requirement svg{width:16px;height:16px}
+html[data-screen="settings"] .override{padding:5px 9px;border:1px solid var(--ui-input);border-radius:var(--ui-radius-sm);background:var(--ui-surface-2)}
+html[data-screen="settings"] .requirement{margin-left:8px;vertical-align:middle}
+html[data-screen="settings"] .explanation{grid-column:1/-1;margin:10px 0 4px;border-radius:var(--ui-radius-md);padding:15px 18px;background:var(--ui-bg);border:1px solid var(--ui-border);display:grid;gap:7px}
+html[data-screen="settings"] .explanation code{color:var(--ui-muted);font-size:14px}
+html[data-screen="settings"] .explanation p{line-height:1.65;color:var(--ui-accent);max-width:76ch}
+html[data-screen="settings"] .show-ids .explanation code{display:none}
+html[data-screen="settings"] .environment .explanation p:first-of-type{font-weight:600}
+html[data-screen="settings"] .value .model-field{max-width:none}
+html[data-screen="settings"] .model-row{grid-template-columns:var(--name-width) minmax(140px,1fr) minmax(0,min(48%,620px))}
+html[data-screen="settings"] .model-row .value .select{max-width:none}
+html[data-screen="settings"] .value .model-field select{font-size:15px}
+html[data-screen="settings"] .full-model{font-family:var(--ui-font-mono);font-size:14px;line-height:21px;color:var(--ui-muted);overflow-wrap:anywhere;display:none}
+html[data-screen="settings"] .pending-note{grid-column:1/-1;color:var(--ui-accent);margin:5px 0 3px;display:flex;align-items:center;gap:7px;font-size:14px;overflow-wrap:anywhere}
+html[data-screen="settings"] .pending-note svg{width:16px;height:16px}
+html[data-screen="settings"] .pending-bar{position:sticky;top:8px;z-index:2;display:flex;align-items:center;gap:12px;margin:0 0 18px;padding:14px 20px;background:var(--ui-surface-2);border:1px solid var(--ui-control);border-radius:var(--ui-radius-md);box-shadow:0 8px 24px #0006}
+html[data-screen="settings"] .pending-bar p{font-weight:550}
+html[data-screen="settings"] .invalid{color:var(--ui-error);font-size:15px;grid-column:1/-1;margin-top:6px}
+html[data-screen="settings"] .value input[aria-invalid=true]:not([type=checkbox]):not([type=range]){border-color:var(--ui-error)}
+html[data-screen="settings"] .install{padding:0;min-width:0}
+html[data-screen="settings"] .install>summary{min-height:68px;padding:10px var(--card-inset);gap:14px;font-size:17px;font-weight:650;border-radius:var(--ui-radius-lg)}
+html[data-screen="settings"] .install>summary .chev{margin-left:auto;width:20px;height:20px}
+html[data-screen="settings"] .install>summary>svg:first-child{color:var(--ui-muted)}
+html[data-screen="settings"] .install[open]>summary{border-bottom:1px solid var(--ui-border);border-radius:var(--ui-radius-lg) var(--ui-radius-lg) 0 0}
+html[data-screen="settings"] .install-body{padding:0 var(--card-inset) 22px;min-width:0}
+html[data-screen="settings"] .subheading{padding:24px 0 14px;font-size:19px;font-weight:650}
+html[data-screen="settings"] .secret{display:flex;gap:8px;align-items:center;width:100%;min-width:0}
+html[data-screen="settings"] .secret input{flex:1}
+html[data-screen="settings"] .secret button{flex:none;min-height:44px}
+html[data-screen="settings"] .readonly{font-weight:550;display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+html[data-screen="settings"] .readonly svg{width:17px;height:17px;color:var(--ui-muted)}
+html[data-screen="settings"] .maintenance{border-top:1px solid var(--ui-border);margin-top:14px;padding:22px 0 0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+html[data-screen="settings"] .maintenance h3{margin-right:auto;font-weight:650}
+html[data-screen="settings"] .maintenance button{min-height:44px}
+html[data-screen="settings"] .maintenance [role=status]{width:100%;color:var(--ui-muted)}
+html[data-screen="settings"] .maintenance [role=status]:empty{display:none}
+html[data-screen="settings"] button.system{display:flex;flex-direction:column;align-items:flex-start;gap:0;justify-content:flex-start;text-align:left;width:100%;border-radius:0;border-width:1px 0 0;border-color:var(--ui-border);font-weight:400}
+html[data-screen="settings"] button.system .hardware{font-weight:550}
+html[data-screen="settings"] button.system .gpu{display:block}
+html[data-screen="settings"] button.system:focus-visible{outline-offset:-3px}
+html[data-screen="settings"] #menu .dev{color:var(--ui-ink);font-size:16px}
+html[data-screen="settings"] #menu .system{margin-top:0}
+html[data-screen="settings"] #menu .destinations button[aria-current=page]{font-weight:700}
+@media(max-width:1450px){html[data-screen="settings"] .workspace{--card-inset:18px;--column-gap:14px}
+html[data-screen="settings"] .group-heading{gap:10px}
+html[data-screen="settings"] .group-heading h2{font-size:20px}
+html[data-screen="settings"] .purpose{font-size:15px}
+html[data-screen="settings"] .name label, html[data-screen="settings"] .name .readonly-name{font-size:16px}
+html[data-screen="settings"] .value .model-field select{font-size:15px}
+html[data-screen="settings"] .model-row .full-model{display:block;width:100%;text-align:right}
+html[data-screen="settings"] .model-row .value{gap:5px}}
+@media(min-width:768px) and (max-width:1279px){html[data-screen="settings"] .workspace{--settings-gutter:var(--ui-gutter)}
+html[data-screen="settings"] .group-heading{align-items:flex-start;padding-top:18px;gap:10px}
+html[data-screen="settings"] .group-heading h2{font-size:19px;padding-top:4px}
+html[data-screen="settings"] .group-icon{width:32px;height:32px}
+html[data-screen="settings"] .group-icon svg{width:19px;height:19px}
+html[data-screen="settings"] .setting, html[data-screen="settings"] .model-row{grid-template-columns:minmax(0,1fr) minmax(210px,40%);gap:1px 14px;min-height:84px}
+html[data-screen="settings"] .name{grid-column:1;grid-row:1}
+html[data-screen="settings"] .purpose{grid-column:1;grid-row:2}
+html[data-screen="settings"] .value{grid-column:2;grid-row:1/3}
+html[data-screen="settings"] .model-row .value{grid-column:1/-1;grid-row:3;margin-top:10px}
+html[data-screen="settings"] .model-row .purpose, html[data-screen="settings"] .model-row .name{grid-column:1/-1}
+html[data-screen="settings"] .model-row .full-model{display:none}
+html[data-screen="settings"] .requirement{display:flex;margin:3px 0 0}
+html[data-screen="settings"] .value .select{max-width:none}
+html[data-screen="settings"] .value .locked{max-width:100px}
+html[data-screen="settings"] .environment .value{gap:6px}
+html[data-screen="settings"] .override{font-size:14px}
+html[data-screen="settings"] .install-body{padding:0 18px 18px}
+html[data-screen="settings"] .long .value .secret{flex-wrap:wrap}
+html[data-screen="settings"] .secret input{flex-basis:130px}}
+@media(min-width:768px) and (max-width:1023px){html[data-screen="settings"] .group{grid-template-columns:minmax(0,1fr);gap:10px}
+html[data-screen="settings"] .group-heading{padding:0;align-items:center}
+html[data-screen="settings"] .group-heading h2{padding:0}
+html[data-screen="settings"] .staff:before{display:none}
+html[data-screen="settings"] button.system{align-items:center}
+html[data-screen="settings"] button.system .gpu{display:none}
+html[data-screen="settings"] #menu .destinations button{justify-content:flex-start;padding:10px 14px}
+html[data-screen="settings"] #menu .destinations button span{display:inline}}
+@media(max-width:767px){html[data-screen="settings"] .workspace{--settings-gutter:var(--ui-gutter);--card-inset:13px}
+html[data-screen="settings"] .settings-scroll{padding:0 var(--settings-gutter) 32px;scroll-padding:76px 0 20px}
+html[data-screen="settings"] .page-title{padding:13px 0 15px;gap:10px}
+html[data-screen="settings"] .page-title h1{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.045em}
+html[data-screen="settings"] .page-title .check{font-size:16px;gap:8px}
+html[data-screen="settings"] .score{gap:26px}
+html[data-screen="settings"] .group{display:block}
+html[data-screen="settings"] .group-heading{padding:0 0 10px;gap:10px}
+html[data-screen="settings"] .group-heading h2{font-size:21px}
+html[data-screen="settings"] .group-icon{width:30px;height:30px;border-radius:8px}
+html[data-screen="settings"] .group-icon svg{width:19px;height:19px}
+html[data-screen="settings"] .staff:before{display:none}
+html[data-screen="settings"] .setting, html[data-screen="settings"] .model-row{grid-template-columns:minmax(0,1fr) minmax(124px,43%);gap:2px 6px;min-height:0;padding:8px 0}
+html[data-screen="settings"] .name{grid-column:1;grid-row:1;flex-wrap:nowrap;align-items:center;gap:0;min-height:44px;position:relative}
+html[data-screen="settings"] .name label, html[data-screen="settings"] .name .readonly-name{font-size:16px;letter-spacing:-.035em;line-height:1.4;overflow-wrap:anywhere}
+html[data-screen="settings"] .name .help{min-height:44px;height:44px;width:44px;min-width:44px;margin:0 -7px 0 -3px}
+html[data-screen="settings"] .name .help svg{width:17px;height:17px}
+html[data-screen="settings"] .purpose{grid-column:1/-1;grid-row:2;font-size:16px;line-height:24px;letter-spacing:-.025em}
+html[data-screen="settings"] .value{grid-column:2;grid-row:1;gap:6px;justify-content:flex-end}
+html[data-screen="settings"] .value select, html[data-screen="settings"] .value input:not([type=checkbox]):not([type=range]){height:44px;font-size:16px;padding-left:10px;padding-right:10px}
+html[data-screen="settings"] .value select{padding-right:30px;background-position:right 9px center;background-size:16px}
+html[data-screen="settings"] .value .select{width:100%;max-width:none}
+html[data-screen="settings"] .locked svg{right:9px;width:16px;height:16px}
+html[data-screen="settings"] .value .numeric{flex:1 1 78px;max-width:106px}
+html[data-screen="settings"] .value .numeric input:not([type=checkbox]):not([type=range]){padding-right:12px}
+html[data-screen="settings"] .value .unit{font-size:15px}
+html[data-screen="settings"] .environment .name{align-self:start}
+html[data-screen="settings"] .environment .value{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+html[data-screen="settings"] .environment .override{grid-row:2;font-size:14px;justify-content:center;border:0;padding:0;background:transparent;white-space:nowrap}
+html[data-screen="settings"] .environment .locked{max-width:none;grid-row:1}
+html[data-screen="settings"] .environment .purpose{margin-top:2px}
+html[data-screen="settings"] .requirement{display:flex;margin:3px 0 0;font-size:15px}
+html[data-screen="settings"] .identifier{font-size:14px;margin:0;padding:3px 0;overflow-wrap:anywhere}
+html[data-screen="settings"] .show-ids .name{flex-wrap:wrap;align-content:center}
+html[data-screen="settings"] .show-ids .name .identifier{flex-basis:100%}
+html[data-screen="settings"] .show-ids .setting{align-items:start}
+html[data-screen="settings"] .show-ids .value{margin-top:0}
+html[data-screen="settings"] .explanation{grid-row:auto;margin:8px 0 4px;padding:12px;gap:8px}
+html[data-screen="settings"] .explanation p{font-size:16px}
+html[data-screen="settings"] .explanation code{font-size:14px}
+html[data-screen="settings"] .long .name, html[data-screen="settings"] .model-row .name{grid-column:1/-1}
+html[data-screen="settings"] .long .purpose, html[data-screen="settings"] .model-row .purpose{grid-column:1/-1;grid-row:2}
+html[data-screen="settings"] .long .value, html[data-screen="settings"] .model-row .value{grid-column:1/-1;grid-row:3;margin-top:7px;margin-bottom:4px}
+html[data-screen="settings"] .value .model-field select{font-size:16px}
+html[data-screen="settings"] .model-row .full-model{display:block;width:100%;line-height:1.5;text-align:left}
+html[data-screen="settings"] .install>summary{padding:12px 14px;gap:9px;min-height:62px;font-size:16px}
+html[data-screen="settings"] .install-body{padding:0 var(--card-inset) 18px}
+html[data-screen="settings"] .subheading{padding:18px 0 10px;font-size:18px}
+html[data-screen="settings"] .maintenance{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+html[data-screen="settings"] .maintenance h3, html[data-screen="settings"] .maintenance [role=status]{grid-column:1/-1}
+html[data-screen="settings"] .maintenance button{padding:0 8px}
+html[data-screen="settings"] .pending-bar{top:4px;padding:12px;gap:8px;font-size:16px}
+html[data-screen="settings"] .pending-bar svg{width:18px;height:18px}
+html[data-screen="settings"] .pending-note{font-size:15px}
+html[data-screen="settings"] .setting:focus-within:before{inset:3px -8px}
+html[data-screen="settings"] .secret button{padding:0 12px}
+html[data-screen="settings"] .secret input{width:0}
+html[data-screen="settings"] .invalid{font-size:16px}}
+@media(max-width:355px){html[data-screen="settings"] .workspace{--settings-gutter:12px;--card-inset:11px}
+html[data-screen="settings"] .setting, html[data-screen="settings"] .model-row{grid-template-columns:minmax(0,1fr) 124px;column-gap:4px}
+html[data-screen="settings"] .name label{font-size:16px}
+html[data-screen="settings"] .page-title h1{font-size:27px}
+html[data-screen="settings"] .page-title .check{font-size:15px}
+html[data-screen="settings"] .value select{padding-left:8px}
+html[data-screen="settings"] .name .help{margin-left:-5px;margin-right:-8px}
+html[data-screen="settings"] .maintenance{grid-template-columns:1fr}
+html[data-screen="settings"] .environment .override{font-size:13px;gap:4px}
+html[data-screen="settings"] .environment .override svg{width:15px}
+html[data-screen="settings"] .secret button{padding-inline:9px}}

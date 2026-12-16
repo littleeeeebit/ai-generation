@@ -1,15 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, X } from 'lucide-react'
 import { Popover } from 'radix-ui'
 import { useState } from 'react'
 import { api, awaitJob, charactersQuery, errorText, MAX_REFERENCES, posterUrl, type Character, type CharacterLoras, type H3LoraRef, type LoraRef, type WanLoraRef } from './api'
 import { CharacterThumb } from './CharacterChips'
-import { Button } from './components/ui/button'
-import { Input } from './components/ui/input'
-import { Textarea } from './components/ui/textarea'
 import { H3LoraChips, LoraChips, WanLoraChips } from './LoraChips'
 import { SidePanel } from './SidePanel'
+import { Icon } from './ui/icons'
 import { useMounted } from './useMounted'
+import './ui/characters.css'
 
 /** A sheet as the editor holds it; no id is a new one. */
 type Draft = { id?: number; name: string; tags: string; note: string; references: number[]; loras: CharacterLoras }
@@ -20,46 +18,54 @@ const FAMILIES = [['anima', 'Anima'], ['wan', 'Wan'], ['h3', 'H3']] as const
 export function Characters() {
   const { data: characters = [], isSuccess } = useQuery(charactersQuery)
   const [editing, setEditing] = useState<Draft | null>(null)
-  // The cards fill the width; an open sheet docks at the right in its own column.
+  // The cards fill the left column; an open sheet docks beside them in its own column.
   return (
-    <div className="flex h-full">
-    <div className="min-w-0 flex-1 space-y-3 overflow-y-auto px-4 pb-8">
-      <Button size="sm" className="text-sm" onClick={() => setEditing(EMPTY)}><Plus />새 캐릭터</Button>
-      {isSuccess && characters.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">캐릭터 없음</p>
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-          {characters.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                className="flex size-full flex-col overflow-hidden rounded-[10px] border bg-card text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                onClick={() => setEditing({ ...c, loras: c.loras as CharacterLoras })}
-              >
-                <CharacterThumb character={c} className="aspect-square w-full" />
-                <span className="flex flex-1 flex-col gap-1 p-3">
-                  <span className="text-sm break-words">{c.name}</span>
-                  {c.tags && <span className="text-xs font-medium break-words text-muted-foreground" title={c.tags}>{c.tags}</span>}
-                  <span className="mt-auto text-xs font-medium text-muted-foreground tabular-nums">
-                    {[
-                      ...FAMILIES.map(([k, label]) => [`${label} LoRA`, (c.loras[k] ?? []).length] as const),
-                      ['참고 그림', c.references.length] as const,
-                    ].filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(' · ')}
-                  </span>
-                  {c.warnings.length > 0 && (
-                    <span className="text-xs font-medium break-all text-destructive" title={c.warnings.join('\n')}>
-                      {c.warnings.length > 1 && `문제 ${c.warnings.length}개 · `}{c.warnings[0]}
-                    </span>
-                  )}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <>
+      <section className="library" aria-labelledby="library-title">
+        <div className="local-head">
+          <div className="row"><h1 id="library-title">캐릭터</h1><span className="count" id="character-count">{characters.length}</span></div>
+          <button className="new" id="new-character" type="button" onClick={() => setEditing(EMPTY)}>
+            <Icon name="plus" className="icon" />새 캐릭터
+          </button>
+        </div>
+        <div className="scroll library-scroll">
+          {isSuccess && characters.length === 0
+            ? <p className="empty" id="no-characters">캐릭터 없음</p>
+            : (
+                <ul className="characters" id="characters">
+                  {characters.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        className="character card"
+                        aria-pressed={editing?.id === c.id}
+                        onClick={() => setEditing({ ...c, loras: c.loras as CharacterLoras })}
+                      >
+                        <CharacterThumb character={c} className="art" />
+                        <span className="selected" aria-hidden="true"><Icon name="check" className="icon" /></span>
+                        <span className="caption">
+                          <strong>{c.name}</strong>
+                          <span className="ref-count"><Icon name="ref" className="icon" />참고 그림 {c.references.length}</span>
+                          {c.tags && <span className="tags" title={c.tags}>{c.tags}</span>}
+                          <span className="associations">
+                            {FAMILIES.map(([k, label]) => [`${label} LoRA`, (c.loras[k] ?? []).length] as const)
+                              .filter(([, n]) => n > 0).map(([label, n]) => `${label} ${n}`).join(' · ')}
+                          </span>
+                          {c.warnings.length > 0 && (
+                            <span className="warnings" title={c.warnings.join('\n')}>
+                              {c.warnings.length > 1 && `문제 ${c.warnings.length}개 · `}{c.warnings[0]}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+        </div>
+      </section>
       {editing && (
-        <SidePanel title={editing.id === undefined ? '새 캐릭터' : editing.name} width="lg:w-[480px] xl:w-[720px]" onClose={() => setEditing(null)}>
+        <SidePanel flush title={editing.id === undefined ? '새 캐릭터' : editing.name} width="lg:w-full" onClose={() => setEditing(null)}>
           <Editor
             key={editing.id ?? 'new'}
             initial={editing}
@@ -68,7 +74,7 @@ export function Characters() {
           />
         </SidePanel>
       )}
-    </div>
+    </>
   )
 }
 
@@ -106,57 +112,93 @@ function Editor({ initial, warnings, onDone }: { initial: Draft; warnings: strin
     if (mounted.current) onDone()
   }
   return (
-    // Two columns from 1280px: what the sheet says (name, tags, note) beside what it carries.
-    <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
-      <div className="space-y-4">
-        <div className="grid gap-4 xl:grid-cols-2 xl:gap-x-6">
-          <div className="space-y-4">
-            <Field label="이름">
-              <Input autoFocus aria-label="이름" value={d.name} className="h-8 text-sm" onChange={(e) => set({ name: e.target.value })} />
-            </Field>
-            <Field label="태그">
-              <Textarea
-                aria-label="태그"
-                rows={5}
-                value={d.tags}
-                placeholder="aoi \(character\), blue hair, red eyes, school uniform, …"
-                className="max-h-60 min-h-24 resize-y text-sm"
-                onChange={(e) => set({ tags: e.target.value })}
-              />
-            </Field>
-            <Field label="메모">
-              <Textarea aria-label="메모" rows={2} value={d.note} className="max-h-32 min-h-12 resize-y text-sm" onChange={(e) => set({ note: e.target.value })} />
-            </Field>
+    <form className="sheet" noValidate onSubmit={(e) => { e.preventDefault(); void save() }}>
+      <div className="sheet-body scroll" id="sheet-scroll">
+        <section className="refs" aria-labelledby="refs-title">
+          <div className="section-head">
+            <Icon name="ref" className="icon" aria-hidden="true" />
+            <h3 id="refs-title">참고 그림</h3>
+            <span className="num" id="reference-count" aria-live="polite">{d.references.length}/{MAX_REFERENCES}</span>
+            <span className="hint note"><Icon name="move" className="icon" />끌어서 순서 바꿈</span>
           </div>
-          <div className="space-y-4">
-            <Field label={`참고 그림 ${d.references.length}/${MAX_REFERENCES}`}>
-              <References value={d.references} onChange={(references) => set({ references })} />
-              {d.id !== undefined && (
-                <MakeReference id={d.id} unsaved={d.tags !== initial.tags}
-                  onMade={(art) => setD((v) => ({ ...v, references: [art, ...v.references.filter((r) => r !== art)].slice(0, MAX_REFERENCES) }))} />
-              )}
-            </Field>
-            <Field label="Anima LoRA">
-              <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
-            </Field>
-            <Field label="Wan LoRA">
-              <WanLoraChips value={(d.loras.wan ?? []) as WanLoraRef[]} onChange={(v) => setLoras('wan', v)} />
-            </Field>
-            <Field label="H3 LoRA">
-              <H3LoraChips value={(d.loras.h3 ?? []) as H3LoraRef[]} onChange={(v) => setLoras('h3', v)} />
-            </Field>
+          <References value={d.references} onChange={(references) => set({ references })} />
+          <div className="reference-actions">
+            <button className="add" type="button" aria-label="갤러리에서 참고 그림 추가" aria-haspopup="dialog">
+              <Icon name="ref" className="icon" />갤러리에서 추가
+            </button>
+            {d.id !== undefined && (
+              <MakeReferenceButton id={d.id} unsaved={d.tags !== initial.tags}
+                onMade={(art) => setD((v) => ({ ...v, references: [art, ...v.references.filter((r) => r !== art)].slice(0, MAX_REFERENCES) }))} />
+            )}
           </div>
-        </div>
-        {warnings.length > 0 && (
-          <ul className="space-y-1 text-xs font-medium break-all text-destructive">
-            {warnings.map((w) => <li key={w}>{w}</li>)}
-          </ul>
-        )}
-        {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
-        <div className="flex gap-2">
-          <Button type="submit" className="flex-1" disabled={!d.name.trim()}>저장</Button>
-          {d.id !== undefined && <Button type="button" variant="ghost" className="text-sm" onClick={() => void remove()}>삭제</Button>}
-        </div>
+        </section>
+        <section className="profile" aria-labelledby="profile-title">
+          <div className="section-head">
+            <Icon name="person" className="icon" />
+            <h3 id="profile-title">캐릭터 정보</h3>
+          </div>
+          <div className="field name-field">
+            <label htmlFor="name"><Icon name="person" className="icon" aria-hidden="true" />이름</label>
+            <input id="name" name="name" aria-label="이름" autoComplete="off" value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          </div>
+          <div className="field tags-field">
+            <label htmlFor="tags"><Icon name="tag" className="icon" aria-hidden="true" />태그</label>
+            <textarea
+              id="tags"
+              name="tags"
+              aria-label="태그"
+              rows={5}
+              spellCheck={false}
+              placeholder="aoi \(character\), blue hair, red eyes, school uniform, …"
+              value={d.tags}
+              onChange={(e) => set({ tags: e.target.value })}
+            />
+          </div>
+          <div className="field memo-field">
+            <label htmlFor="memo"><Icon name="file" className="icon" aria-hidden="true" />메모</label>
+            <textarea id="memo" name="note" aria-label="메모" rows={2} value={d.note} onChange={(e) => set({ note: e.target.value })} />
+          </div>
+          {warnings.length > 0 && (
+            <ul className="warnings">
+              {warnings.map((w) => <li key={w}>{w}</li>)}
+            </ul>
+          )}
+          {error && <p role="alert" className="invalid">{error}</p>}
+          {d.id !== undefined && (
+            <div className="management" id="management">
+              <span>캐릭터 관리</span>
+              <button type="button" className="danger" id="delete-character" onClick={() => void remove()}>
+                <Icon name="trash" className="icon" />삭제
+              </button>
+            </div>
+          )}
+        </section>
+        <section className="models" aria-labelledby="models-title">
+          <div className="section-head"><Icon name="layers" className="icon" /><h3 id="models-title">LoRA</h3></div>
+          <div id="model-rows">
+            <div className="model-row">
+              <span className="family">Anima</span>
+              <div className="items grow" id="anima-items">
+                <LoraChips value={(d.loras.anima ?? []) as LoraRef[]} prompt={d.tags} onChange={(v) => setLoras('anima', v)} onPrompt={(tags) => set({ tags })} />
+              </div>
+            </div>
+            <div className="model-row">
+              <span className="family">Wan</span>
+              <div className="items grow" id="wan-items">
+                <WanLoraChips value={(d.loras.wan ?? []) as WanLoraRef[]} onChange={(v) => setLoras('wan', v)} />
+              </div>
+            </div>
+            <div className="model-row">
+              <span className="family">H3</span>
+              <div className="items grow" id="h3-items">
+                <H3LoraChips value={(d.loras.h3 ?? []) as H3LoraRef[]} onChange={(v) => setLoras('h3', v)} />
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div className="sheet-footer">
+        <button type="submit" className="primary save" disabled={!d.name.trim()}><Icon name="check" className="icon" />저장</button>
       </div>
     </form>
   )
@@ -193,42 +235,42 @@ export function MakeCharacter({ artifact, loras, onDone }: { artifact: number; l
     }
   }
   return (
-    <form noValidate className="space-y-3" onSubmit={(e) => { e.preventDefault(); void save() }}>
+    <form noValidate className="stack" onSubmit={(e) => { e.preventDefault(); void save() }}>
       <Field label="이름">
-        <Input autoFocus value={name} className="h-8 text-sm" onChange={(e) => setName(e.target.value)} />
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
       <Field label={prefill.isPending ? '태그 (그림 읽는 중…)' : prefill.isError ? '태그 (태거가 설치되지 않음)' : '태그 (그림의 생김새)'}>
-        <Textarea rows={3} value={shown} className="max-h-48 min-h-16 resize-none text-sm" onChange={(e) => setTags(e.target.value)} />
+        <textarea rows={3} value={shown} onChange={(e) => setTags(e.target.value)} />
       </Field>
       {loras.length > 0 && (
         <Field label="함께 둘 LoRA">
-          <ul className="space-y-1">
+          <ul className="plain-list">
             {loras.map((l) => (
               <li key={l.name}>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="check">
                   <input
                     type="checkbox"
                     checked={kept.includes(l.name)}
                     onChange={(e) => setKept(e.target.checked ? [...kept, l.name] : kept.filter((k) => k !== l.name))}
                   />
                   <span className="min-w-0 wrap-anywhere" title={l.name}>{l.name.replace(/\.safetensors$/, '')}</span>
-                  <span className="ml-auto shrink-0 text-xs font-medium text-muted-foreground tabular-nums">M {l.strength_model ?? 1} · TE {l.strength_te ?? 1}</span>
+                  <span className="muted mono">M {l.strength_model ?? 1} · TE {l.strength_te ?? 1}</span>
                 </label>
               </li>
             ))}
           </ul>
         </Field>
       )}
-      {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
-      <Button type="submit" className="w-full" disabled={!name.trim()}>캐릭터 저장</Button>
+      {error && <p role="alert" className="invalid">{error}</p>}
+      <button type="submit" className="primary" disabled={!name.trim()}>캐릭터 저장</button>
     </form>
   )
 }
 
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1.5">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+    <div className="field">
+      <span className="label">{label}</span>
       {children}
     </div>
   )
@@ -237,7 +279,7 @@ export function Field({ label, children }: { label: string; children: React.Reac
 /** Comic plan 24: the sheet's saved tags drawn on Anima on a white ground, whole and standing
  *  (character.reference); the job puts the picture first among the sheet's references, and the
  *  draft takes it too. A comic panel draws its lead from that first reference. */
-function MakeReference({ id, unsaved, onMade }: { id: number; unsaved: boolean; onMade: (artifact: number) => void }) {
+function MakeReferenceButton({ id, unsaved, onMade }: { id: number; unsaved: boolean; onMade: (artifact: number) => void }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -260,13 +302,13 @@ function MakeReference({ id, unsaved, onMade }: { id: number; unsaved: boolean; 
     }
   }
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="secondary" className="text-sm" disabled={busy} title="흰 배경 · 전신 · 정면, 첫 참고 그림이 됨" onClick={() => void start()}>
-        {busy ? '그리는 중…' : '참고 그림 만들기'}
-      </Button>
-      {unsaved && <span className="text-xs font-medium text-muted-foreground">저장한 태그로 그림</span>}
-      {error && <span role="alert" className="text-xs text-destructive break-words">{error}</span>}
-    </div>
+    <>
+      <button className="generate" type="button" disabled={busy} title="흰 배경 · 전신 · 정면, 첫 참고 그림이 됨" onClick={() => void start()}>
+        <Icon name="wand" className="icon" aria-hidden="true" /><span>{busy ? '그리는 중…' : '참고 그림 만들기'}</span>
+      </button>
+      {unsaved && <p className="generation-note note" id="unsaved">저장한 태그로 그림</p>}
+      {error && <span role="alert" className="invalid">{error}</span>}
+    </>
   )
 }
 
@@ -280,14 +322,14 @@ export function References({ value, onChange }: { value: number[]; onChange: (v:
     onChange(next)
   }
   return (
-    <ul className="flex flex-wrap gap-2" title="끌어서 순서 바꿈">
+    <ul className="references" aria-label="참고 그림 순서" title="끌어서 순서 바꿈">
       {value.map((id, i) => (
         <li
           key={`${i}-${id}`}
           draggable
           tabIndex={0}
           aria-label={`참고 ${i + 1}, 그림 #${id}`}
-          className={`relative size-16 cursor-grab overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none ${dragged === i ? 'opacity-40' : ''}`}
+          className={`reference${dragged === i ? ' dragging' : ''}`}
           onDragStart={() => setDragged(i)}
           onDragEnd={() => setDragged(null)}
           onDragOver={(e) => e.preventDefault()}
@@ -297,19 +339,30 @@ export function References({ value, onChange }: { value: number[]; onChange: (v:
             if (e.key === 'ArrowRight') move(i, i + 1)
           }}
         >
-          <img src={posterUrl(id)} alt="" draggable={false} className="size-full object-cover" />
-          <span className="absolute top-0.5 left-0.5 rounded-[4px] bg-background/80 px-1 text-xs font-medium tabular-nums">{i + 1}</span>
-          <button
-            type="button"
-            aria-label={`참고 ${i + 1} 빼기`}
-            className="absolute top-0 right-0 grid size-6 place-items-center bg-background/80 text-muted-foreground hover:text-foreground"
-            onClick={() => onChange(value.filter((_, j) => j !== i))}
-          >
-            <X className="size-3.5" />
-          </button>
+          <span className="picture">
+            <img src={posterUrl(id)} alt="" draggable={false} className="art" />
+            <span className="order" aria-hidden="true">{i + 1}</span>
+          </span>
+          <span className="reference-tools">
+            <span className="row">
+              <button type="button" className="icon-button" aria-label={`참고 ${i + 1} 앞으로`} disabled={i === 0} onClick={() => move(i, i - 1)}>
+                <Icon name="back" className="icon" />
+              </button>
+              <button type="button" className="icon-button" aria-label={`참고 ${i + 1} 뒤로`} disabled={i === value.length - 1} onClick={() => move(i, i + 1)}>
+                <Icon name="back" className="icon flip" />
+              </button>
+            </span>
+            <button type="button" className="remove" aria-label={`참고 ${i + 1} 빼기`} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+              <Icon name="trash" className="icon" />빼기
+            </button>
+          </span>
         </li>
       ))}
-      {value.length < MAX_REFERENCES && <li><PickImage onPick={(id) => onChange([...value, id])} /></li>}
+      {value.length < MAX_REFERENCES && (
+        <li className="reference">
+          <PickImage onPick={(id) => onChange([...value, id])} />
+        </li>
+      )}
     </ul>
   )
 }
@@ -328,26 +381,25 @@ function PickImage({ onPick }: { onPick: (id: number) => void }) {
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button type="button" aria-label="갤러리에서 참고 그림 추가" className="grid size-16 place-items-center rounded-[6px] border border-dashed text-muted-foreground hover:text-foreground">
-          <Plus className="size-4" />
+        <button type="button" aria-label="갤러리에서 참고 그림 추가" className="picture add">
+          <Icon name="plus" className="icon" />
         </button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content side="bottom" align="start" sideOffset={6} className="z-50 w-80 rounded-[10px] border bg-popover p-2 text-popover-foreground shadow-lg">
-          <p className="px-1 pb-2 text-xs font-medium text-muted-foreground">갤러리의 최근 그림</p>
+          <div className="dialog-head"><h3>갤러리의 최근 그림</h3></div>
           {images.length === 0 ? (
-            <p className="px-1 pb-1 text-xs text-muted-foreground">그림이 없음</p>
+            <p className="note">그림이 없음</p>
           ) : (
-            <ul className="grid max-h-72 grid-cols-4 gap-1.5 overflow-y-auto">
+            <ul className="chooser">
               {images.map((a) => (
                 <li key={a.id}>
                   <button
                     type="button"
                     aria-label={`그림 #${a.id}`}
-                    className="block aspect-square w-full overflow-hidden rounded-[4px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => { onPick(a.id!); setOpen(false) }}
                   >
-                    <img src={posterUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
+                    <img src={posterUrl(a.id!)} alt="" loading="lazy" className="art" />
                   </button>
                 </li>
               ))}

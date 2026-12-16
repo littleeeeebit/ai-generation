@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { Brush, Eraser, FlipHorizontal2, Loader2, MousePointerClick, Trash2, Undo2, X } from 'lucide-react'
+import { Brush, Eraser, MousePointerClick } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, fileUrl, runJob, uploadFile } from './api'
-import { Button } from './components/ui/button'
+import { Icon } from './ui/icons'
+import './ui/editor.css'
 
 type Tool = 'brush' | 'eraser' | 'sam'
 type Point = { x: number; y: number; positive: boolean }
@@ -224,89 +225,137 @@ export function MaskEditor({ source, mask, sketch = false, size: blank, onDone, 
   if (!sketch) tools.push(['sam', '개체 선택', MousePointerClick, 'S'])
   const what = sketch ? '스케치' : '마스크'
   return (
-    <div role="dialog" aria-modal aria-label={`${what} 편집`} className="fixed inset-0 z-50 flex flex-col bg-background">
-      <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2">
-        <h2 className="mr-2 text-base font-semibold">{what}{source !== undefined && ` · #${source}`}</h2>
-        <div role="radiogroup" aria-label="도구" className="flex rounded-[6px] bg-muted p-0.5">
-          {tools.map(([t, label, Icon, key]) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={tool === t}
-              title={`${label} (${key})`}
-              className="flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-sm font-medium text-muted-foreground hover:text-foreground aria-checked:bg-card aria-checked:text-foreground aria-checked:shadow-sm"
-              onClick={() => setTool(t)}
-            >
-              <Icon className="size-4" />
-              {label}
+    <div role="dialog" aria-modal aria-label={`${what} 편집`} className="editor-overlay">
+      <div className="editor" id="editor">
+        <header className="top toolbar" data-ui-shell="header">
+          <div className="identity">
+            <div className="brand"><Icon name="mark" /><span>studio</span></div>
+            <div className="mobile-name">
+              <h1>{what}</h1>
+              {source !== undefined && <span className="source-number">#{source}</span>}
+            </div>
+            <button type="button" className="dismiss mobile-cancel phone-only" title="취소 (Esc)" aria-keyshortcuts="Escape" onClick={onClose}>
+              <Icon name="close" />취소
             </button>
-          ))}
-        </div>
-        {tool === 'sam' ? (
-          <span className="text-xs font-medium text-muted-foreground">클릭: 넣기 · Alt+클릭: 빼기</span>
-        ) : (
-          <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            크기
-            <input type="range" min={2} max={Math.max(64, Math.round(Math.max(w, h) / 4))} value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-32" />
-            <span className="w-10 tabular-nums">{size}px</span>
-          </label>
-        )}
-        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={back} title="되돌리기 (Ctrl+Z)"><Undo2 />되돌리기</Button>
-        {!sketch && <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={invert}><FlipHorizontal2 />반전</Button>}
-        <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={clear}><Trash2 />모두 지우기</Button>
-        <div className="ml-auto flex items-center gap-2">
-          {busy && <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Loader2 className="size-3.5 animate-spin" />{busy}</span>}
-          {error && <span role="alert" className="max-w-80 truncate text-xs font-medium text-destructive" title={error}>{error}</span>}
-          <Button type="button" variant="ghost" size="sm" className="text-sm" onClick={onClose}><X />취소</Button>
-          <Button type="button" size="sm" className="text-sm" disabled={busy !== null || !w} onClick={use}>{what} 사용</Button>
-        </div>
-      </div>
-      <div className="grid min-h-0 flex-1 place-items-center p-4">
-        {w > 0 && (
-          <div
-            className="relative touch-none select-none"
-            style={{ aspectRatio: `${w} / ${h}`, width: `min(100%, calc((100vh - 5.5rem) * ${w / h}))` }}
-            onPointerDown={(e) => {
-              const p = at(e)
-              if (tool === 'sam') return void (busy || click({ x: Math.round(p.x), y: Math.round(p.y), positive: !e.altKey }))
-              e.currentTarget.setPointerCapture(e.pointerId)
-              snapshot()
-              last.current = null
-              stroke(p)
-            }}
-            onPointerMove={(e) => {
-              const p = at(e)
-              setCursor(p)
-              if (e.buttons === 1 && tool !== 'sam' && last.current) stroke(p)
-            }}
-            onPointerUp={() => { last.current = null }}
-            onPointerLeave={() => setCursor(null)}
-          >
-            {sketch && <div className="absolute inset-0 rounded-[6px] bg-white" />}
-            {source !== undefined && (
-              // A sketch shows its source faintly to trace over; only the lines are saved.
-              <img src={fileUrl(source)} alt={`그림 ${source}`} draggable={false} className={`absolute inset-0 size-full rounded-[6px] ${sketch ? 'opacity-25' : ''}`} />
-            )}
-            <canvas ref={sam} width={w} height={h} className="absolute inset-0 size-full opacity-50" />
-            <canvas ref={paint} width={w} height={h} className={`absolute inset-0 size-full ${sketch ? '' : 'opacity-50'}`} />
-            {points.map((p, i) => (
-              <span
-                key={i}
-                aria-hidden
-                className="absolute size-3 -translate-1/2 rounded-full border-2 border-background"
-                style={{ left: `${(p.x / w) * 100}%`, top: `${(p.y / h) * 100}%`, background: `var(${p.positive ? '--mask-point-add' : '--mask-point-remove'})` }}
-              />
-            ))}
-            {cursor && tool !== 'sam' && (
-              <span
-                aria-hidden
-                className="pointer-events-none absolute -translate-1/2 rounded-full border border-foreground/80"
-                style={{ left: `${(cursor.x / w) * 100}%`, top: `${(cursor.y / h) * 100}%`, width: size * cursor.scale, height: size * cursor.scale }}
-              />
-            )}
           </div>
-        )}
+          <div className="mobile-panel">
+            <div className="tools" role="radiogroup" aria-label="도구">
+              {tools.map(([t, label, ToolIcon, key]) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="radio"
+                  aria-checked={tool === t}
+                  aria-label={label}
+                  title={`${label} (${key})`}
+                  aria-keyshortcuts={key}
+                  data-tool={t}
+                  onClick={() => setTool(t)}
+                >
+                  <ToolIcon aria-hidden="true" /><span>{label}</span>
+                </button>
+              ))}
+            </div>
+            {tool === 'sam' ? (
+              <div className="point-modes" role="group" aria-label="선택할 점" title="클릭: 넣기 · Alt+클릭: 빼기">
+                <button type="button" aria-pressed="true" title="클릭: 넣기"><i />넣기</button>
+                <button type="button" className="exclude" aria-pressed="false" title="Alt+클릭: 빼기"><i />빼기</button>
+              </div>
+            ) : (
+              <div className="size">
+                <label htmlFor="diameter">크기</label>
+                <div className="fader">
+                  <input
+                    id="diameter"
+                    type="range"
+                    min={2}
+                    max={Math.max(64, Math.round(Math.max(w, h) / 4))}
+                    value={size}
+                    aria-label="크기"
+                    title="크기 ([ / ])"
+                    aria-valuetext={`${size}px`}
+                    onChange={(e) => setSize(Number(e.target.value))}
+                  />
+                </div>
+                <output htmlFor="diameter">{size}<span>px</span></output>
+              </div>
+            )}
+            <div className="correction">
+              <button type="button" title="되돌리기 (Ctrl+Z)" aria-label="되돌리기" aria-keyshortcuts="Control+Z Meta+Z" onClick={back}>
+                <Icon name="undo" /><span className="control-label">되돌리기</span>
+              </button>
+            </div>
+            <div className="whole" role="group" aria-label="전체 작업">
+              {!sketch && (
+                <button type="button" data-op="invert" title="반전" aria-label="반전" onClick={invert}>
+                  <Icon name="invert" /><span className="control-label">반전</span>
+                </button>
+              )}
+              <button type="button" data-op="clear" className="clear" title="모두 지우기" aria-label="모두 지우기" onClick={clear}>
+                <Icon name="trash" /><span className="control-label">모두 지우기</span>
+              </button>
+            </div>
+            {busy && <span className="busy" role="status">{busy}</span>}
+            {error && <span role="alert" className="invalid" title={error}>{error}</span>}
+            <div className="finish">
+              <button type="button" className="dismiss pc-only" title="취소 (Esc)" aria-keyshortcuts="Escape" onClick={onClose}>취소</button>
+              <button type="button" className="primary" disabled={busy !== null || !w} onClick={use}>
+                <Icon name="check" />{what} 사용
+              </button>
+            </div>
+          </div>
+        </header>
+        <div className="stage">
+          {w > 0 && (
+            <div
+              className="picture"
+              data-mode={tool}
+              tabIndex={0}
+              aria-label={`그림 ${source ?? ''} ${what} 편집 영역`.replace('  ', ' ')}
+              style={{ aspectRatio: `${w} / ${h}` }}
+              onPointerDown={(e) => {
+                const p = at(e)
+                if (tool === 'sam') return void (busy || click({ x: Math.round(p.x), y: Math.round(p.y), positive: !e.altKey }))
+                e.currentTarget.setPointerCapture(e.pointerId)
+                snapshot()
+                last.current = null
+                stroke(p)
+              }}
+              onPointerMove={(e) => {
+                const p = at(e)
+                setCursor(p)
+                if (e.buttons === 1 && tool !== 'sam' && last.current) stroke(p)
+              }}
+              onPointerUp={() => { last.current = null }}
+              onPointerLeave={() => setCursor(null)}
+            >
+              {sketch && <span className="ground" aria-hidden="true" />}
+              {source !== undefined && (
+                // A sketch shows its source faintly to trace over; only the lines are saved.
+                <img src={fileUrl(source)} alt={`그림 ${source}`} draggable={false} className={`art ${sketch ? 'faint' : ''}`} />
+              )}
+              <canvas ref={sam} width={w} height={h} className="layer overlay" />
+              <canvas ref={paint} width={w} height={h} className={`layer${sketch ? '' : ' overlay'}`} />
+              <span className="points">
+                {points.map((p, i) => (
+                  <i
+                    key={i}
+                    aria-hidden="true"
+                    className={p.positive ? '' : 'out'}
+                    style={{ left: `${(p.x / w) * 100}%`, top: `${(p.y / h) * 100}%` }}
+                  />
+                ))}
+              </span>
+              {cursor && tool !== 'sam' && (
+                <span
+                  aria-hidden="true"
+                  className={`cursor${tool === 'eraser' ? ' erase' : ''}`}
+                  style={{ left: `${(cursor.x / w) * 100}%`, top: `${(cursor.y / h) * 100}%`, width: size * cursor.scale, height: size * cursor.scale }}
+                />
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )

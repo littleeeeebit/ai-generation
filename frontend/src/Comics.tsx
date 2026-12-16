@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, errorText } from './api'
 import type { components } from './api/schema'
 import { MAX_PAGES } from './comic/doc'
@@ -9,18 +8,25 @@ import { ImportEpisode } from './comic/ExportPanel'
 import { LayoutPicker, type Filters } from './comic/LayoutPicker'
 import { Locations } from './comic/Locations'
 import { PoseLibrary } from './comic/PoseLibrary'
-import { Button } from './components/ui/button'
-import { Input } from './components/ui/input'
+import { Icon } from './ui/icons'
+import './ui/comics.css'
 
 type Summary = components['schemas']['EpisodeSummary']
 
 const episodesQuery = { queryKey: ['comics'], queryFn: async () => (await api.GET('/comics')).data! }
 const detail = (e: unknown) => errorText((e as { detail?: unknown } | undefined)?.detail)
 
+const AREAS = [
+  { id: 'episodes', label: '에피소드', icon: 'comic' },
+  { id: 'locations', label: '장소', icon: 'panorama' },
+  { id: 'layouts', label: '레이아웃', icon: 'grid' },
+  { id: 'poses', label: '포즈 라이브러리', icon: 'pose' },
+] as const
+
 /** Episodes, newest first, one opening in the editor, and a layered package imported as a new one
- * (phase 22); or the inputs a creator curates: the location sheets their scenes use, the layout
- * library and the pose library (phase 16). The layout chooser comparison and the pose benchmark
- * are developer-mode screens. */
+ *  (phase 22); or the inputs a creator curates: the location sheets their scenes use, the layout
+ *  library and the pose library (phase 16). The layout chooser comparison and the pose benchmark
+ *  are developer-mode screens. */
 export function Comics() {
   const { data: episodes = [], isSuccess } = useQuery(episodesQuery)
   const qc = useQueryClient()
@@ -28,53 +34,73 @@ export function Comics() {
   const [imported, setImported] = useState<{ id: string; warnings: string[] } | null>(null)
   const [tab, setTab] = useState<'episodes' | 'locations' | 'layouts' | 'poses'>('episodes')
   const [filters, setFilters] = useState<Filters>({ count: null, shape: null, order: null })
+  // The editor is its own screen inside the workspace; the shell's screen key follows it.
+  useEffect(() => {
+    if (!open) return
+    document.documentElement.dataset.screen = 'comic-editor'
+    return () => { document.documentElement.dataset.screen = 'comics' }
+  }, [open])
   if (open) return <EpisodeEditor key={open} id={open} onBack={() => setOpen(null)} />
-  // The tab row stays put; each tab scrolls on its own, so the locations editor can dock beside its list.
+  const area = AREAS.find((a) => a.id === tab)!
   return (
-    <div className="flex h-full flex-col gap-3">
-      <div role="group" aria-label="만화" className="mx-4 flex w-fit max-w-full shrink-0 flex-wrap rounded-[6px] bg-muted p-0.5">
-        {(['episodes', 'locations', 'layouts', 'poses'] as const).map((t) => (
-          <button key={t} type="button" aria-pressed={tab === t}
-            className="h-6 rounded-[4px] px-2.5 text-xs whitespace-nowrap font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            onClick={() => setTab(t)}>
-            {{ episodes: '에피소드', locations: '장소', layouts: '레이아웃', poses: '포즈 라이브러리' }[t]}
-          </button>
-        ))}
-      </div>
-      {tab === 'locations' ? <Locations /> : <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-8">
-      {tab === 'poses' ? <PoseLibrary /> : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} /> : <>
-      {/* The everyday action first, at the left; importing a package is rare, so it sits at the far right. */}
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-        <NewEpisode onCreated={setOpen} />
-        <div className="ml-auto">
-          <ImportEpisode onImported={(episodeId, warnings) => {
-            void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
-            setImported({ id: episodeId, warnings })
-          }} />
-        </div>
-      </div>
-      {imported && (
-        <div role="status" className="space-y-1 rounded-[6px] border p-2 text-xs font-medium">
-          <p>새 에피소드로 가져옴</p>
-          {imported.warnings.length > 0 && <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">{imported.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
-          <div className="flex gap-2">
-            <Button size="sm" className="text-sm" onClick={() => { setImported(null); setOpen(imported.id) }}>열기</Button>
-            <Button size="sm" variant="ghost" className="text-sm" onClick={() => setImported(null)}>닫기</Button>
-          </div>
-        </div>
-      )}
-      {isSuccess && episodes.length === 0 ? (
-        <p className="pt-24 text-center text-sm text-muted-foreground">에피소드 없음</p>
-      ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
-          {episodes.map((e: Summary) => (
-            <EpisodeCard key={e.id} episode={e} onOpen={() => setOpen(e.id)} />
+    <>
+      <aside className="comic-rail" aria-label="만화">
+        <div role="group" aria-label="만화" className="work-areas">
+          {AREAS.map((a) => (
+            <button key={a.id} type="button" aria-pressed={tab === a.id} data-area={a.label} onClick={() => setTab(a.id)}>
+              <Icon name={a.icon} aria-hidden="true" />{a.label}
+            </button>
           ))}
-        </ul>
-      )}
-      </>}
-      </div>}
-    </div>
+        </div>
+      </aside>
+      <section className="board" aria-labelledby="episode-title">
+        <div className="board-head">
+          <div className="heading">
+            <h1 id="episode-title">{area.label}</h1>
+            {tab === 'episodes' && <span className="total badge mono" id="count" aria-label={`에피소드 ${episodes.length}개`}>{episodes.length}</span>}
+          </div>
+          {tab === 'episodes' && (
+            <div className="actions">
+              <ImportEpisode onImported={(episodeId, warnings) => {
+                void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
+                setImported({ id: episodeId, warnings })
+              }} />
+              <NewEpisode onCreated={setOpen} />
+            </div>
+          )}
+        </div>
+        <div className="scroll-list">
+          {tab === 'locations' ? <Locations />
+            : tab === 'poses' ? <PoseLibrary />
+              : tab === 'layouts' ? <LayoutPicker filters={filters} onFilters={setFilters} />
+                : (
+                    <>
+                      {imported && (
+                        <div className="import-state card" role="status">
+                          <Icon name="upload" aria-hidden="true" />
+                          <span>새 에피소드로 가져옴{imported.warnings.length > 0 && ` · ${imported.warnings.join(' · ')}`}</span>
+                          <button type="button" className="ghost" onClick={() => { setImported(null); setOpen(imported.id) }}>열기</button>
+                          <button type="button" className="ghost" onClick={() => setImported(null)}>닫기</button>
+                        </div>
+                      )}
+                      <div className="ledger">
+                        <div className="columns" aria-hidden="true">
+                          <span>제목</span>
+                          <span>쪽 수</span>
+                          <span>수정일<Icon name="down" /></span>
+                        </div>
+                        <ul className="episodes" id="episodes" aria-label="에피소드">
+                          {episodes.map((e: Summary) => (
+                            <EpisodeCard key={e.id} episode={e} onOpen={() => setOpen(e.id)} />
+                          ))}
+                        </ul>
+                        {isSuccess && episodes.length === 0 && <p className="empty" id="empty">에피소드 없음</p>}
+                      </div>
+                    </>
+                  )}
+        </div>
+      </section>
+    </>
   )
 }
 
@@ -91,25 +117,34 @@ function EpisodeCard({ episode: e, onOpen }: { episode: Summary; onOpen: () => v
       void qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
     },
   })
+  const when = new Date(e.updated_at)
   return (
-    <li className="flex flex-col rounded-[10px] border bg-card">
-      <button
-        type="button"
-        className="flex flex-1 flex-col gap-1 rounded-[10px] p-3 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        onClick={onOpen}
-      >
-        <span className="text-sm break-words">{e.title}</span>
-        <span className="text-xs font-medium text-muted-foreground tabular-nums">
-          {e.page_count}쪽 · {new Date(e.updated_at).toLocaleString()}
+    <li className="episode">
+      <button type="button" className="open" onClick={onOpen}>
+        <span className="episode-name">
+          <span className="cover" aria-hidden="true"><Icon name="comic" /></span>
+          <strong>{e.title}</strong>
+        </span>
+        <span className="metadata">
+          <span className="pages">{e.page_count}쪽</span>
+          <span className="date"><span>{when.toLocaleDateString()}</span> <span className="separator"> · </span><time>{when.toLocaleTimeString()}</time></span>
         </span>
       </button>
-      {/* Rare and destructive: small, at the card's end, behind a confirmation. */}
-      <div className="flex flex-col items-end px-3 pb-2">
-        <Button size="sm" variant="ghost" className="text-sm text-muted-foreground hover:text-destructive" aria-label={`${e.title} 삭제`} disabled={removal.isPending}
+      <div className="row-options">
+        {/* Rare and destructive: small, at the row's end, behind a confirmation. */}
+        <button
+          type="button"
+          className="icon-button ghost"
+          aria-label={`${e.title} 삭제`}
+          title={`${e.title} 삭제`}
+          disabled={removal.isPending}
           onClick={() => {
             if (window.confirm(`“${e.title}” 에피소드를 삭제할까요?\n삭제한 에피소드는 되돌릴 수 없습니다.`)) removal.mutate()
-          }}><Trash2 />{removal.isPending ? '삭제 중…' : '삭제'}</Button>
-        {removal.error && <p role="alert" className="mt-1 self-stretch text-xs font-medium text-destructive">{removal.error.message}</p>}
+          }}
+        >
+          <Icon name="trash" />
+        </button>
+        {removal.error && <p role="alert" className="invalid">{removal.error.message}</p>}
       </div>
     </li>
   )
@@ -117,6 +152,7 @@ function EpisodeCard({ episode: e, onOpen }: { episode: Summary; onOpen: () => v
 
 function NewEpisode({ onCreated }: { onCreated: (id: string) => void }) {
   const qc = useQueryClient()
+  const dialog = useRef<HTMLDialogElement>(null)
   const [title, setTitle] = useState('')
   const [pages, setPages] = useState(4)
   const [error, setError] = useState<string | null>(null)
@@ -125,21 +161,46 @@ function NewEpisode({ onCreated }: { onCreated: (id: string) => void }) {
     const { data, error: e } = await api.POST('/comics', { body: { title, page_count: pages } })
     if (e || !data) return setError(detail(e))
     qc.invalidateQueries({ queryKey: episodesQuery.queryKey })
+    dialog.current?.close()
     onCreated(data.id)
   }
+  const clamp = (n: number) => Math.min(MAX_PAGES, Math.max(1, n))
   return (
-    <form noValidate className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void create() }}>
-      <label className="flex min-w-48 flex-1 flex-col gap-1.5 sm:max-w-80">
-        <span className="text-xs font-medium text-muted-foreground">제목</span>
-        <Input value={title} className="h-8 text-sm" placeholder="새 에피소드" onChange={(e) => setTitle(e.target.value)} />
-      </label>
-      <label className="flex w-24 flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">쪽 수 (1–{MAX_PAGES})</span>
-        <Input type="number" min={1} max={MAX_PAGES} value={pages} className="h-8 text-sm tabular-nums" onChange={(e) => setPages(Number(e.target.value))} />
-      </label>
-      <Button type="submit" size="sm" className="text-sm" disabled={!title.trim()}><Plus />새 에피소드</Button>
-      {error && <p role="alert" className="w-full text-xs font-medium text-destructive">{error}</p>}
-    </form>
+    <>
+      <button type="button" className="primary" id="create-episode" aria-haspopup="dialog" aria-controls="new-episode" onClick={() => dialog.current?.showModal()}>
+        <Icon name="plus" />새 에피소드
+      </button>
+      <dialog id="new-episode" aria-labelledby="new-title" ref={dialog} onClose={() => { setTitle(''); setPages(4); setError(null) }}>
+        <div className="dialog-title dialog-head">
+          <h2 id="new-title">새 에피소드</h2>
+          <button type="button" className="ghost icon" aria-label="닫기" onClick={() => dialog.current?.close()}><Icon name="close" /></button>
+        </div>
+        <form id="new-form" noValidate onSubmit={(e) => { e.preventDefault(); void create() }}>
+          <div className="form-fields">
+            <label className="form-field">
+              제목
+              <input id="name" name="title" placeholder="새 에피소드" autoComplete="off" value={title} onChange={(e) => setTitle(e.target.value)} />
+            </label>
+            <div className="form-field">
+              <label htmlFor="pages">쪽 수 (1–{MAX_PAGES})</label>
+              <div className="stepper">
+                <button type="button" className="secondary" aria-label="쪽 수 줄이기" disabled={pages <= 1} onClick={() => setPages((n) => clamp(n - 1))}>
+                  <Icon name="minus" />
+                </button>
+                <input id="pages" name="page_count" type="number" min={1} max={MAX_PAGES} step={1} inputMode="numeric" value={pages} onChange={(e) => setPages(clamp(Number(e.target.value) || 1))} />
+                <button type="button" className="secondary" aria-label="쪽 수 늘리기" disabled={pages >= MAX_PAGES} onClick={() => setPages((n) => clamp(n + 1))}>
+                  <Icon name="plus" />
+                </button>
+              </div>
+            </div>
+          </div>
+          {error && <p role="alert" className="invalid">{error}</p>}
+          <div className="form-actions">
+            <button type="button" className="ghost" onClick={() => dialog.current?.close()}>취소</button>
+            <button type="submit" className="primary" id="submit-episode" disabled={!title.trim()}><Icon name="plus" />새 에피소드</button>
+          </div>
+        </form>
+      </dialog>
+    </>
   )
 }
-

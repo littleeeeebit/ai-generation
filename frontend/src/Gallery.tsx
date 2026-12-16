@@ -7,6 +7,8 @@ import { MakeCharacter } from './Characters'
 import { Button } from './components/ui/button'
 import { ANIMA, fieldLabel, optionLabel } from './request' // ANIMA: whose `loras` are Anima LoRAs, which a character made from its image can keep
 import { SidePanel } from './SidePanel'
+import { Icon } from './ui/icons'
+import './ui/gallery.css'
 import { secs, timingLines, type Timings } from './timings'
 
 const PAGE = 60
@@ -124,26 +126,31 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions, initialArtifact,
   const items = q.data?.pages.flatMap((p) => p.items) ?? []
   const close = () => setSelected(null)
   return (
-    // The grid fills what the generate panel leaves; the drawer docks beside it and never covers it.
-    <div className="flex min-w-0 flex-1 lg:h-full">
+    // The grid fills what the compose panel leaves; the drawer docks beside it and never covers it.
+    <section className="browser" aria-label="갤러리">
+      <div className="gallery-tools">
+        <div className="gallery-heading"><h1>갤러리</h1><output aria-live="polite">{q.data ? items.length : ''}</output></div>
+        <SearchBar value={search} onChange={setSearch} />
+      </div>
+      <div className="gallery-body">
       <div
-        className={`relative min-w-0 flex-1 px-4 pb-8 lg:overflow-y-auto ${dragging ? 'outline-2 -outline-offset-8 outline-dashed outline-primary/60' : ''}`}
+        className={`scroll gallery-scroll${dragging ? ' dragging' : ''}`}
+        id="gallery-scroll"
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false) }}
         onDrop={(e) => { e.preventDefault(); setDragging(false); void send(Array.from(e.dataTransfer.files)) }}
       >
-        <SearchBar value={search} onChange={setSearch} />
         {(upload.busy > 0 || upload.error) && (
-          <p role="status" className={`pb-2 text-xs font-medium ${upload.error ? 'text-destructive' : 'text-muted-foreground'}`}>
+          <p role="status" className={`upload-state${upload.error ? ' invalid' : ''}`}>
             {upload.busy > 0 ? `${upload.busy}개 올리는 중…` : upload.error}
           </p>
         )}
         {q.isSuccess && items.length === 0 ? (
-          <p className="pt-24 text-center text-sm text-muted-foreground">{searching ? '맞는 그림 없음' : '그림 없음'}</p>
+          <p id="empty" className="empty">{searching ? '맞는 그림 없음' : '그림 없음'}</p>
         ) : (
           // Equal squares, each image centre-cropped: every row lines up at any width. The drawer
           // shows the whole image.
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
+          <ul id="artwork">
             {items.map((a) => (
               <li key={a.id}>
                 <Tile artifact={a} selected={a.id === selected?.id} onOpen={() => setSelected(a)} />
@@ -177,7 +184,8 @@ export function Gallery({ onCopy, onRedraw, onSuggest, actions, initialArtifact,
           }}
         />
       )}
-    </div>
+      </div>
+    </section>
   )
 }
 
@@ -197,24 +205,22 @@ function Tile({ artifact: a, selected, onOpen }: { artifact: Artifact; selected:
     <button
       type="button"
       aria-label={`${video ? '영상' : '그림'} ${a.id} 열기`}
-      aria-current={selected || undefined}
-      className="relative block aspect-square w-full overflow-hidden rounded-[6px] bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-[current]:ring-2 aria-[current]:ring-primary"
+      aria-pressed={selected}
+      className="thumb"
       onClick={onOpen}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}
     >
       {video && hover ? (
-        <video src={fileUrl(a.id!)} poster={posterUrl(a.id!)} autoPlay muted loop playsInline className="size-full object-cover" />
+        <video src={fileUrl(a.id!)} poster={posterUrl(a.id!)} autoPlay muted loop playsInline className="art" />
       ) : (
-        <img src={posterUrl(a.id!)} alt="" loading="lazy" className="size-full object-cover" />
+        <img src={posterUrl(a.id!)} alt="" loading="lazy" className="art" />
       )}
       {a.pipeline === 'upload' && (
-        <span className="absolute top-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium">업로드</span>
+        <span className="provenance" aria-hidden="true"><Icon name="upload" />업로드 · #{a.id}</span>
       )}
       {video && (
-        <span className="absolute right-1.5 bottom-1.5 rounded-[4px] bg-background/80 px-1.5 text-xs font-medium tabular-nums">
-          {clock(video.duration)}
-        </span>
+        <span className="provenance duration" aria-hidden="true">{clock(video.duration)}</span>
       )}
     </button>
   )
@@ -309,14 +315,14 @@ function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) =
   const remove = (tag: string) => onChange({ tags: value.tags.filter((t) => t !== tag), exclude: value.exclude.filter((t) => t !== tag) })
   const chips = [...value.tags.map((t) => ({ t, ex: false })), ...value.exclude.map((t) => ({ t, ex: true }))]
   return (
-    <div className="relative mx-auto mb-3 max-w-[720px]">
-      <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-[6px] border bg-card px-2 py-1 focus-within:ring-2 focus-within:ring-ring">
-        <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+    <div className="search-area">
+      <div className="search-line">
+        <SearchIcon className="icon" aria-hidden />
         {chips.map(({ t, ex }) => (
-          <span key={t} className={`flex h-6 items-center gap-1 rounded-[4px] pl-2 text-xs font-medium ${ex ? 'bg-destructive/15 text-destructive' : 'bg-muted'}`}>
+          <span key={t} className={`chip${ex ? ' excluded' : ''}`}>
             {ex && '−'}{tagLabel(t)}
-            <button type="button" aria-label={`${tagLabel(t)} 빼기`} className="grid size-6 place-items-center opacity-60 hover:opacity-100" onClick={() => remove(t)}>
-              <X className="size-3" />
+            <button type="button" aria-label={`${tagLabel(t)} 빼기`} className="icon-button" onClick={() => remove(t)}>
+              <X className="icon" />
             </button>
           </span>
         ))}
@@ -328,7 +334,7 @@ function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) =
           aria-activedescendant={shown.length ? `tag-suggestion-${active}` : undefined}
           value={text}
           placeholder={chips.length ? '' : '태그로 검색, -태그는 빼기'}
-          className="h-7 min-w-32 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          
           onChange={(e) => { setText(e.target.value); setActive(0); setOpen(true) }}
           onFocus={() => setOpen(true)}
           onBlur={() => setOpen(false)}
@@ -342,7 +348,7 @@ function SearchBar({ value, onChange }: { value: Search; onChange: (s: Search) =
         />
       </div>
       {shown.length > 0 && (
-        <ul id="tag-suggestions" role="listbox" className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-[6px] border bg-card py-1 shadow-lg">
+        <ul id="tag-suggestions" role="listbox" className="card">
           {shown.map((s, i) => (
             <li
               key={s.name}
