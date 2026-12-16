@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, isTextMode, lorasQuery, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
+import { api, controlType, ENGINES, errorText, H3, H3_FORMS, I2V, isTextMode, lorasQuery, posterUrl, MAX_CONTROLS, MAX_H3_LORAS, MAX_LORAS, MAX_REFERENCES, MAX_WAN_LORAS, missingModels, modelsQuery, modeLabel, modeOf, MODES, MOSS, runJob, T2I, T2V, wanKind, type Artifact, type Control, type H3LoraRef, type Lora, type LoraRef, type RequestSchema, type WanLoraRef } from './api'
 import { Characters } from './Characters'
 import { ChoiceCompare } from './comic/ChoiceCompare'
 import { PoseBenchmark } from './comic/PoseBenchmark'
@@ -16,6 +16,8 @@ import { PoseMapEditor } from './PoseEditor'
 import { detailValues, initialValues, ownRequest, pick, ratioSize, switchValues, t2vSchema, type Values } from './request'
 import { Settings } from './Settings'
 import { Shell } from './Shell'
+import { Icon } from './ui/icons'
+import './ui/compose-stage.css'
 import { setLoras, setTurbo, TURBO_MODEL } from './turbo'
 import { VIEW_LABEL, type DeveloperView, type NormalView } from './views'
 const EXTRACTING = { pose: '포즈', depth: '깊이', grey: '선' } as const
@@ -269,6 +271,11 @@ export default function App() {
   const chosenControls = (current?.controls as Control[] | undefined) ?? []
   const poseIndex = editor?.kind !== 'pose' ? -1 : 'map' in editor ? chosenControls.findIndex((c) => c.map === editor.map) : editor.index
   const source = typeof current?.source === 'number' ? current.source : undefined
+  // Animate keeps its first frame in its own form (Wan or H3), not in the image form.
+  const animSource = pipeline === I2V
+    ? (typeof wanNow?.source === 'number' ? wanNow.source : undefined)
+    : H3_FORMS.has(pipeline) ? (typeof h3Now?.source === 'number' ? h3Now.source : undefined) : undefined
+  const stageSource = pipeline === I2V || H3_FORMS.has(pipeline) ? animSource : source
   // A sketch without a source is drawn at the size t2i will make (its first ratio).
   const sketchSize = ratioSize(
     ((current?.ratios as string[] | undefined) ?? ['1:1'])[0],
@@ -286,7 +293,11 @@ export default function App() {
       ? editor?.kind === 'mask' ? 'mask-editor'
         : editor?.kind === 'sketch' ? 'sketch-editor'
           : editor?.kind === 'pose' ? 'pose-editor'
-            : 'gallery'
+            : pipeline === 'i2i.anima' ? 'redraw'
+              : pipeline === 'detail.face' ? 'face-refinement'
+                : pipeline === I2V || H3_FORMS.has(pipeline) ? 'animate'
+                  : pipeline === T2V || pipeline === H3.recipe ? 'text-to-video'
+                    : 'gallery'
       : view === 'Freefield' ? 'freefield'
         : view === 'Panorama' ? 'panorama'
           : view === 'Comics' ? comicScreen
@@ -329,6 +340,19 @@ export default function App() {
                 onHold: (source, mode) => void queue('video.retime', { source, mode }),
               }}
             />
+            {stageSource !== undefined && (pipeline === 'i2i.anima' || pipeline === 'detail.face' || pipeline === I2V || H3_FORMS.has(pipeline)) && (
+              <section className="compose-stage" aria-label="원본 미리보기">
+                <div className="stage-head">
+                  <h1>{pipeline === 'i2i.anima' ? modeLabel('i2i.anima') : pipeline === 'detail.face' ? modeLabel('detail.face') : modeLabel(I2V)}</h1>
+                  <span className="frame-id">
+                    <Icon name="image" />{pipeline === 'i2i.anima' || pipeline === 'detail.face' ? '원본' : '첫 프레임'} <strong>#{stageSource}</strong>
+                  </span>
+                </div>
+                <div className="stage-body">
+                  <img src={posterUrl(stageSource)} alt={`원본 그림 ${stageSource}`} />
+                </div>
+              </section>
+            )}
             {leaving ? null : pipeline === I2V || H3_FORMS.has(pipeline) ? (
               videoForm && (
                 <GenerateBar
